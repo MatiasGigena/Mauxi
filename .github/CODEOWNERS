@@ -1,0 +1,4 @@
+# The selection laws are maintainer-owned; `npm run bend:check` fails when
+# LAWS.bend no longer matches bend/LAWS.sha256.
+/LAWS.bend @MatiasGigena
+/bend/LAWS.sha256 @MatiasGigena
