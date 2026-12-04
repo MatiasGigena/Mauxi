@@ -1,27 +1,16 @@
 # Bend selection rules
 
-Bend 2.0.39 (`curl -fsSL https://bend-lang.com/install.sh | sh`, installs to `~/.bend`).
+The Bend scripts (`npm run bend:check`, `bend:proof`, `bend:build`) download a checksum-pinned Bend 2.0.39 into `node_modules/.cache/bend/` on first use (`scripts/bend.ts`); newer releases generate a different module.
 
 ## What lives in Bend
 
 `selection-state.ts` decides which picked elements get on-canvas markers and which go stale after a route or document change. Those decisions live in `bend/selection.bend`, compiled with `bend -o *.mjs` into `src/application/generated/selection.mjs` and called through a small adapter in `selection-state.ts`. TypeScript keeps the full `SelectionCapture` records; Bend sees one `Sel{preview, generation, current, repick}` per selection and returns one flag per selection.
 
-`LAWS.bend` states eight rules, all proven in `PROOF.bend`:
+`LAWS.bend` states the rules in its own comments, and `PROOF.bend` proves each `law x` with `def Laws.x`. Planted bugs (over-marking in `cap`, a document change ignoring the preview, a route change hitting the wrong preview) each make `npm run bend:proof` fail with the exact case that breaks.
 
-- each mask (markers, route change, document change) has exactly one entry per selection, so the adapter's index lookup is sound;
-- never more than `n` markers (Mauxi passes 8);
-- only live selections (current, no repick, same preview and document) get a marker;
-- a route change stales exactly the selections on that preview, and no others;
-- a document change never stales a selection on the other preview;
-- a document change never stales a selection already on the new document.
+## Interop limits
 
-Planted bugs (over-marking in `cap`, a document change ignoring the preview, a route change hitting the wrong preview) each make `npm run bend:proof` fail with the exact case that breaks.
-
-## Interop facts
-
-- `-o x.mjs` exports every non-IO def as `default["Module.name"]`; output is deterministic.
-- Strings and `Nat` cross as JS strings and numbers, `Bool` as `true`/`false`, constructors as `{$: "Name", ...fields}`, lists as `{$: "Con", head, tail}` / `{$: "Nil"}` (the adapter converts arrays).
-- Vite and esbuild bundle the `.mjs` unchanged; `.d.mts` gives it types.
+- `selection.d.mts` is hand-written; `npm run bend:check` fails if it declares a function the module does not export.
 - The JS target is single-threaded and uses JS recursion for non-tail calls: stack depth grows with list length. `String.eq` compares char by char.
 
 ## Why the rest should stay TypeScript
@@ -36,6 +25,7 @@ Use Bend for small, rule-heavy pure decisions where a proven law has real value,
 
 ## Commands
 
+- `npm run bend:check` — everything CI checks: the laws lock, the proofs, a fresh build matching the committed module, and the declarations.
 - `npm run bend:proof` — prove `LAWS.bend`.
 - `npm run bend:build` — regenerate `src/application/generated/selection.mjs`.
 - `bend PROOF.bend --verdict` rechecks with the Lean-verified kernel; it needs Lean 4.34 and has not been run yet.
