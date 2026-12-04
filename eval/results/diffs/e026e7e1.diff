@@ -1,0 +1,77 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..6bf2422 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,32 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
+-async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++/** Few enough concurrent /proc reads to stay under low open-file limits (`ulimit -n 64`). */
++const PROC_SCAN_CONCURRENCY = 8;
++
++async function inGroup(entry: string, pid: number): Promise<boolean> {
++  try {
++    const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++    return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++  } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++
++  return false; }
++}
++
++/** Polled every 25 ms while a session stops; inspects processes in small parallel batches, stopping at the first live member. */
++async function liveGroup(pid: number): Promise<boolean> {
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++  let next = 0;
++  let found = false;
++  const worker = async () => {
++    while (!found && next < entries.length) if (await inGroup(entries[next++]!, pid)) found = true;
++  };
+ 
+-    return false; }
+-  }));
++  await Promise.all(Array.from({ length: PROC_SCAN_CONCURRENCY }, worker));
+ 
+-  return live.some(Boolean);
++  return found;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-integration.test.ts b/tests/unit/session-integration.test.ts
+index 7e06c1f..36c8d06 100644
+--- a/tests/unit/session-integration.test.ts
++++ b/tests/unit/session-integration.test.ts
+@@ -1,3 +1,5 @@
++import { execFile } from "node:child_process";
++import { promisify } from "node:util";
+ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+ import os from "node:os";
+ import path from "node:path";
+@@ -138,3 +140,18 @@ it("does not block recovery when the recorded session leader PID now belongs to
+ 
+   await expect(stopSessionProcess(journal)).resolves.toBeUndefined();
+ });
++
++it("scans /proc for surviving group members under a low open-file limit", async () => {
++  const base = await mkdtemp(path.join(os.tmpdir(), "mauxi-session-")); roots.push(base);
++  const runtime = path.join(base, "app", ".mauxi", "runtime"); await mkdir(runtime, { recursive: true });
++  await writeFile(path.join(runtime, "owner"), "token");
++  // A pid with no /proc entry sends stopSessionProcess down the liveGroup() scan of every process.
++  await writeFile(path.join(runtime, "process.json"), JSON.stringify({ pid: 4_194_000, start: "1" }));
++  const script = path.join(base, "run.mts");
++  await writeFile(script, `import { stopSessionProcess } from ${JSON.stringify(path.resolve("src/infrastructure/instrumentation/session-cleanup.ts"))};
++await stopSessionProcess({ runtime: { path: ${JSON.stringify(runtime)}, token: "token", created: true } } as never);
++console.log("OK");
++`);
++  const { stdout } = await promisify(execFile)("bash", ["-c", `ulimit -n 64 && exec "$0" "$1"`, path.resolve("node_modules/.bin/tsx"), script]);
++  expect(stdout.trim()).toBe("OK");
++}, 60_000);

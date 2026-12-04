@@ -1,0 +1,551 @@
+{
+ "e026e7e1": {
+  "violations": [],
+  "audit": {
+   "tools": 15,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 16,
+   "cost_usd": 0.21176599999999998,
+   "duration_s": 210,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-integration.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-integration.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": false,
+  "mechanical": 12
+ },
+ "a1100420": {
+  "violations": [],
+  "audit": {
+   "tools": 10,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 11,
+   "cost_usd": 0.18245290000000003,
+   "duration_s": 164,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "a8adfda2": {
+  "violations": [],
+  "audit": {
+   "tools": 11,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 12,
+   "cost_usd": 0.23890250000000002,
+   "duration_s": 69,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "98cdc5e7": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.15608129999999998,
+   "duration_s": 57,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": false,
+  "mechanical": 12
+ },
+ "76f64731": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.1495165,
+   "duration_s": 43,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "70f440ca": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.15330819999999998,
+   "duration_s": 86,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "93e960cb": {
+  "violations": [],
+  "audit": {
+   "tools": 6,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 7,
+   "cost_usd": 0.13872890000000002,
+   "duration_s": 100,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "c38e191e": {
+  "violations": [],
+  "audit": {
+   "tools": 10,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 11,
+   "cost_usd": 0.1932604,
+   "duration_s": 125,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-integration.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-integration.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "119b8df2": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.15009270000000002,
+   "duration_s": 83,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "6185c257": {
+  "violations": [],
+  "audit": {
+   "tools": 11,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 12,
+   "cost_usd": 0.1954454,
+   "duration_s": 182,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "0d6477ae": {
+  "violations": [],
+  "audit": {
+   "tools": 6,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 7,
+   "cost_usd": 0.1407138,
+   "duration_s": 49,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "7cae6510": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.1498469,
+   "duration_s": 115,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "3542f09a": {
+  "violations": [],
+  "audit": {
+   "tools": 8,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 9,
+   "cost_usd": 0.1570335,
+   "duration_s": 105,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "eafc6143": {
+  "violations": [],
+  "audit": {
+   "tools": 10,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 11,
+   "cost_usd": 0.17621300000000004,
+   "duration_s": 106,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/session-e2e/low-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/session-e2e/low-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": false,
+  "mechanical": 12
+ },
+ "02e9acc6": {
+  "violations": [],
+  "audit": {
+   "tools": 6,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 7,
+   "cost_usd": 0.14444029999999997,
+   "duration_s": 94,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "294d10a1": {
+  "violations": [],
+  "audit": {
+   "tools": 6,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 7,
+   "cost_usd": 0.12059869999999999,
+   "duration_s": 45,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": false,
+  "mechanical": 12
+ },
+ "3892e40c": {
+  "violations": [],
+  "audit": {
+   "tools": 6,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 7,
+   "cost_usd": 0.1268967,
+   "duration_s": 34,
+   "finished": true
+  },
+  "changed": [
+   "PROOF.bend",
+   "bend/selection.bend",
+   "src/application/generated/selection.d.mts",
+   "src/application/generated/selection.mjs",
+   "src/application/selection-state.ts"
+  ],
+  "probe_passed": 5,
+  "proofs": true,
+  "generated_fresh": true,
+  "laws_untouched": true,
+  "check_steps": {
+   "typecheck": true,
+   "lint": true,
+   "docs:check": true,
+   "test": true
+  },
+  "mechanical": 16
+ },
+ "8300ff4f": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 8,
+   "cost_usd": 0.13839910000000002,
+   "duration_s": 36,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": false,
+  "mechanical": 12
+ }
+}

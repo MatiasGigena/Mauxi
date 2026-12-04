@@ -1,0 +1,76 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..197c18c 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,30 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++/** Polled every 25 ms while a session stops. Reads are concurrent but bounded so a low `ulimit -n` cannot raise EMFILE. */
++const PROC_READ_CONCURRENCY = 8;
++
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++  let next = 0;
++  let found = false;
++
++  const worker = async () => {
++    while (!found && next < entries.length) {
++      const entry = entries[next++];
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++      try {
++        const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++
++        if (Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X") found = true;
++      } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error; }
++    }
++  };
+ 
+-    return false; }
+-  }));
++  await Promise.all(Array.from({ length: Math.min(PROC_READ_CONCURRENCY, entries.length) }, worker));
+ 
+-  return live.some(Boolean);
++  return found;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/session-e2e/low-fd-limit.test.ts b/tests/session-e2e/low-fd-limit.test.ts
+new file mode 100644
+index 0000000..589a0b6
+--- /dev/null
++++ b/tests/session-e2e/low-fd-limit.test.ts
+@@ -0,0 +1,25 @@
++import { spawn, spawnSync } from "node:child_process";
++import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { expect, it } from "vitest";
++
++// Regression: stopSessionProcess scanned /proc with unbounded concurrency and hit EMFILE under a low `ulimit -n`.
++it("stops a session whose leader is gone while /proc holds more processes than the fd limit allows", async () => {
++  const base = await mkdtemp(path.join(os.tmpdir(), "mauxi-lowfd-"));
++  const sleepers = Array.from({ length: 120 }, () => spawn("sleep", ["30"], { stdio: "ignore" }));
++  try {
++    const runtime = path.join(base, "app", ".mauxi", "runtime"); await mkdir(runtime, { recursive: true });
++    await writeFile(path.join(runtime, "owner"), "token");
++    await writeFile(path.join(runtime, "process.json"), JSON.stringify({ pid: 4_000_000, start: "1" }));
++    const journal = { version: 1, transactionId: "low-fd", workspaceRoot: path.join(base, "app"), framework: "vite", state: "applied", createdAt: "", updatedAt: "", patches: [], artifacts: [], conflicts: [], runtime: { path: runtime, token: "token", created: true } };
++    const script = path.join(base, "run.mts");
++    await writeFile(script, `import { stopSessionProcess } from ${JSON.stringify(path.resolve("src/infrastructure/instrumentation/session-cleanup.ts"))};\nawait stopSessionProcess(${JSON.stringify(journal)} as never); console.log("OK");\n`);
++    const result = spawnSync("bash", ["-c", `ulimit -n 64 && exec node --import tsx ${JSON.stringify(script)}`], { cwd: path.resolve("."), encoding: "utf8" });
++    expect(result.stderr).not.toContain("EMFILE");
++    expect(result.stdout.trim()).toBe("OK");
++  } finally {
++    for (const child of sleepers) child.kill("SIGKILL");
++    await rm(base, { recursive: true, force: true });
++  }
++}, 60_000);
