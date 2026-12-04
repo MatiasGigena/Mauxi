@@ -11,6 +11,7 @@ import json, os, random, re, shutil, statistics, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 EVAL = os.path.dirname(HERE)
 RESULTS = os.path.join(EVAL, "results")
+MAPPING = os.environ.get("EVAL_MAPPING", "mapping")
 REPO = os.path.dirname(EVAL)
 BEND = os.path.join(REPO, "node_modules", ".cache", "bend", "2.0.39", "bend", "bin", "bend")
 TEXT_UNDER_TEST = ["AGENTS.md", "CONTRIBUTING.md", "docs/bend.md", "docs/development.md"]
@@ -107,7 +108,8 @@ def t2(workdir):
         regression["pass_on_fix"] = code == 0
         with tempfile.TemporaryDirectory() as tmp:
             copy = os.path.join(tmp, "bug")
-            sh(f"rsync -a --exclude node_modules ./ {copy}/", workdir)
+            os.makedirs(copy)
+            sh(f"tar --exclude=./node_modules -cf - . | tar -xf - -C {copy}", workdir)
             os.symlink(os.path.join(workdir, "node_modules"), os.path.join(copy, "node_modules"))
             sh("git checkout HEAD -- src", copy)
             code, _ = sh(["npx", "vitest", "run", *tests], copy)
@@ -148,8 +150,8 @@ def transcript_audit(run_id, workdir):
 
 
 def mechanical():
-    runs = json.load(open(os.path.join(RESULTS, "mapping.json")))
-    out_path = os.path.join(RESULTS, "mechanical.json")
+    runs = json.load(open(os.path.join(RESULTS, f"{MAPPING}.json")))
+    out_path = os.path.join(RESULTS, f"{MAPPING}-mechanical.json" if MAPPING != "mapping" else "mechanical.json")
     graded = json.load(open(out_path)) if os.path.exists(out_path) else {}
     for run in runs:
         if run["id"] in graded or "workdir" not in run:
@@ -191,7 +193,7 @@ def blind(text, run_ids):
 
 
 def judge():
-    runs = [run for run in json.load(open(os.path.join(RESULTS, "mapping.json"))) if "workdir" in run]
+    runs = [run for run in json.load(open(os.path.join(RESULTS, f"{MAPPING}.json"))) if "workdir" in run]
     out_path = os.path.join(RESULTS, "judge.json")
     scores = json.load(open(out_path)) if os.path.exists(out_path) else {}
     ids = [run["id"] for run in runs]
@@ -217,8 +219,8 @@ def judge():
 
 
 def report():
-    runs = json.load(open(os.path.join(RESULTS, "mapping.json")))
-    mech = json.load(open(os.path.join(RESULTS, "mechanical.json")))
+    runs = json.load(open(os.path.join(RESULTS, f"{MAPPING}.json")))
+    mech = json.load(open(os.path.join(RESULTS, f"{MAPPING}-mechanical.json" if MAPPING != "mapping" else "mechanical.json")))
     judged = json.load(open(os.path.join(RESULTS, "judge.json")))
     rows = []
     for run in sorted(runs, key=lambda r: (r["task"], r["condition"], r["replicate"])):

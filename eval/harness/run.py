@@ -4,7 +4,7 @@ Each replicate gets a random id, a copy of its template under RUNS/<id> as a bra
 Git repository with a single commit (no history to mine), its own hard-linked
 node_modules, and the same prompt. The id → (task, condition) mapping is written
 to results/mapping.json and is not shown to the judge.
-Usage: python3 run.py <templates-dir> <runs-dir> [replicates] [parallel]
+Usage: python3 run.py <templates-dir> <runs-dir> [replicates] [parallel] [tasks] [conditions] [mapping-name]
 """
 import concurrent.futures, json, os, random, secrets, shutil, subprocess, sys, time
 
@@ -51,13 +51,16 @@ def main():
     templates, runs_dir = sys.argv[1], sys.argv[2]
     replicates = int(sys.argv[3]) if len(sys.argv) > 3 else 3
     parallel = int(sys.argv[4]) if len(sys.argv) > 4 else 3
+    tasks = sys.argv[5].split(",") if len(sys.argv) > 5 else ["t1", "t2"]
+    conditions = sys.argv[6] if len(sys.argv) > 6 else "ABC"
+    name = sys.argv[7] if len(sys.argv) > 7 else "mapping"
     os.makedirs(os.path.join(EVAL, "results", "raw"), exist_ok=True)
     os.makedirs(runs_dir, exist_ok=True)
     jobs = [{"id": secrets.token_hex(4), "task": task, "condition": cond, "replicate": rep,
              "template": os.path.join(templates, f"{task}-{cond}")}
-            for task in ["t1", "t2"] for cond in "ABC" for rep in range(1, replicates + 1)]
+            for task in tasks for cond in conditions for rep in range(1, replicates + 1)]
     random.shuffle(jobs)
-    mapping = os.path.join(EVAL, "results", "mapping.json")
+    mapping = os.path.join(EVAL, "results", f"{name}.json")
     json.dump(jobs, open(mapping, "w"), indent=1)
     results = []
     with concurrent.futures.ThreadPoolExecutor(parallel) as pool:
