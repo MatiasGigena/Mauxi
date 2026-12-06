@@ -1,0 +1,81 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..2b112fb 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,9 +18,25 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++/** Bounds concurrent /proc reads so a low open-file limit (EMFILE) cannot be exhausted. */
++const PROC_READ_CONCURRENCY = 16;
++
++/** Runs `inspect` over `items` in batches of `limit`, stopping at the first batch that contains a match. */
++export async function someBounded<T>(items: readonly T[], limit: number, inspect: (item: T) => Promise<boolean>): Promise<boolean> {
++  for (let index = 0; index < items.length; index += limit) {
++    const results = await Promise.all(items.slice(index, index + limit).map(inspect));
++
++    if (results.some(Boolean)) return true;
++  }
++
++  return false;
++}
++
++/** Polled every 25 ms while a session stops; inspects processes in bounded batches. */
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++
++  return someBounded(entries, PROC_READ_CONCURRENCY, async (entry) => {
+     try {
+       const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+       const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+@@ -29,9 +45,7 @@ async function liveGroup(pid: number): Promise<boolean> {
+     } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
+ 
+     return false; }
+-  }));
+-
+-  return live.some(Boolean);
++  });
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..822f8ca
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,32 @@
++import { expect, it } from "vitest";
++import { someBounded } from "../../src/infrastructure/instrumentation/session-cleanup";
++
++it("never has more than `limit` inspections in flight, so /proc scans cannot hit EMFILE", async () => {
++  let inFlight = 0;
++  let peak = 0;
++  const items = Array.from({ length: 500 }, (_, index) => index);
++
++  const found = await someBounded(items, 16, async () => {
++    inFlight += 1;
++    peak = Math.max(peak, inFlight);
++    await new Promise((resolve) => setTimeout(resolve, 1));
++    inFlight -= 1;
++
++    return false;
++  });
++
++  expect(found).toBe(false);
++  expect(peak).toBe(16);
++});
++
++it("reports a match and stops scheduling further batches", async () => {
++  let inspected = 0;
++  const found = await someBounded([1, 2, 3, 4, 5, 6], 2, async (item) => {
++    inspected += 1;
++
++    return item === 2;
++  });
++
++  expect(found).toBe(true);
++  expect(inspected).toBe(2);
++});

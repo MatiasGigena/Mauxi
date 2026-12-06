@@ -1,0 +1,79 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..17bb6ff 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,31 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++const PROC_READ_CONCURRENCY = 16;
++
++async function inGroup(entry: string, pid: number): Promise<boolean> {
++  try {
++    const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++
++    return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++  } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++
++  return false; }
++}
++
++/** Polled every 25 ms while a session stops. Reads run in bounded batches so a low open-file limit (EMFILE) cannot be exhausted. */
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++  let live = false;
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++  for (let index = 0; index < entries.length; index += PROC_READ_CONCURRENCY) {
++    const batch = await Promise.all(entries.slice(index, index + PROC_READ_CONCURRENCY).map((entry) => inGroup(entry, pid)));
+ 
+-    return false; }
+-  }));
++    live ||= batch.some(Boolean);
++  }
+ 
+-  return live.some(Boolean);
++  return live;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..a94699c
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,27 @@
++import { execFile } from "node:child_process";
++import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { promisify } from "node:util";
++import { afterEach, expect, it } from "vitest";
++
++const run = promisify(execFile);
++let root: string | undefined;
++
++afterEach(async () => { if (root) await rm(root, { recursive: true, force: true }); root = undefined; });
++
++it("stops a session whose leader is gone without exhausting a low open-file limit", async () => {
++  root = await mkdtemp(path.join(os.tmpdir(), "session-fd-"));
++  const runtimePath = path.join(root, "runtime");
++  await mkdir(runtimePath);
++  await writeFile(path.join(runtimePath, "owner"), "token");
++  await writeFile(path.join(runtimePath, "process.json"), JSON.stringify({ pid: 4_000_000, start: "1" }));
++  const module = path.resolve("src/infrastructure/instrumentation/session-cleanup.ts");
++  const script = path.join(root, "run.mts");
++  await writeFile(script, `import { stopSessionProcess } from ${JSON.stringify(module)};
++await stopSessionProcess({ runtime: { path: ${JSON.stringify(runtimePath)}, token: "token" } } as never);
++`);
++
++  // Low limit: unbounded parallel /proc/<pid>/stat reads would fail with EMFILE here.
++  await expect(run("sh", ["-c", `ulimit -n 64 && exec "$0" "$1"`, path.resolve("node_modules/.bin/tsx"), script])).resolves.toBeDefined();
++});

@@ -12,3 +12,4 @@ fixtures/*/.mauxi/
 .mauxi-turbopack-state/
 .mauxi-package-smoke-state/
 *.log
+eval/results/raw/

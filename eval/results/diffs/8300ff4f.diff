@@ -1,0 +1,98 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..039198b 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,29 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
+-async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++/** Max concurrent /proc reads; must stay far below a low `ulimit -n` (EMFILE). */
++const PROC_READ_BATCH = 16;
++
++async function inGroup(entry: string, pid: number): Promise<boolean> {
++  try {
++    const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++    return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++  } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
+ 
+-    return false; }
+-  }));
++  return false; }
++}
++
++/** Polled every 25 ms while a session stops; inspects processes in bounded batches so open files never exceed the fd limit. */
++async function liveGroup(pid: number): Promise<boolean> {
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++
++  for (let i = 0; i < entries.length; i += PROC_READ_BATCH) {
++    if ((await Promise.all(entries.slice(i, i + PROC_READ_BATCH).map((entry) => inGroup(entry, pid)))).some(Boolean)) return true;
++  }
+ 
+-  return live.some(Boolean);
++  return false;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..45fba9a
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,47 @@
++import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { afterEach, expect, it, vi } from "vitest";
++
++const state = vi.hoisted(() => ({ active: 0, peak: 0 }));
++
++vi.mock("node:fs/promises", async (importOriginal) => {
++  const actual = await importOriginal<typeof import("node:fs/promises")>();
++  return {
++    ...actual,
++    readdir: (async (dir: string, ...rest: unknown[]) => dir === "/proc"
++      ? ["1", ...Array.from({ length: 500 }, (_, i) => String(4_000_000 + i))]
++      : (actual.readdir as (...a: unknown[]) => unknown)(dir, ...rest)) as typeof actual.readdir,
++    readFile: (async (file: unknown, ...rest: unknown[]) => {
++      if (typeof file === "string" && /^\/proc\/\d+\/stat$/.test(file)) {
++        state.active++; state.peak = Math.max(state.peak, state.active);
++        await new Promise((resolve) => setTimeout(resolve, 1));
++        state.active--;
++        throw Object.assign(new Error("gone"), { code: "ENOENT" });
++      }
++      return (actual.readFile as (...a: unknown[]) => unknown)(file, ...rest);
++    }) as typeof actual.readFile,
++  };
++});
++
++import { stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
++import type { InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
++
++const roots: string[] = [];
++afterEach(async () => { await Promise.all(roots.splice(0).map((r) => rm(r, { recursive: true, force: true }))); });
++
++it("bounds concurrent /proc reads so a low open-file limit cannot cause EMFILE", async () => {
++  const base = await mkdtemp(path.join(os.tmpdir(), "mauxi-fd-")); roots.push(base);
++  const runtime = path.join(base, "app", ".mauxi", "runtime"); await mkdir(runtime, { recursive: true });
++  await writeFile(path.join(runtime, "owner"), "token");
++  await writeFile(path.join(runtime, "process.json"), JSON.stringify({ pid: 3_999_999, start: "1" }));
++  const journal: InstrumentationJournal = {
++    version: 1, transactionId: "fd-limit", workspaceRoot: path.join(base, "app"), framework: "vite", state: "applied",
++    createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), patches: [], artifacts: [], conflicts: [],
++    runtime: { path: runtime, token: "token", created: true },
++  };
++
++  await expect(stopSessionProcess(journal)).resolves.toBeUndefined();
++  expect(state.peak).toBeGreaterThan(0);
++  expect(state.peak).toBeLessThanOrEqual(16);
++});

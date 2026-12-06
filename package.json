@@ -34,12 +34,14 @@
     "test:session-e2e": "vitest run tests/session-e2e",
     "test:release-gates": "vitest run tests/release-gates",
     "test:live-acceptance": "playwright test --config playwright.live.config.ts",
-    "bend:build": "bend bend/selection.bend -o src/application/generated/selection.mjs",
-    "bend:proof": "bend PROOF.bend",
+    "bend:build": "tsx scripts/bend.ts build",
+    "bend:proof": "tsx scripts/bend.ts proof",
+    "bend:check": "tsx scripts/bend.ts check",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "docs:check": "tsx scripts/check-docs.ts",
+    "check": "npm run typecheck && npm run lint && npm run docs:check && npm run bend:check && npm test",
     "dist:linux": "npm run build && electron-builder --linux AppImage --publish never"
   },
   "dependencies": {
@@ -56,8 +58,12 @@
   },
   "overrides": {
     "esbuild": "0.28.2",
-    "@electron/get": { "undici": "7.30.1" },
-    "node-gyp": { "undici": "6.29.1" },
+    "@electron/get": {
+      "undici": "7.30.1"
+    },
+    "node-gyp": {
+      "undici": "6.29.1"
+    },
     "follow-redirects": "1.16.2",
     "fast-uri": "3.1.9",
     "shell-quote": "1.11.0"

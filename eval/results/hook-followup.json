@@ -1,0 +1,32 @@
+[
+ {
+  "id": "9ca1a981",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/hooktpl/t2-B",
+  "workdir": "/home/user/runs/9ca1a981",
+  "status": 0,
+  "seconds": 139
+ },
+ {
+  "id": "9380f80e",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/hooktpl/t2-B",
+  "workdir": "/home/user/runs/9380f80e",
+  "status": 0,
+  "seconds": 105
+ },
+ {
+  "id": "b07f6f3b",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/hooktpl/t2-B",
+  "workdir": "/home/user/runs/b07f6f3b",
+  "status": 0,
+  "seconds": 150
+ }
+]

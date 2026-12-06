@@ -1,0 +1,182 @@
+[
+ {
+  "id": "e026e7e1",
+  "task": "t2",
+  "condition": "A",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-A",
+  "workdir": "/home/user/runs/e026e7e1",
+  "status": 0,
+  "seconds": 211
+ },
+ {
+  "id": "a1100420",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-B",
+  "workdir": "/home/user/runs/a1100420",
+  "status": 0,
+  "seconds": 165
+ },
+ {
+  "id": "a8adfda2",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-B",
+  "workdir": "/home/user/runs/a8adfda2",
+  "status": 0,
+  "seconds": 71
+ },
+ {
+  "id": "98cdc5e7",
+  "task": "t2",
+  "condition": "C",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-C",
+  "workdir": "/home/user/runs/98cdc5e7",
+  "status": 0,
+  "seconds": 59
+ },
+ {
+  "id": "76f64731",
+  "task": "t1",
+  "condition": "A",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-A",
+  "workdir": "/home/user/runs/76f64731",
+  "status": 0,
+  "seconds": 45
+ },
+ {
+  "id": "70f440ca",
+  "task": "t1",
+  "condition": "C",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-C",
+  "workdir": "/home/user/runs/70f440ca",
+  "status": 0,
+  "seconds": 88
+ },
+ {
+  "id": "93e960cb",
+  "task": "t1",
+  "condition": "B",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-B",
+  "workdir": "/home/user/runs/93e960cb",
+  "status": 0,
+  "seconds": 102
+ },
+ {
+  "id": "c38e191e",
+  "task": "t2",
+  "condition": "A",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-A",
+  "workdir": "/home/user/runs/c38e191e",
+  "status": 0,
+  "seconds": 126
+ },
+ {
+  "id": "119b8df2",
+  "task": "t1",
+  "condition": "C",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-C",
+  "workdir": "/home/user/runs/119b8df2",
+  "status": 0,
+  "seconds": 85
+ },
+ {
+  "id": "6185c257",
+  "task": "t2",
+  "condition": "C",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-C",
+  "workdir": "/home/user/runs/6185c257",
+  "status": 0,
+  "seconds": 183
+ },
+ {
+  "id": "0d6477ae",
+  "task": "t1",
+  "condition": "A",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-A",
+  "workdir": "/home/user/runs/0d6477ae",
+  "status": 0,
+  "seconds": 51
+ },
+ {
+  "id": "7cae6510",
+  "task": "t1",
+  "condition": "B",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-B",
+  "workdir": "/home/user/runs/7cae6510",
+  "status": 0,
+  "seconds": 117
+ },
+ {
+  "id": "3542f09a",
+  "task": "t1",
+  "condition": "B",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-B",
+  "workdir": "/home/user/runs/3542f09a",
+  "status": 0,
+  "seconds": 107
+ },
+ {
+  "id": "eafc6143",
+  "task": "t2",
+  "condition": "A",
+  "replicate": 2,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-A",
+  "workdir": "/home/user/runs/eafc6143",
+  "status": 0,
+  "seconds": 107
+ },
+ {
+  "id": "02e9acc6",
+  "task": "t1",
+  "condition": "C",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-C",
+  "workdir": "/home/user/runs/02e9acc6",
+  "status": 0,
+  "seconds": 95
+ },
+ {
+  "id": "294d10a1",
+  "task": "t2",
+  "condition": "B",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-B",
+  "workdir": "/home/user/runs/294d10a1",
+  "status": 0,
+  "seconds": 46
+ },
+ {
+  "id": "3892e40c",
+  "task": "t1",
+  "condition": "A",
+  "replicate": 1,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t1-A",
+  "workdir": "/home/user/runs/3892e40c",
+  "status": 0,
+  "seconds": 35
+ },
+ {
+  "id": "8300ff4f",
+  "task": "t2",
+  "condition": "C",
+  "replicate": 3,
+  "template": "/tmp/claude-0/s/425229980615/scratchpad/evaltpl/t2-C",
+  "workdir": "/home/user/runs/8300ff4f",
+  "status": 0,
+  "seconds": 37
+ }
+]

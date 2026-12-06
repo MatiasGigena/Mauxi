@@ -1,0 +1,81 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..7f7d46b 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,31 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++/** Concurrent /proc reads per batch; stays far below low open-file limits (`ulimit -n 64`). */
++const PROC_READ_BATCH = 8;
++
++async function inGroup(entry: string, pid: number): Promise<boolean> {
++  try {
++    const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++
++    return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++  } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++
++  return false; }
++}
++
++/** Polled every 25 ms while a session stops; /proc is read in small bounded batches so it cannot exhaust file descriptors. */
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++  for (let i = 0; i < entries.length; i += PROC_READ_BATCH) {
++    const live = await Promise.all(entries.slice(i, i + PROC_READ_BATCH).map((entry) => inGroup(entry, pid)));
+ 
+-    return false; }
+-  }));
++    if (live.some(Boolean)) return true;
++  }
+ 
+-  return live.some(Boolean);
++  return false;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-integration.test.ts b/tests/unit/session-integration.test.ts
+index 7e06c1f..1f1087c 100644
+--- a/tests/unit/session-integration.test.ts
++++ b/tests/unit/session-integration.test.ts
+@@ -2,6 +2,8 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promis
+ import os from "node:os";
+ import path from "node:path";
+ import { createRequire } from "node:module";
++import { execFile } from "node:child_process";
++import { promisify } from "node:util";
+ import { afterEach, expect, it } from "vitest";
+ import { applyIntegration, cleanupIntegration, prepareIntegrationPlan } from "../../src/infrastructure/instrumentation/plan";
+ import { JournalStore, type InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
+@@ -138,3 +140,21 @@ it("does not block recovery when the recorded session leader PID now belongs to
+ 
+   await expect(stopSessionProcess(journal)).resolves.toBeUndefined();
+ });
++
++it("stops a session whose leader is gone under a low open-file limit (no EMFILE from /proc scan)", async () => {
++  const base = await mkdtemp(path.join(os.tmpdir(), "mauxi-session-")); roots.push(base);
++  const runtime = path.join(base, "app", ".mauxi", "runtime"); await mkdir(runtime, { recursive: true });
++  await writeFile(path.join(runtime, "owner"), "token");
++  // A PID with no /proc entry forces the full /proc group scan.
++  await writeFile(path.join(runtime, "process.json"), JSON.stringify({ pid: 4_194_000, start: "1" }));
++  const entry = path.join(base, "run.mts"), bundle = path.join(base, "run.mjs");
++  await writeFile(entry, `import { stopSessionProcess } from ${JSON.stringify(path.resolve("src/infrastructure/instrumentation/session-cleanup"))};
++await stopSessionProcess({ runtime: { path: ${JSON.stringify(runtime)}, token: "token", created: true } } as never);
++console.log("OK");
++`);
++  const run = promisify(execFile);
++  // Bundle outside the limit (esbuild stalls under it), then run plain node under a real low `ulimit -n`.
++  await run(path.resolve("node_modules/.bin/esbuild"), [entry, "--bundle", "--platform=node", "--format=esm", `--outfile=${bundle}`, "--log-level=error"]);
++  const { stdout } = await run("bash", ["-c", `ulimit -n 40 && exec node "${bundle}"`]);
++  expect(stdout.trim()).toBe("OK");
++});
