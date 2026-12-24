@@ -10,7 +10,7 @@ The repository keeps reproducible tests, fixtures, and build tooling—not histo
 
 ```bash
 npm run dev          # renderer and Electron host
-npm run check        # TypeScript and unit tests; no paid model calls
+npm run check        # types, lint, docs links, Bend proofs, unit tests; no paid model calls (CI runs it)
 npm run build        # renderer, host, preload, and preview bridge
 npm run dist:linux   # AppImage in release/
 ```

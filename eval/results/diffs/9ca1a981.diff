@@ -1,0 +1,87 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..43fb2e4 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,37 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
+-async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++const PROC_READ_CONCURRENCY = 16;
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++/** Polled every 25 ms while a session stops; /proc reads are bounded so a low open-file limit (EMFILE) is never hit. */
++export interface ProcReader {
++  readonly list: () => Promise<string[]>;
++  readonly stat: (entry: string) => Promise<string>;
++}
++
++const procReader: ProcReader = { list: () => readdir("/proc"), stat: (entry) => readFile(`/proc/${entry}/stat`, "utf8") };
++
++export async function liveGroup(pid: number, proc: ProcReader = procReader): Promise<boolean> {
++  const entries = (await proc.list()).filter((entry) => /^\d+$/.test(entry));
++  let next = 0;
++  let found = false;
++
++  const worker = async (): Promise<void> => {
++    while (!found && next < entries.length) {
++      const entry = entries[next++];
++
++      try {
++        const stat = await proc.stat(entry);
++        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++
++        if (Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X") found = true;
++      } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error; }
++    }
++  };
+ 
+-    return false; }
+-  }));
++  await Promise.all(Array.from({ length: Math.min(PROC_READ_CONCURRENCY, entries.length) }, worker));
+ 
+-  return live.some(Boolean);
++  return found;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..ff64739
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,28 @@
++import { expect, it } from "vitest";
++import { liveGroup, type ProcReader } from "../../src/infrastructure/instrumentation/session-cleanup";
++
++it("bounds concurrent /proc reads so a low fd limit cannot cause EMFILE", async () => {
++  let inFlight = 0;
++  let max = 0;
++
++  const proc: ProcReader = {
++    list: async () => Array.from({ length: 500 }, (_, index) => String(100_000 + index)),
++    stat: async () => {
++      max = Math.max(max, ++inFlight);
++      await new Promise((resolve) => setTimeout(resolve, 1));
++      inFlight--;
++
++      return "1 (x) S 1 1 1 0 0";
++    },
++  };
++
++  await expect(liveGroup(4_190_000, proc)).resolves.toBe(false);
++  expect(max).toBeGreaterThan(0);
++  expect(max).toBeLessThanOrEqual(16);
++});
++
++it("detects a live group member", async () => {
++  const proc: ProcReader = { list: async () => ["7", "8"], stat: async (entry) => (entry === "8" ? "8 (x) S 1 42 42 0" : "7 (x) Z 1 42 42 0") };
++
++  await expect(liveGroup(42, proc)).resolves.toBe(true);
++});

@@ -1,0 +1,73 @@
+diff --git a/PROOF.bend b/PROOF.bend
+index df89571..f3b8aa6 100644
+--- a/PROOF.bend
++++ b/PROOF.bend
+@@ -136,3 +136,21 @@ def Laws.document_keeps_new(xs, p, g):
+       keep_right(String.eq(preview, p), Bool.not(String.eq(generation, g)),
+         Laws.within(S.Selection.stale_after_document(t, p, g), Laws.off_document(t, g)),
+         Laws.document_keeps_new(t, p, g))
++
++def Laws.reload_exact(xs, p):
++  match xs:
++    case Nil{}:
++      {==}
++    case Con{S.Sel{preview, generation, current, repick}, t}:
++      %Laws.reload_exact(t, p) : {(current && String.eq(preview, p)) <> S.Selection.stale_after_reload(t, p) == (current && String.eq(preview, p)) <> _ : List<Bool>}
++      {==}
++
++# A reload mask entry (c && e) implies e, so keep_right applies with a = c, b = e.
++def Laws.reload_same_preview(xs, p):
++  match xs:
++    case Nil{}:
++      {==}
++    case Con{S.Sel{preview, generation, current, repick}, t}:
++      keep_right(current, String.eq(preview, p),
++        Laws.within(S.Selection.stale_after_reload(t, p), Laws.on_preview(t, p)),
++        Laws.reload_same_preview(t, p))
+diff --git a/bend/selection.bend b/bend/selection.bend
+index ef0e1f7..c7e34a3 100644
+--- a/bend/selection.bend
++++ b/bend/selection.bend
+@@ -55,3 +55,11 @@ def Selection.stale_after_document(xs: List<Sel>, +p: String, +g: String) -> Lis
+       Nil{}
+     case Con{Sel{preview, generation, current, repick}, t}:
+       (String.eq(preview, p) && Bool.not(String.eq(generation, g))) <> Selection.stale_after_document(t, p, g)
++
++# A reload invalidates the still-current selections captured on that preview.
++def Selection.stale_after_reload(xs: List<Sel>, +p: String) -> List<Bool>:
++  match xs:
++    case Nil{}:
++      Nil{}
++    case Con{Sel{preview, generation, current, repick}, t}:
++      (current && String.eq(preview, p)) <> Selection.stale_after_reload(t, p)
+diff --git a/src/application/generated/selection.d.mts b/src/application/generated/selection.d.mts
+index 247d072..7f6a8b5 100644
+--- a/src/application/generated/selection.d.mts
++++ b/src/application/generated/selection.d.mts
+@@ -8,6 +8,7 @@ declare const selection: {
+   "Selection.markers": (xs: BendList<BendSel>, n: number, preview: string, generation: string) => BendList<boolean>;
+   "Selection.stale_after_route": (xs: BendList<BendSel>, preview: string) => BendList<boolean>;
+   "Selection.stale_after_document": (xs: BendList<BendSel>, preview: string, generation: string) => BendList<boolean>;
++  "Selection.stale_after_reload": (xs: BendList<BendSel>, preview: string) => BendList<boolean>;
+ };
+ 
+ export default selection;
+diff --git a/src/application/selection-state.ts b/src/application/selection-state.ts
+index 4dfd600..36f5226 100644
+--- a/src/application/selection-state.ts
++++ b/src/application/selection-state.ts
+@@ -71,3 +71,14 @@ export function markSelectionsAfterDocumentChange(
+     ? { ...item, status: "stale", requiresRepick: true, staleReason: "The preview document changed; pick this target again." }
+     : item);
+ }
++
++export function markSelectionsAfterReload(
++  selections: StoredSelection[],
++  previewId: string,
++): StoredSelection[] {
++  const stale = flags(selection["Selection.stale_after_reload"](toBend(selections), previewId));
++
++  return selections.map((item, index) => stale[index]
++    ? { ...item, status: "stale", requiresRepick: true, staleReason: "The preview reloaded; pick this target again." }
++    : item);
++}

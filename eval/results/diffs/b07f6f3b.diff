@@ -1,0 +1,73 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..c4fdee5 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,28 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
+-async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++const PROC_SCAN_CONCURRENCY = 16;
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++/** Polled every 25 ms while a session stops. Reads are batched so a low open-file limit (EMFILE) is never exceeded. */
++export async function liveGroup(pid: number, readStat: (file: string) => Promise<string> = (file) => readFile(file, "utf8")): Promise<boolean> {
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
+ 
+-    return false; }
+-  }));
++  for (let index = 0; index < entries.length; index += PROC_SCAN_CONCURRENCY) {
++    const live = await Promise.all(entries.slice(index, index + PROC_SCAN_CONCURRENCY).map(async (entry) => {
++      try {
++        const stat = await readStat(`/proc/${entry}/stat`);
++        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+ 
+-  return live.some(Boolean);
++        return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++      } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++
++      return false; }
++    }));
++
++    if (live.some(Boolean)) return true;
++  }
++
++  return false;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..826c573
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,23 @@
++import { readFile } from "node:fs/promises";
++import { expect, it } from "vitest";
++import { liveGroup } from "../../src/infrastructure/instrumentation/session-cleanup";
++
++it("bounds concurrent /proc reads so a low open-file limit cannot cause EMFILE", async () => {
++  let active = 0;
++  let peak = 0;
++
++  const readStat = async (file: string): Promise<string> => {
++    active++;
++    peak = Math.max(peak, active);
++
++    try {
++      await new Promise((resolve) => setTimeout(resolve, 1));
++
++      return await readFile(file, "utf8");
++    } finally { active--; }
++  };
++
++  await expect(liveGroup(999_999_999, readStat)).resolves.toBe(false);
++  expect(peak).toBeGreaterThan(0);
++  expect(peak).toBeLessThanOrEqual(16);
++});

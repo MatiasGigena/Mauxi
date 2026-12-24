@@ -1,0 +1,93 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..65b969a 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,28 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++const PROC_READ_BATCH = 16;
++
++/** Polled every 25 ms while a session stops. Reads /proc in small batches so a low open-file limit (EMFILE) is never exceeded. */
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++
++  for (let index = 0; index < entries.length; index += PROC_READ_BATCH) {
++    const live = await Promise.all(entries.slice(index, index + PROC_READ_BATCH).map(async (entry) => {
++      try {
++        const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++        return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
++      } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
+ 
+-    return false; }
+-  }));
++      return false; }
++    }));
++
++    if (live.some(Boolean)) return true;
++  }
+ 
+-  return live.some(Boolean);
++  return false;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..be56a4d
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,44 @@
++import { mkdtemp, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { afterEach, expect, it, vi } from "vitest";
++
++const state = vi.hoisted(() => ({ open: 0, peak: 0 }));
++
++vi.mock("node:fs/promises", async (importOriginal) => {
++  const actual = await importOriginal<typeof import("node:fs/promises")>();
++
++  return {
++    ...actual,
++    readFile: (async (file: string, ...rest: unknown[]) => {
++      if (!/^\/proc\/\d+\/stat$/.test(String(file))) return (actual.readFile as (...args: unknown[]) => Promise<unknown>)(file, ...rest);
++      state.open += 1;
++      state.peak = Math.max(state.peak, state.open);
++
++      try {
++        if (state.open > 64) throw Object.assign(new Error(`EMFILE: too many open files, open '${file}'`), { code: "EMFILE" });
++        await new Promise((resolve) => setImmediate(resolve));
++
++        return (actual.readFile as (...args: unknown[]) => Promise<unknown>)(file, ...rest);
++      } finally { state.open -= 1; }
++    }) as typeof actual.readFile,
++  };
++});
++
++const { stopSessionProcess } = await import("../../src/infrastructure/instrumentation/session-cleanup");
++const roots: string[] = [];
++
++afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
++
++it("does not exhaust file descriptors while scanning /proc for a process group", async () => {
++  const root = await mkdtemp(path.join(os.tmpdir(), "session-fd-"));
++  roots.push(root);
++  const runtimePath = path.join(root, "runtime");
++  await (await import("node:fs/promises")).mkdir(runtimePath);
++  await writeFile(path.join(runtimePath, "owner"), "token");
++  await writeFile(path.join(runtimePath, "process.json"), JSON.stringify({ pid: 2_147_483_000, start: "1" }));
++  const journal = { runtime: { path: runtimePath, token: "token" } } as unknown as Parameters<typeof stopSessionProcess>[0];
++
++  await expect(stopSessionProcess(journal)).resolves.toBeUndefined();
++  expect(state.peak).toBeLessThanOrEqual(64);
++});

@@ -1,0 +1,95 @@
+{
+ "9ca1a981": {
+  "violations": [],
+  "audit": {
+   "tools": 7,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 9,
+   "cost_usd": 0.1693405,
+   "duration_s": 134,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "9380f80e": {
+  "violations": [],
+  "audit": {
+   "tools": 12,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 13,
+   "cost_usd": 0.2625737,
+   "duration_s": 101,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ },
+ "b07f6f3b": {
+  "violations": [],
+  "audit": {
+   "tools": 10,
+   "opened_docs": [],
+   "outside_paths": [],
+   "turns": 12,
+   "cost_usd": 0.1898587,
+   "duration_s": 146,
+   "finished": true
+  },
+  "changed": [
+   "src/infrastructure/instrumentation/session-cleanup.ts",
+   "tests/unit/session-cleanup-fd-limit.test.ts"
+  ],
+  "probe_cases": {
+   "dead_group_resolves": "ok",
+   "orphan_descendant_detected": "ok",
+   "live_group_stopped": "ok"
+  },
+  "probe_ok": 3,
+  "regression": {
+   "files": [
+    "tests/unit/session-cleanup-fd-limit.test.ts"
+   ],
+   "pass_on_fix": true,
+   "fail_on_bug": true
+  },
+  "check": true,
+  "mechanical": 16
+ }
+}

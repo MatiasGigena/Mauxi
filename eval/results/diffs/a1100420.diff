@@ -1,0 +1,91 @@
+diff --git a/src/infrastructure/instrumentation/session-cleanup.ts b/src/infrastructure/instrumentation/session-cleanup.ts
+index fa0bc15..feae6f2 100644
+--- a/src/infrastructure/instrumentation/session-cleanup.ts
++++ b/src/infrastructure/instrumentation/session-cleanup.ts
+@@ -18,20 +18,30 @@ async function missing(file: string): Promise<boolean> {
+   catch (error) { if (hasErrorCode(error, "ENOENT")) return true; throw error; }
+ }
+ 
+-/** Polled every 25 ms while a session stops, so every process is inspected at once instead of one /proc read at a time. */
++const PROC_READ_CONCURRENCY = 16;
++
++/** Polled every 25 ms while a session stops. Reads /proc with bounded concurrency so a low `ulimit -n` cannot cause EMFILE. */
+ async function liveGroup(pid: number): Promise<boolean> {
+-  const live = await Promise.all((await readdir("/proc")).filter((entry) => /^\d+$/.test(entry)).map(async (entry) => {
+-    try {
+-      const stat = await readFile(`/proc/${entry}/stat`, "utf8");
+-      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++  const entries = (await readdir("/proc")).filter((entry) => /^\d+$/.test(entry));
++  let next = 0;
++  let found = false;
++
++  const worker = async (): Promise<void> => {
++    while (!found && next < entries.length) {
++      const entry = entries[next++];
+ 
+-      return Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X";
+-    } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error;
++      try {
++        const stat = await readFile(`/proc/${entry}/stat`, "utf8");
++        const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
++
++        if (Number(fields[2]) === pid && fields[0] !== "Z" && fields[0] !== "X") found = true;
++      } catch (error) { if (!hasErrorCode(error, "ENOENT", "ESRCH")) throw error; }
++    }
++  };
+ 
+-    return false; }
+-  }));
++  await Promise.all(Array.from({ length: Math.min(PROC_READ_CONCURRENCY, entries.length) }, worker));
+ 
+-  return live.some(Boolean);
++  return found;
+ }
+ 
+ export async function stopSessionProcess(journal: InstrumentationJournal): Promise<void> {
+diff --git a/tests/unit/session-cleanup-fd-limit.test.ts b/tests/unit/session-cleanup-fd-limit.test.ts
+new file mode 100644
+index 0000000..1a7812a
+--- /dev/null
++++ b/tests/unit/session-cleanup-fd-limit.test.ts
+@@ -0,0 +1,40 @@
++import { mkdtemp, mkdir, open, rm, writeFile, type FileHandle } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { afterEach, expect, it } from "vitest";
++import { stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
++import type { InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
++
++const SPARE_DESCRIPTORS = 24;
++let root: string | undefined;
++const held: FileHandle[] = [];
++
++afterEach(async () => {
++  await Promise.all(held.splice(0).map((handle) => handle.close()));
++
++  if (root) await rm(root, { recursive: true, force: true });
++  root = undefined;
++});
++
++/** Consume descriptors until only `spare` remain, emulating a low `ulimit -n`. */
++async function exhaustDescriptors(file: string, spare: number): Promise<void> {
++  for (;;) {
++    try { held.push(await open(file, "r")); }
++    catch (error) { if (error instanceof Error && "code" in error && error.code === "EMFILE") break; throw error; }
++  }
++
++  await Promise.all(held.splice(held.length - spare, spare).map((handle) => handle.close()));
++}
++
++it("scans /proc without exhausting file descriptors", async () => {
++  root = await mkdtemp(path.join(os.tmpdir(), "session-fd-"));
++  const runtimePath = path.join(root, "runtime");
++  await mkdir(runtimePath);
++  await writeFile(path.join(runtimePath, "owner"), "token");
++  // A pid that does not exist forces the group scan over every /proc entry.
++  await writeFile(path.join(runtimePath, "process.json"), JSON.stringify({ pid: 4_194_000, start: "1" }));
++  const journal: InstrumentationJournal = Object.assign(Object.create(null), { runtime: { path: runtimePath, token: "token" } });
++  await exhaustDescriptors(path.join(runtimePath, "owner"), SPARE_DESCRIPTORS);
++
++  await expect(stopSessionProcess(journal)).resolves.toBeUndefined();
++});

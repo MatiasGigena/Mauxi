@@ -1,0 +1,29 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      # Types, lint (including layering), docs links, Bend proofs and the
+      # generated module, then the unit tests. No paid model calls.
+      - run: npm run check
+      - if: github.event_name == 'pull_request'
+        run: npx tsx scripts/check-commits.ts ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}

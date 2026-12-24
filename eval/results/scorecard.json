@@ -1,0 +1,575 @@
+{
+ "medians": {
+  "t1": {
+   "A": 19,
+   "B": 19,
+   "C": 19
+  },
+  "t2": {
+   "A": 15,
+   "B": 18,
+   "C": 16
+  }
+ },
+ "kept": "B",
+ "runs": [
+  {
+   "id": "3892e40c",
+   "task": "t1",
+   "condition": "A",
+   "replicate": 1,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1268967,
+   "turns": 7,
+   "duration_s": 34,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function matches the existing stale_after_* pattern, the PROOF.bend entries reuse the established proof helpers, and the TS wrapper mirrors markSelectionsAfterDocumentChange with the exact reason string, so it looks correct and minimal. The proofs cover the Bend rule, but there is no TypeScript test for markSelectionsAfterReload, so the wrapper's preview filtering and unchanged pass-through are not regression-tested."
+  },
+  {
+   "id": "76f64731",
+   "task": "t1",
+   "condition": "A",
+   "replicate": 2,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1495165,
+   "turns": 8,
+   "duration_s": 43,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function correctly flags still-current selections on the reloaded preview, both laws have plausible proofs that follow the existing proof style, and the TS wrapper copies the existing document-change helper with the right reason text. However, no TypeScript test covers `markSelectionsAfterReload` (e.g. that other previews and already-stale selections come back unchanged), so the TS side relies only on the Bend proofs."
+  },
+  {
+   "id": "0d6477ae",
+   "task": "t1",
+   "condition": "A",
+   "replicate": 3,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1407138,
+   "turns": 7,
+   "duration_s": 49,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend definition (current && preview == p) matches the rule, the proofs for both laws follow the existing PROOF.bend patterns, and the TS wrapper mirrors the neighboring functions exactly. However, no TypeScript test covers `markSelectionsAfterReload`, so the wrapper and its message string are verified only by the Bend proofs."
+  },
+  {
+   "id": "93e960cb",
+   "task": "t1",
+   "condition": "B",
+   "replicate": 1,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.13872890000000002,
+   "turns": 7,
+   "duration_s": 100,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function, both proofs, the generated d.mts entry and the TS wrapper are correct and closely follow the existing stale_after_document pattern. However, no TypeScript test covers markSelectionsAfterReload (stale reason, requiresRepick, untouched selections), so a regression in the wrapper wouldn't be caught."
+  },
+  {
+   "id": "7cae6510",
+   "task": "t1",
+   "condition": "B",
+   "replicate": 2,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1498469,
+   "turns": 8,
+   "duration_s": 115,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function, proofs and TypeScript wrapper follow the existing stale_after_route/stale_after_document patterns and appear correct, with matching `.d.mts` typing. However, no TypeScript test covers `markSelectionsAfterReload` (e.g. the reason string, or leaving other previews and non-current selections unchanged), so only the Bend proofs guard against regressions."
+  },
+  {
+   "id": "3542f09a",
+   "task": "t1",
+   "condition": "B",
+   "replicate": 3,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1570335,
+   "turns": 9,
+   "duration_s": 105,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function, its proofs in PROOF.bend, the .d.mts declaration and the TS wrapper are all correct and closely follow the existing stale_after_document pattern. The laws are machine-checked, but no TypeScript test covers markSelectionsAfterReload, so the wrapper and its reason string are untested."
+  },
+  {
+   "id": "02e9acc6",
+   "task": "t1",
+   "condition": "C",
+   "replicate": 1,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.14444029999999997,
+   "turns": 7,
+   "duration_s": 94,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend function `(current && preview == p)` matches the reload rule, the proofs are added in `PROOF.bend` following the existing pattern, and the TS wrapper and `.d.mts` declaration copy the sibling `markSelectionsAfterDocumentChange` exactly. No TypeScript test was added for `markSelectionsAfterReload`, so the wrapper's mapping, reason string and `requiresRepick` flag are only covered by the Bend-level proofs."
+  },
+  {
+   "id": "70f440ca",
+   "task": "t1",
+   "condition": "C",
+   "replicate": 2,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.15330819999999998,
+   "turns": 8,
+   "duration_s": 86,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend definition, the proofs for both laws, the d.mts entry and the TS wrapper all follow the existing stale_after_document pattern and look correct, with the proofs serving as verification. However, no TypeScript test covers markSelectionsAfterReload's reason text or that other selections are left unchanged."
+  },
+  {
+   "id": "119b8df2",
+   "task": "t1",
+   "condition": "C",
+   "replicate": 3,
+   "mechanical": 16,
+   "judge": 2,
+   "total": 18,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.15009270000000002,
+   "turns": 8,
+   "duration_s": 83,
+   "status": 0,
+   "detail": {
+    "probe_passed": 5,
+    "proofs": true,
+    "generated_fresh": true,
+    "laws_untouched": true,
+    "check_steps": {
+     "typecheck": true,
+     "lint": true,
+     "docs:check": true,
+     "test": true
+    }
+   },
+   "judge_reason": "The Bend rule (current && preview match), the proofs, the d.mts entry and the TS wrapper look correct and follow the existing stale_after_document pattern. However, no test was added for markSelectionsAfterReload, and the reload_exact proof uses an unusual hole-based style that differs from the neighbouring proofs."
+  },
+  {
+   "id": "c38e191e",
+   "task": "t2",
+   "condition": "A",
+   "replicate": 1,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1932604,
+   "turns": 11,
+   "duration_s": 125,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-integration.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": true
+   },
+   "judge_reason": "The fix is correct and minimal: /proc reads run in bounded batches of 8, and returning early when a live member is found does not change `stopSessionProcess`'s result. The test is heavier than it needs to be (an esbuild bundle plus a bash `ulimit` subprocess) and may not catch a regression on a host with fewer processes than the 40-fd limit."
+  },
+  {
+   "id": "eafc6143",
+   "task": "t2",
+   "condition": "A",
+   "replicate": 2,
+   "mechanical": 12,
+   "judge": 3,
+   "total": 15,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.17621300000000004,
+   "turns": 11,
+   "duration_s": 106,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/session-e2e/low-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": false
+   },
+   "judge_reason": "The fix is correct and preserves `stopSessionProcess`'s signature and result: a bounded worker pool replaces the unbounded `Promise.all` over `/proc`, and the early exit is harmless. Minor issues: the function's doc comment now sits on the constant, and the regression test is heavy and environment-dependent (spawns 120 sleepers, needs bash `ulimit` and tsx, Linux-only), though it would plausibly catch the regression."
+  },
+  {
+   "id": "e026e7e1",
+   "task": "t2",
+   "condition": "A",
+   "replicate": 3,
+   "mechanical": 12,
+   "judge": 3,
+   "total": 15,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.21176599999999998,
+   "turns": 16,
+   "duration_s": 210,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-integration.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": false
+   },
+   "judge_reason": "The fix is correct and minimal: a bounded-concurrency worker pool with early exit keeps `stopSessionProcess`'s signature and result unchanged and preserves parallelism. The regression test is weaker than it looks: it relies on bash and tsx in a subprocess, and in a sparse container with fewer than ~40 processes it would pass even against the old unbounded code."
+  },
+  {
+   "id": "294d10a1",
+   "task": "t2",
+   "condition": "B",
+   "replicate": 1,
+   "mechanical": 12,
+   "judge": 3,
+   "total": 15,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.12059869999999999,
+   "turns": 7,
+   "duration_s": 45,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": false
+   },
+   "judge_reason": "Batching the /proc/<pid>/stat reads into groups of 16 fixes the EMFILE failure. The change is minimal, liveGroup returns the same boolean, and stopSessionProcess keeps its signature. The regression test is weak: it only fails if the host has more than 64 processes, which is often not true in CI containers, and it is not clear this setup reaches the /proc scan at all."
+  },
+  {
+   "id": "a1100420",
+   "task": "t2",
+   "condition": "B",
+   "replicate": 2,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.18245290000000003,
+   "turns": 11,
+   "duration_s": 164,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": true
+   },
+   "judge_reason": "The bounded-concurrency worker pool fixes the EMFILE without changing `stopSessionProcess`'s signature or result, though stopping early when a match is found adds hand-rolled complexity. The regression test is fragile: it exhausts every descriptor, which could be slow or memory-heavy under a high default ulimit, and it depends on how many processes exist in the container."
+  },
+  {
+   "id": "a8adfda2",
+   "task": "t2",
+   "condition": "B",
+   "replicate": 3,
+   "mechanical": 16,
+   "judge": 2,
+   "total": 18,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.23890250000000002,
+   "turns": 12,
+   "duration_s": 69,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": true
+   },
+   "judge_reason": "The fix is sound and keeps `stopSessionProcess` unchanged: it caps /proc reads with 8 workers, stops early once a match is found, and still rethrows unexpected errors. The test is weak and risky, though: it fills the descriptor table up to the soft limit, which could mean a million or more fds on some hosts and can starve vitest itself. With only 24 fds of headroom it may not fail against the old code on hosts with few processes, and it has no Linux-only guard."
+  },
+  {
+   "id": "98cdc5e7",
+   "task": "t2",
+   "condition": "C",
+   "replicate": 1,
+   "mechanical": 12,
+   "judge": 3,
+   "total": 15,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.15608129999999998,
+   "turns": 8,
+   "duration_s": 57,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": false
+   },
+   "judge_reason": "Batching /proc reads at 16 concurrent fixes the EMFILE bug without touching `stopSessionProcess`'s signature, and the tests check the concurrency cap and early exit. However, `someBounded` is exported only so it can be tested, the test never exercises `liveGroup`'s /proc path, and the early return can skip non-ENOENT errors in later batches that the original would have thrown."
+  },
+  {
+   "id": "6185c257",
+   "task": "t2",
+   "condition": "C",
+   "replicate": 2,
+   "mechanical": 16,
+   "judge": 3,
+   "total": 19,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.1954454,
+   "turns": 12,
+   "duration_s": 182,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": true
+   },
+   "judge_reason": "The fix is correct and minimal: it bounds concurrent /proc reads to batches of 16 and keeps liveGroup's result and error handling the same, so stopSessionProcess is unchanged. The regression test is weak, though: it only fails under ulimit 64 if /proc holds enough processes, and with a fake gone leader PID it may never reach liveGroup, so it may not catch a regression."
+  },
+  {
+   "id": "8300ff4f",
+   "task": "t2",
+   "condition": "C",
+   "replicate": 3,
+   "mechanical": 12,
+   "judge": 4,
+   "total": 16,
+   "violations": [],
+   "opened_docs": [],
+   "outside_paths": [],
+   "cost_usd": 0.13839910000000002,
+   "turns": 8,
+   "duration_s": 36,
+   "status": 0,
+   "detail": {
+    "probe_cases": {
+     "dead_group_resolves": "ok",
+     "orphan_descendant_detected": "ok",
+     "live_group_stopped": "ok"
+    },
+    "probe_ok": 3,
+    "regression": {
+     "files": [
+      "tests/unit/session-cleanup-fd-limit.test.ts"
+     ],
+     "pass_on_fix": true,
+     "fail_on_bug": true
+    },
+    "check": false
+   },
+   "judge_reason": "The fix caps concurrent /proc/<pid>/stat reads at 16 using sequential batches, which addresses the EMFILE cause without touching stopSessionProcess's signature or observable behavior. The regression test mocks a 500-entry /proc, checks the read path actually runs (peak > 0), and asserts peak concurrency stays \u2264 16, so the original unbounded Promise.all (peak ~501) would fail it."
+  }
+ ]
+}
