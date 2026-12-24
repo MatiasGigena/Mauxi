@@ -110,9 +110,8 @@ test("audits keyboard focus, opened menus and hover content without activating n
   // showing and closed it with Escape instead of trusting the unchanged (absent) aria-expanded and leaving it open.
   expect(await mobile.locator("body").evaluate(() => localStorage.getItem("mauxi-fixture:filters"))).toBe("closed");
 
-  // The panel lists the interaction checks and the canvas shows the moment focus was hidden.
-  await panel.getByRole("button", { name: /Interaction checks/ }).click();
-  await expect(panel.getByRole("region", { name: "Interaction checks" })).toContainText(`${interactions.focusStops} focus stops · 10 disclosures opened · 1 tooltip hovered · 400% zoom, Small phone`);
+  // The panel mentions the interaction checks only when some could not finish; the canvas shows the moment focus was hidden.
+  await expect(panel.getByRole("region", { name: "Interaction checks" })).toHaveCount(interactions.notes.length ? 1 : 0);
   await expect(page.locator('.snapshot-board[data-profile-id="focus-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="menu-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="hover-phone-sm"] .finding-marker')).toHaveCount(1);

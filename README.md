@@ -11,7 +11,7 @@ Open a local project, run the **responsive audit**, and Mauxi sweeps the page fr
 - Audits the route in the Desktop preview across a width sweep and full-check profiles without touching the visible previews, with snapshots of every profile on the canvas. See [responsive audit](docs/audit.md).
 - Adds a bounded interaction pass at narrow widths: a Tab-only keyboard focus walk, closed menus opened one at a time, and tooltips hovered.
 - **Audit site** finds the pages linked from the current route (at most 12, skipping authentication, API, action and download links) and audits the ones you check in a batch, with an **All pages** summary.
-- Classifies findings as bugs, needs review or intentional patterns with accessibility gaps; resolved findings are tracked between runs.
+- Classifies findings as bugs, needs review or deliberate patterns that are missing accessibility; resolved findings are tracked between runs.
 - **Show at &lt;width&gt;** resizes a live preview to the failing width and outlines the element; **Fix with agent** attaches the finding to chat, and the agent verifies its fix with the same audit.
 - Opens React + Vite and supported Next.js projects (Webpack or Turbopack dev server) with an explicit launch plan and temporary preview integration.
 - Keeps desktop and mobile previews live while you pan, zoom, focus, resize, and select elements linked to their source.

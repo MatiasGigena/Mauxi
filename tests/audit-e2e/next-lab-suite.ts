@@ -124,7 +124,7 @@ export function describeNextAuditLab(fixture: "next" | "next-turbopack"): void {
       }
 
       const panel = page.getByRole("complementary", { name: "Responsive audit" });
-      await expect(panel.locator(".audit-summary [data-kind=bug] dd")).toHaveText("10");
+      await expect(panel.locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("10");
       await showSnapshots(page);
       await expect(page.locator(".snapshot-board")).toHaveCount(AUDIT_PROFILES.length);
       await expect(page.locator('.snapshot-board[data-profile-id="zoom-400"] .finding-marker')).not.toHaveCount(0);

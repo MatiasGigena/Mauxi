@@ -74,11 +74,12 @@ function groupLabel(indexes: number[]) {
  * tiles its markers stay prominent while the rest fade (they stay real buttons either way). expanded: keys of tiles shown
  * uncropped; onExpand toggles one. peek: the key of the tile peeked at; onPeek peeks at one (a click on its page or
  * caption). Findings resolved since the last run stay on their tiles as dashed ghosts. In stage mode the stage header
- * names the selected finding and offers Show at (onShow), Full pages (onExpandStage) and All snapshots (onUnstage).
+ * names the selected finding and offers Full pages (onExpandStage) and All snapshots (onUnstage), and Show at (onShow)
+ * while the panel, which has its own, is closed.
  */
-export function AuditBoards({ matrix, report, forming, camera, selected, spotlight, ignored, expanded, peek, onSelect, onExpand, onPeek, onShow, onExpandStage, onUnstage }: {
+export function AuditBoards({ matrix, report, forming, camera, selected, spotlight, ignored, expanded, peek, panelOpen, onSelect, onExpand, onPeek, onShow, onExpandStage, onUnstage }: {
   matrix: AuditMatrix; report: AuditReport | null; forming: boolean; camera: Camera; selected: string | null; spotlight: string | null; ignored: ReadonlySet<string>;
-  expanded: ReadonlySet<string>; peek: string | null;
+  expanded: ReadonlySet<string>; peek: string | null; panelOpen: boolean;
   onSelect: (finding: AuditFinding) => void; onExpand: (key: string) => void; onPeek: (key: string) => void;
   onShow: (finding: AuditFinding) => void; onExpandStage: (open: boolean) => void; onUnstage: () => void;
 }) {
@@ -97,7 +98,7 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
   /** One snapshot tile; on the stage it is larger, and the staged finding's markers lead while the others fade. order: its place in the entrance stagger. */
   const tile = ({ key, id, label, note, viewport, snapshot, state, x, y, width, height, scale, cropped, inset }: MatrixBoard, onStage: boolean, order: number): ReactNode => {
     const markers = visible.flatMap((finding) => finding.markers.filter((marker) => marker.profileId === id).map((marker) => ({ finding, marker, index: findings.indexOf(finding) + 1 })));
-    const issues = new Set(markers.map((item) => item.finding.id)).size + visible.filter((finding) => !finding.markers.length && finding.profiles.includes(id)).length;
+    const count = new Set(markers.map((item) => item.finding.id)).size + visible.filter((finding) => !finding.markers.length && finding.profiles.includes(id)).length;
     const status = state === "queued" ? "Queued" : state === "measuring" ? "Measuring" : "Captured";
     const imageHeight = snapshot?.imageHeight ?? viewport.height;
     // Markers that start in the crop's fade or under it count as hidden, as when the panel locates a finding.
@@ -123,20 +124,20 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
 
     const caption = <>
       <strong><code className="snapshot-width">{viewport.width}</code>{profileTag(id) && <span className="snapshot-tag">{profileTag(id)}</span>}<span className="snapshot-name">{label}</span></strong>
-      <span className="snapshot-detail">× {viewport.height}{note ? ` · ${note}` : ""}</span>
+      <span className="snapshot-detail">× {viewport.height}{note && <span className="snapshot-note">{note}</span>}</span>
     </>;
 
     return <section key={key} className={`artboard ${onStage ? "stage-tile" : "snapshot-board"}`} data-profile-id={id} data-state={forming ? state : undefined}
       data-spotlight={!onStage && lit ? seenOn(lit, id) ? "lit" : "dimmed" : undefined} data-cropped={cropped || undefined} data-peek={peek === key || undefined} data-resolved={ghosts.length || undefined} aria-busy={forming && state !== "captured" || undefined}
-      aria-label={forming ? `${label} viewport, ${status.toLowerCase()}` : onStage ? `${label} on the stage, ${issues} findings` : `${label} snapshot, ${issues} findings`}
+      aria-label={forming ? `${label} viewport, ${status.toLowerCase()}` : onStage ? `${label} on the stage, ${count} ${count === 1 ? "finding" : "findings"}` : `${label} snapshot, ${count} ${count === 1 ? "finding" : "findings"}`}
       style={{ left: camera.x + x * zoom, top: top(y, inset - CAPTION), width: width * zoom, "--i": order }}>
       <header className="artboard-header snapshot-header" style={{ height: CAPTION }}>
         {forming
-          ? <div className="snapshot-title" title={`${label} · ${viewport.width} × ${viewport.height}${note ? ` · ${note}` : ""}`}>{caption}</div>
-          : <button type="button" className="snapshot-title" title={`Peek at ${label} · ${viewport.width} × ${viewport.height}${note ? ` · ${note}` : ""}`} aria-label={onStage ? `Peek at ${label} on the stage` : `Peek at the ${label} snapshot`} onClick={() => onPeek(key)}>{caption}</button>}
+          ? <div className="snapshot-title" title={`${label}, ${viewport.width} × ${viewport.height}${note ? `, ${note}` : ""}`}>{caption}</div>
+          : <button type="button" className="snapshot-title" title={`Peek at ${label}, ${viewport.width} × ${viewport.height}${note ? `, ${note}` : ""}`} aria-label={onStage ? `Peek at ${label} on the stage` : `Peek at the ${label} snapshot`} onClick={() => onPeek(key)}>{caption}</button>}
         {forming
           ? <span className="snapshot-state" data-state={state}>{state === "measuring" && <LoaderCircle size={12} className="spin" aria-hidden="true" />}{state === "captured" ? <Check size={12} aria-label="Captured" /> : status}</span>
-          : <span className="snapshot-count" data-clean={issues === 0 || undefined} title={issues === 0 ? "No findings at this viewport" : `${issues} ${issues === 1 ? "finding" : "findings"} at this viewport`}>{issues === 0 ? <><Check size={11} aria-hidden="true" /><span className="snapshot-count-unit">Clean</span></> : <>{issues}<span className="snapshot-count-unit"> {issues === 1 ? "issue" : "issues"}</span></>}</span>}
+          : <span className="snapshot-count" data-clean={count === 0 || undefined} title={count === 0 ? "No findings at this viewport" : `${count} ${count === 1 ? "finding" : "findings"} at this viewport`}>{count === 0 ? <><Check size={11} aria-hidden="true" /><span className="snapshot-count-unit">Clean</span></> : <>{count}<span className="snapshot-count-unit"> {count === 1 ? "finding" : "findings"}</span></>}</span>}
       </header>
       <div className="snapshot-surface" style={{ width: width * zoom, height: height * zoom }} onClick={forming ? undefined : () => onPeek(key)}>
         {snapshot
@@ -166,12 +167,11 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
   return <>
     {sheet && !stage && <div className="audit-sheet" style={{ left: camera.x + sheet.frame.x * zoom - (sheet.frame.lead ?? 0), top: top(sheet.frame.y, sheet.frame.top), width: sheet.frame.width * zoom + (sheet.frame.lead ?? 0), height: sheet.frame.height * zoom + sheet.frame.inset - sheet.frame.top }}>
       <div className="sheet-head" aria-hidden="true" style={{ height: SHEET_HEAD + PAD * zoom, paddingInline: Math.max(12, PAD * zoom) }}>
-        <strong>Snapshots</strong><span className="sheet-head-count">{forming ? `${matrix.boards.filter((board) => board.state === "captured").length} of ${matrix.boards.length} captured` : `${matrix.boards.length} captures`}</span>
-        {!forming && <span className="sheet-head-hint">Click a snapshot to look closer</span>}
+        <strong>Snapshots</strong>{forming && <span className="sheet-head-count">{matrix.boards.filter((board) => board.state === "captured").length} of {matrix.boards.length} captured</span>}
       </div>
     </div>}
     {sheet && stage && <div className="stage-grid-title" aria-hidden="true" style={{ left: camera.x + sheet.frame.x * zoom, top: top(sheet.frame.y, 0), width: sheet.frame.width * zoom, height: GRID_HEAD }}>
-      <strong>All snapshots</strong><span>{matrix.boards.length}{staged ? ` · ringed where finding ${findings.indexOf(staged) + 1} was seen` : ""}</span>
+      <strong>All snapshots</strong>
     </div>}
     {sheet?.lanes.map((lane) => lane.label && <div key={`${lane.id}-${lane.y}`} className="sheet-lane-label" data-lane={lane.id} data-gutter={lane.gutter || undefined} aria-hidden="true"
       style={{ left: camera.x + lane.x * zoom, top: top(lane.y, lane.inset - CAPTION - (lane.gutter ? 0 : LANE_LABEL)), width: lane.width * zoom, height: lane.gutter ? CAPTION + 18 : LANE_LABEL }}>
@@ -183,9 +183,8 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
       <header className="stage-head" style={{ height: STAGE_HEAD }}>
         <span className="stage-index" aria-hidden="true">{findings.indexOf(staged) + 1}</span>
         <strong>{staged.title}</strong>
-        <span className="stage-meta"><span className="stage-severity">{staged.severity}</span>{staged.criterion && <span>WCAG {staged.criterion.id} {staged.criterion.name}</span>}<span>Seen on {stage.boards.length} {stage.boards.length === 1 ? "snapshot" : "snapshots"}</span></span>
         <span className="stage-tools">
-          <button type="button" onClick={() => onShow(staged)}><Eye size={14} aria-hidden="true" />Show at {staged.worst.width}px</button>
+          {!panelOpen && <button type="button" onClick={() => onShow(staged)}><Eye size={14} aria-hidden="true" />Show at {staged.worst.width}px</button>}
           {stage.boards.some((board) => board.cropped || expanded.has(board.key)) && <button type="button" aria-pressed={stageOpen} onClick={() => onExpandStage(!stageOpen)}>{stageOpen ? <ChevronsUp size={14} aria-hidden="true" /> : <ChevronsDown size={14} aria-hidden="true" />}{stageOpen ? "Crop pages" : "Full pages"}</button>}
           <button type="button" className="stage-back" onClick={onUnstage}><ArrowLeft size={14} aria-hidden="true" />All snapshots<kbd>Esc</kbd></button>
         </span>

@@ -71,7 +71,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
         const better = issue.kind === "focus-obscured" && (!captured || (captured === "partial" && issue.variant === "full"));
 
         if (better) captured = issue.variant === "full" ? "full" : "partial";
-        record(profile, issue, better ? await snapshot(profile, `focus-${profile.id}`, `Focus · ${profile.label}`, `Tab stop ${stops}: ${issue.element.label}`.slice(0, 120)) : null);
+        record(profile, issue, better ? await snapshot(profile, `focus-${profile.id}`, `Focus, ${profile.label}`, `Tab stop ${stops}: ${issue.element.label}`.slice(0, 120)) : null);
       }
     }
 
@@ -104,7 +104,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
       else if (!navigated) note(`${target.label} at ${profile.label}: ${measured.reason}.`);
 
       for (const issue of measured.issues ?? []) {
-        record(profile, issue, captured ? null : await snapshot(profile, `menu-${profile.id}`, `Menu open · ${profile.label}`, `${target.label}`.slice(0, 120)));
+        record(profile, issue, captured ? null : await snapshot(profile, `menu-${profile.id}`, `Menu open, ${profile.label}`, `${target.label}`.slice(0, 120)));
         captured = true;
       }
 
@@ -164,7 +164,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
       run.hovers++;
 
       for (const issue of measured.issues ?? []) {
-        record(profile, issue, captured ? null : await snapshot(profile, `hover-${profile.id}`, `Hover · ${profile.label}`, `${target.label}`.slice(0, 120)));
+        record(profile, issue, captured ? null : await snapshot(profile, `hover-${profile.id}`, `Hover, ${profile.label}`, `${target.label}`.slice(0, 120)));
         captured = true;
       }
 

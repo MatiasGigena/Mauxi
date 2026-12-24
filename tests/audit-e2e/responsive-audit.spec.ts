@@ -122,7 +122,7 @@ test("audits the lab page across the width matrix, separating bugs from intentio
 
   // The panel and canvas reflect the report.
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
-  await expect(panel.locator(".audit-summary [data-kind=bug] dd")).toHaveText("9");
+  await expect(panel.locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("9");
   await showSnapshots(page);
   await expect(page.locator(".snapshot-board")).toHaveCount(AUDIT_PROFILES.length);
   await expect(page.locator('.snapshot-board[data-profile-id="zoom-400"] .finding-marker')).not.toHaveCount(0);

@@ -250,8 +250,8 @@ test("audit sheet and stage: lanes, tile sizes, crops, finding spotlight, stagin
     expect(unstaged.tiles.map((item) => item.id)).toEqual(AUDIT_PROFILES.map((profile) => profile.id));
     await page.screenshot({ path: testInfo.outputPath("07-unstaged.png") });
 
-    // The sheet says what it holds. After the camera wanders off, Fit brings the previews and the sheet back into the free canvas.
-    await expect(page.locator(".sheet-head")).toContainText(`Snapshots${unstaged.tiles.length} captures`);
+    // After the camera wanders off, Fit brings the previews and the sheet back into the free canvas.
+    await expect(page.locator(".sheet-head")).toHaveText("Snapshots");
     await page.getByLabel("Camera zoom").fill("1");
     await page.getByRole("button", { name: "Fit everything in view" }).click();
     await still(page.locator(".audit-sheet"));

@@ -757,7 +757,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const stageFocusRef = useRef(stageFocus); stageFocusRef.current = stageFocus;
   const matrix = useMemo(() => auditMatrix(audit, forming ? { snapshots: streamed, current: measuring } : null, frozen ?? PREVIEW_IDS.map((id) => layout.boards[id]), expanded, stageFocus), [audit, forming, streamed, measuring, layout.boards, expanded, frozen, stageFocus]);
 
-  // The width scope in the top bar counts what the canvas shows: no findings while a run forms, none marked intentional.
+  // The width scope in the top bar counts what the canvas shows: no findings while a run forms, none that are ignored.
   const scopeFindings = useMemo(() => forming || !audit ? [] : audit.findings.filter((finding) => !ignoredFindings.has(finding.id)), [forming, audit, ignoredFindings]);
 
   offerShown.current = !!audit && offer === "open" && held && !forming;
@@ -1217,8 +1217,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
         try { await onClose(); } catch (error) { setClosing(false); throw error; }
       }} /> : <div className="brand"><img className="brand-mark" src={logo} alt="Mauxi" /></div>}
-      <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
-        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} active={!!audit || forming} onScrub={scrubTo} />
+      {(audit || forming) && <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
+        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} onScrub={scrubTo} />}
       {!panelOpen && <button type="button" className="audit-launcher" aria-expanded={false} onClick={() => setPanelOpen(true)} title="Open the responsive audit" aria-label="Responsive audit">
         <ScanSearch size={16} aria-hidden="true" /><span className="audit-launcher-label">Responsive audit</span>{audit && <span className="audit-launcher-count" aria-hidden="true">{audit.summary.bug}</span>}
       </button>}
@@ -1245,7 +1245,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); stopFlight(); setLayout((current) => ({ ...current, camera: { ...current.camera, x: current.camera.x + (event.key === "ArrowLeft" ? 40 : event.key === "ArrowRight" ? -40 : 0), y: current.camera.y + (event.key === "ArrowUp" ? 40 : event.key === "ArrowDown" ? -40 : 0) } })); } }}>
       {!held && <AuditBoards matrix={matrix} report={audit} forming={forming} camera={layout.camera} selected={selectedFinding} spotlight={panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding} ignored={ignoredFindings}
-        expanded={expanded} peek={peek?.profileId ?? null}
+        expanded={expanded} peek={peek?.profileId ?? null} panelOpen={panelOpen}
         onSelect={(finding) => setSelectedFinding(finding.id)} onExpand={toggleTile} onPeek={(key) => peekAt(key)}
         onShow={showFinding} onExpandStage={expandStage} onUnstage={() => setSelectedFinding(null)} />}
       {PREVIEW_IDS.map((id) => {
@@ -1281,7 +1281,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
       findings={attachedFindings} onRemoveFinding={(id) => setAttachedFindings((items) => items.filter((item) => item.id !== id))} onFindingsSent={(ids) => setAttachedFindings((items) => items.filter((item) => !ids.includes(item.id)))} />
     {panelOpen && <AuditPanel onClose={() => setPanelOpen(false)} report={siteView ? null : audit} progress={auditProgress} running={auditRunning || hostAudit || site.discovering || site.running} error={auditError || site.error} selected={selectedFinding} attached={new Set(attachedFindings.map((item) => item.id))} ignored={ignoredFindings}
       onRun={() => void runAudit(site.mode === "page" ? site.page ?? undefined : undefined)} onCancel={() => void window.mauxi?.auditCancel()} onSelect={selectFinding} onShow={showFinding} onFix={attachFinding} onIgnore={toggleIgnored} onHover={(finding) => setHoveredFinding(finding?.id ?? null)} onLocate={(finding, profileId) => peekAt(matrix.stage?.boards.some((board) => board.id === profileId) ? `stage:${profileId}` : profileId, finding)}
-      onSite={startSite} siteView={siteView} pageBar={site.mode === "page" && <SitePageBar report={site.report} page={site.page} onBack={site.back} />} />}
+      onSite={site.mode === "setup" ? undefined : startSite} siteView={siteView} pageBar={site.mode === "page" && <SitePageBar report={site.report} page={site.page} onBack={site.back} />} />}
     {/* Inside the canvas surface, so an approval request (see .agent-dialog-backdrop) always opens above it. */}
     {tools && <PreviewTools key={tools} id={tools} opener={toolsOpener} linked={layout.linked} onToggleLinked={() => { if (!browserLocked.current) setLayout(current => ({ ...current, linked: !current.linked })); }} selecting={selecting === tools} focused={layout.focus?.previewId === tools} onSelect={() => { toggleSelection(tools); setTools(null); }} onFocus={() => { focus(tools); setTools(null); }} board={layout.boards[tools]} ready={runtimes[tools].ready} canCopy={PREVIEW_IDS.every((id) => runtimes[id].ready) && runtimes[tools].safe && !!supportedRoute(runtimes[tools].route, origin)} canCapture={!!window.mauxi && fullyVisible(tools)} onClose={() => setTools(null)} onReload={() => { if (runtimeRef.current[tools].ready) send(tools, { kind: "reload" }); else if (frames.current[tools]) frames.current[tools]!.src = urls[tools]; setTools(null); }} onCopy={() => { navigate(routes.copy(tools)); setTools(null); }} onCapture={() => void capture(tools)} onResize={(width, height) => { setLayout((current) => { const next = { ...current, boards: { ...current.boards, [tools]: { ...current.boards[tools], width, height } } };
 

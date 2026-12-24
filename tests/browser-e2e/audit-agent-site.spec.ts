@@ -39,8 +39,8 @@ test("the agent audits several routes in one batch and unsafe routes are refused
     const panel = page.getByRole("complementary", { name: "Responsive audit" });
     const rows = panel.getByRole("list", { name: "Audited pages" });
     await expect(rows.locator(".site-page")).toHaveCount(2);
-    await expect(rows.locator('[data-route="/audit-lab-blog.html"] [data-kind=bug]')).toHaveText("1 bug");
-    await expect(rows.locator('[data-route="/audit-lab-about.html"] [data-kind=bug]')).toHaveText("0 bugs");
+    await expect(rows.locator('[data-route="/audit-lab-blog.html"] .site-page-result')).toHaveText(/^1 bug at 320/);
+    await expect(rows.locator('[data-route="/audit-lab-about.html"] .site-page-result')).toHaveText("No bugs");
     await page.screenshot({ path: testInfo.outputPath("agent-site-audit.png") });
     await writeFile(testInfo.outputPath("agent-site-requests.json"), JSON.stringify(requests.slice(1).map((body) => body.slice(-6_000)), null, 2));
   } finally { await close(); }

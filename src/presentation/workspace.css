@@ -19,6 +19,8 @@
 .topbar { position: absolute; z-index: 20; inset: var(--rail) var(--column-right) auto var(--column-left); display: flex; align-items: center; justify-content: space-between; gap: var(--bar-gap); pointer-events: none; }
 /* Every top bar control is one 3rem pill on the same centre line, .75rem apart. */
 .topbar > :is(.brand, .repository-menu, .width-scope, .audit-launcher, .zoom, .canvas-fit) { height: 3rem; }
+/* Before the first audit there is no width scope to fill the bar; the other controls keep their place. */
+.topbar > :is(.brand, .repository-menu):not(:has(+ .width-scope)) { margin-right: auto; }
 .topbar > .zoom { min-height: 3rem; padding: .375rem .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--floating-shadow); pointer-events: auto; }
 .topbar > .zoom { padding-inline: .875rem 1rem; }
 /* The brand is the logo alone, small; in a project it opens the project menu. */
