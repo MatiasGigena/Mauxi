@@ -45,7 +45,7 @@ test("desktop opens the native directory dialog via IPC, inspects real folders a
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.getByRole("button", { name: "Open Project", exact: true }).click();
-    await expect(page.locator(".guided-intro h2")).toHaveText("Let’s work on first-project.");
+    await expect(page.locator(".guided-intro h2")).toHaveText("first-project");
     await expect(page.locator(".project-path")).toHaveText(first);
     await expect(page.locator(".proto-picker, input[type=file], dialog")).toHaveCount(0);
     await page.locator(".configure-trigger").click();
@@ -57,7 +57,7 @@ test("desktop opens the native directory dialog via IPC, inspects real folders a
     await expect(page.locator(".project-path")).toHaveText(first);
     await expect(page.locator(".configure-trigger small")).toHaveText("npm run dev:host");
     await page.locator(".change-project").click();
-    await expect(page.locator(".guided-intro h2")).toHaveText("Let’s work on second-project.");
+    await expect(page.locator(".guided-intro h2")).toHaveText("second-project");
     await expect(page.locator(".project-path")).toHaveText(second);
     await page.locator(".review-trigger").click();
     await expect(page.locator(".guided-file-trigger")).toHaveCount(4);

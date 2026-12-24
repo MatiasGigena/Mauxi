@@ -16,7 +16,7 @@ for (const mode of ["pointer", "keyboard", "reduced", "short"] as const) {
     await page.setViewportSize({ width: mode === "pointer" || mode === "short" ? 1280 : 390, height: 800 });
     await page.emulateMedia({ reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     await page.evaluate(() => {
       const state: LoginOptionsTest = { responses: [] };
       window.loginOptionsTest = state;

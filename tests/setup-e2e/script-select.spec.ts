@@ -49,7 +49,7 @@ test("command-only menu fades details out and back without layout shift", async 
   await expect(details).toHaveCSS("transition-duration", "0.16s, 0.16s");
   await expect(details).toHaveAttribute("aria-hidden", "false");
   await expect(details).not.toHaveAttribute("inert");
-  await expect(details).toContainText("Next.js");
+  await expect(page.locator(".configure-trigger")).toContainText("Next.js");
   await expect(page.locator(".project-path")).toHaveText("/projects/rondo/storefront");
   await trigger.click();
   await page.locator(".guided-intro").click();
@@ -167,7 +167,7 @@ test.describe("touch", () => {
       await page.getByRole("option", { name: /pnpm run start/ }).tap();
       await expect(trigger).toHaveText("pnpm run start");
       await expect(page.locator(".technical-details")).toHaveCSS("opacity", "1");
-      await expect(page.locator(".technical-details")).toContainText("Next.js");
+      await expect(page.locator(".configure-trigger")).toContainText("Next.js");
     }
   });
 });

@@ -7,7 +7,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
     await page.setViewportSize(viewport);
     await page.route("http://127.0.0.1:5173/**", route => route.fulfill({ contentType: "text/html", body: '<body style="margin:0;min-height:100vh;background:linear-gradient(#fff,#b8dbd6)">Preview continues behind chat</body>' }));
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     const canvas = page.getByTestId("canvas");
     const dock = page.getByRole("region", { name: "Chat", exact: true });
     await expect(dock).toBeVisible();

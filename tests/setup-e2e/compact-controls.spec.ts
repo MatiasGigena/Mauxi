@@ -65,7 +65,7 @@ async function openWorkspace(page: Page) {
       return event;
     };
   });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.locator(".bridge-ready")).toHaveCount(2);
 }
 
@@ -132,7 +132,7 @@ test("the project menu is keyboard accessible and a failed close can be retried"
 
 test("route preference can be changed before the bridge connects and grant stays disabled", async ({ page }) => {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.getByRole("button", { name: "Give agent control", exact: true })).toBeDisabled();
   await toggleRoutes(page, true); await expectRoutes(page, false);
 });

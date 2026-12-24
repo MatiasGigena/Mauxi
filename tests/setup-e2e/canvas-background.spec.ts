@@ -13,7 +13,7 @@ declare global {
 
 async function openWorkspace(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.getByTestId("canvas")).toBeVisible();
 }
 

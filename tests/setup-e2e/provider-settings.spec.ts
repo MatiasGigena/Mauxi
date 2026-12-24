@@ -23,7 +23,7 @@ for (const width of [1280, 390]) {
   test(`provider actions are background-free and Conversations is absent at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     await (await setupTest(page)).evaluate(setup => {
       const state: ProviderSettingsTest = { actions: [] };
       window.providerSettingsTest = state;

@@ -3,7 +3,7 @@ import { mockDesktop } from "./fixtures";
 
 async function openActions(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.getByRole("button", { name: "Mobile actions", exact: true }).click();
 
   return page.getByRole("dialog", { name: "Mobile actions", exact: true });

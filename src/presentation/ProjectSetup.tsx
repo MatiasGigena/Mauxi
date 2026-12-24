@@ -1,5 +1,5 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { ArrowRight, ArrowUpRight, ChevronDown, Plug, Settings2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Plug, Settings2 } from "lucide-react";
 import type { LaunchPlan, ProjectDiscovery } from "../application/project-contract";
 import { IntegrationChanges } from "./IntegrationChanges";
 import { ScriptSelect } from "./ScriptSelect";
@@ -17,16 +17,15 @@ interface ProjectSetupProps {
 type View = "overview" | "configure" | "review";
 
 export function integrationSummary(plan: LaunchPlan): string {
-  if (!plan.integration.supported) return "Integration unavailable for this setup.";
+  if (!plan.integration.supported) return "Not available for this project.";
   const modified = plan.integration.files.filter(file => file.action === "modify").length;
   const created = plan.integration.files.filter(file => file.action === "create").length;
-  const parts = [];
+  const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 
-  if (modified) parts.push(`${modified} ${modified === 1 ? "file" : "files"} modified`);
+  if (!modified && !created) return "No files need to change.";
+  const changes = !modified ? `${files(created)} added` : created ? `${files(modified)} edited and ${created} added` : `${files(modified)} edited`;
 
-  if (created) parts.push(`${created} ${created === 1 ? "artifact" : "artifacts"} created`);
-
-  return parts.length ? `${parts.join(", ")}. Temporary changes cleaned up on close.` : "No file changes required.";
+  return `${changes}, undone when you close the project.`;
 }
 
 export function ProjectSetup({ discovery, plan, busy, onSelectPlan, onChooseProject, onConfirm }: ProjectSetupProps) {
@@ -78,7 +77,7 @@ export function ProjectSetup({ discovery, plan, busy, onSelectPlan, onChooseProj
       transition("overview", true);
     }
   }}>
-    <div className="guided-intro"><h2>Let’s work on <span>{name}.</span></h2><p className="project-path">{appRoot}</p></div>
+    <div className="guided-intro"><h2>{name}</h2><p className="project-path">{appRoot}</p></div>
     {diagnostics.length > 0 && <div className="setup-diagnostics">{diagnostics.map((item, index) => <p className={`diagnostic ${item.level}`} role={item.level === "error" ? "alert" : undefined} key={`${item.code}:${index}`}>{item.message}</p>)}</div>}
     {plan && <div className="guided-rows">
       <button ref={configureTrigger} className="configure-trigger" data-guided-layer aria-hidden={reviewing} inert={reviewing} aria-expanded={configuring} aria-controls={configId} onClick={event => toggle("configure", event)}>
@@ -90,28 +89,23 @@ export function ProjectSetup({ discovery, plan, busy, onSelectPlan, onChooseProj
           open={selectorState.open && configuring} keyboard={selectorState.keyboard} onOpenChange={onSelectorOpenChange}
           onChange={id => { motion.cancel(); onSelectPlan(id); }} />
         <dl className="technical-details select-details" data-selector-open={selectorState.open} data-selector-keyboard={selectorState.keyboard} aria-hidden={selectorState.open} inert={selectorState.open}>
-          <div><dt>App root</dt><dd>{plan.appRoot}</dd></div>
-          <div><dt>Framework</dt><dd>{plan.framework === "vite" ? "React + Vite" : "Next.js"}</dd></div>
           <div><dt>Package manager</dt><dd>{plan.packageManager}</dd></div>
-          <div><dt>Dev command</dt><dd><code>{plan.commandDisplay}</code></dd></div>
-          <div><dt>Server origin</dt><dd><code>{plan.origin}</code></dd></div>
+          <div><dt>Address</dt><dd><code>{plan.origin}</code></dd></div>
         </dl>
       </section>
       <div className="guided-integration" data-guided-layer aria-hidden={configuring} inert={configuring}>
         <button ref={reviewTrigger} className="review-trigger" aria-expanded={reviewing} aria-controls={reviewId} onClick={event => toggle("review", event)}>
-          <span className="row-icon"><Plug size={19} aria-hidden="true" /></span><span><strong>Temporary integration</strong><small title={plan.integration.summary}>{integrationSummary(plan)}</small></span><span className="row-link"><span className="row-link-label">{reviewing ? "Close review" : "Review"}</span><ArrowUpRight size={15} aria-hidden="true" /></span>
+          <span className="row-icon"><Plug size={19} aria-hidden="true" /></span><span><strong>Changes to your project</strong><small title={plan.integration.summary}>{integrationSummary(plan)}</small></span><span className="row-link"><span className="row-link-label">{reviewing ? "Close review" : "Review"}</span><ChevronDown size={15} aria-hidden="true" /></span>
         </button>
       </div>
-      <section id={reviewId} aria-label="Temporary integrations" className="guided-inline-review" data-guided-layer aria-hidden={!reviewing} inert={!reviewing}>
+      <section id={reviewId} aria-label="Changes to your project" className="guided-inline-review" data-guided-layer aria-hidden={!reviewing} inert={!reviewing}>
         <IntegrationChanges key={plan.id} files={plan.integration.files} motion={motion} />
       </section>
     </div>}
     <div className="confirmation-actions">
-      <button className="change-project has-hover-copy" disabled={busy} onClick={onChooseProject} aria-label="Not this project? Choose another">
-        <span className="change-project-copy" aria-hidden="true"><span className="change-project-idle">Not this project?</span><span className="change-project-intent">Choose another</span></span>
-      </button>
+      <button className="change-project" disabled={busy} onClick={onChooseProject}>Choose another project</button>
       <button className="primary" disabled={busy || !plan || !plan.integration.supported || plan.diagnostics.some(item => item.level === "error")} onClick={onConfirm}>
-        <span>{busy ? "Preparing…" : "Confirm & start"}</span><ArrowRight size={15} aria-hidden="true" />
+        <span>{busy ? "Preparing…" : "Start project"}</span><ArrowRight size={15} aria-hidden="true" />
       </button>
     </div>
   </div>;

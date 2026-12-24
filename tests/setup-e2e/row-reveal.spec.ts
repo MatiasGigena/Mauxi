@@ -35,7 +35,7 @@ test("both setup rows reveal labels without a filled hover or layout shift", asy
     await expect(text).toHaveCSS("opacity", "1");
     await row.focus();
     await page.keyboard.press("Escape");
-    await page.getByRole("heading", { name: /Let’s work/ }).click();
+    await page.getByRole("heading", { name: "rondo", exact: true }).click();
     await expect(text).toHaveCSS("opacity", "0");
     await row.hover(); await page.mouse.move(0, 0); await row.hover();
     await expect(text).toHaveCSS("opacity", "1");
@@ -66,7 +66,7 @@ test("keyboard reveals are immediate and reduced motion has no label translation
   }
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("heading", { name: /Let’s work/ }).click();
+  await page.getByRole("heading", { name: "rondo", exact: true }).click();
 
   for (const { selector } of rows) {
     const text = page.locator(`${selector} .row-link-label`);

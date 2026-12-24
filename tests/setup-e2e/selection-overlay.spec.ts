@@ -111,7 +111,7 @@ test.beforeEach(async ({ page }) => {
 
     return { accepted: state.accept }; };
   });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.locator(".bridge-ready")).toHaveCount(2);
   await (await setupTest(page)).evaluate(state => {
     const snapshot: AgentSnapshot = {

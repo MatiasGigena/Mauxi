@@ -22,7 +22,7 @@ const warnings = ["Commands may change caches, databases, remote APIs, or activi
 
 async function openWorkspace(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.evaluate(() => {
     const state: PermissionDialogTest = { responses: [], fail: false, pending: false };
     window.permissionDialogTest = state;

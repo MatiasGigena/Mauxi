@@ -30,7 +30,7 @@ function setupTest(page: Page) {
 
 async function openProviders(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Keep my draft");
   await (await setupTest(page)).evaluate(setup => {
     const state: ProviderLoginTest = { responses: [], emit: event => setup.agentListeners.forEach(listener => listener(event)), rejectResponse: false, nextStep: false, motion: [] };

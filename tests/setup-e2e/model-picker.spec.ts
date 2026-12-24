@@ -16,7 +16,7 @@ for (const width of [1500]) {
   test(`onboarding-style model select searches, navigates and hides providers at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 950 });
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     await (await setupTest(page)).evaluate(state => {
       const model = (provider: string, id: string, name: string, supportsImages = true, available = true): AgentModelView => ({ key: `${provider}/${id}`, provider, id, name, available, supportsImages, thinkingLevels: ["off", "low"] });
 
@@ -189,7 +189,7 @@ for (const width of [1500]) {
 for (const { key, expected } of [{ key: "Home", expected: "Alpha" }, { key: "End", expected: "Zulu" }, { key: "z", expected: "Zulu" }]) {
   test(`closed model picker honors ${key} before Enter selects`, async ({ page }, testInfo) => {
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     await (await setupTest(page)).evaluate(state => {
       const snapshot: AgentSnapshot = {
         ready: true, workspaceId: "test-workspace", providers: [{ id: "fake", name: "Fake", authenticated: true, authMethods: [] }],
