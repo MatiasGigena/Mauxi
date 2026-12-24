@@ -21,7 +21,7 @@ async function openWorkspace(page: Page) {
 
     return () => {}; };
   });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.locator(".topbar")).toBeVisible();
 }
 
@@ -167,7 +167,7 @@ test("agent lock disables zoom without adding header actions; emergency return s
   await expect(page.locator(".topbar button")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Fit everything in view" })).toBeDisabled();
   await expect(page.locator(".topbar").getByRole("button", { name: "Responsive audit", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Emergency take back control", exact: true }).click();
+  await page.getByRole("button", { name: "Take back", exact: true }).click();
   await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "human", generation: 2, revision: 2, releasing: false, activity: "", remaining: 0, evidence: [] }));
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeEnabled();
 });
@@ -186,7 +186,7 @@ test("taking control back ends unlocked when the release event overtakes the han
   });
   await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "agent", generation: 1, revision: 1, releasing: false, activity: "Checking previews", remaining: 24, evidence: [] }));
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeDisabled();
-  await page.getByRole("button", { name: "Emergency take back control", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Emergency take back control", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Take back", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Take back", exact: true })).toHaveCount(0);
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeEnabled();
 });

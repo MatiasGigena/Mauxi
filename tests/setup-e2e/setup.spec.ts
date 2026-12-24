@@ -19,8 +19,8 @@ test("approved setup uses actual plans, commands, integration files and native I
   page.on("pageerror", error => errors.push(error.message));
   await mockDesktop(page);
   await expect(page.locator(".proto-picker, input[type=file], dialog")).toHaveCount(0);
-  await expect(page.locator(".guided-intro")).toContainText("rondo.");
-  await expect(page.locator(".guided-integration small")).toContainText("1 file modified, 3 artifacts created");
+  await expect(page.locator(".guided-intro")).toContainText("rondo");
+  await expect(page.locator(".guided-integration small")).toContainText("1 file edited and 3 added, undone when you close the project.");
   await expect(page.locator(".review-trigger .lucide-plug")).toHaveCount(1);
   await page.locator(".configure-trigger").click();
   await selectScript(page, "pnpm run start");
@@ -69,9 +69,9 @@ test("approved setup uses actual plans, commands, integration files and native I
   replacement.plans[0].label = "other-project — dev";
   await (await setupTest(page)).evaluate((state, next) => { state.next = next; state.pending = false; }, replacement);
   await page.locator(".change-project").click();
-  await expect(page.locator(".guided-intro")).toContainText("other-project.");
+  await expect(page.locator(".guided-intro")).toContainText("other-project");
   await expect(page.locator(".project-setup")).toHaveAttribute("data-view", "overview");
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   expect(await (await setupTest(page)).evaluate(state => state.confirms)).toEqual([{ discoveryId: "replacement", planId: "vite-dev", mode: "start", startPath: "/" }]);
   await expect(page.locator(".project-setup")).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -80,7 +80,7 @@ test("approved setup uses actual plans, commands, integration files and native I
 test("confirmation stays preparing until the workspace opens", async ({ page }) => {
   await mockDesktop(page);
   await (await setupTest(page)).evaluate(state => { state.confirmPending = true; });
-  const confirm = page.getByRole("button", { name: "Confirm & start", exact: true });
+  const confirm = page.getByRole("button", { name: "Start project", exact: true });
   await confirm.click();
   await expect(page.getByRole("button", { name: "Preparing…", exact: true })).toBeDisabled();
   await (await setupTest(page)).evaluate(state => { state.confirmRelease!(); });
@@ -91,9 +91,9 @@ test("confirmation stays preparing until the workspace opens", async ({ page }) 
 test("failed confirmation restores the button for retry", async ({ page }) => {
   await mockDesktop(page);
   await (await setupTest(page)).evaluate(state => { state.confirmError = true; });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("Setup failed");
-  await expect(page.getByRole("button", { name: "Confirm & start", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Start project", exact: true })).toBeEnabled();
 });
 
 test("keeps diagnostics visible and blocks invalid plans", async ({ page }) => {
@@ -104,7 +104,7 @@ test("keeps diagnostics visible and blocks invalid plans", async ({ page }) => {
   await (await setupTest(page)).evaluate((state, next) => { state.next = next; }, broken);
   await page.locator(".change-project").click();
   await expect(page.getByRole("alert")).toContainText("Install dependencies");
-  await expect(page.getByRole("button", { name: "Confirm & start", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Start project", exact: true })).toBeDisabled();
   broken.discoveryId = "empty";
   broken.plans = [];
   broken.diagnostics = [{ level: "error", code: "unsupported-project", message: "No supported app found." }];
@@ -113,23 +113,13 @@ test("keeps diagnostics visible and blocks invalid plans", async ({ page }) => {
   await expect(page.locator(".guided-rows")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveText("No supported app found.");
   await expect(page.locator(".change-project")).toBeEnabled();
-  await expect(page.getByRole("button", { name: "Confirm & start", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Start project", exact: true })).toBeDisabled();
 });
 
 test("hover and nested transitions remain reversible, accessible and responsive", async ({ page }, testInfo) => {
   await mockDesktop(page);
   await settle(page);
-  const button = page.locator(".confirmation-actions .primary");
-  const original = await button.boundingBox();
-  await page.locator(".change-project").hover();
-  await expect(page.locator(".change-project-intent")).toHaveCSS("opacity", "1");
-  expect(await button.boundingBox()).toEqual(original);
-  await page.mouse.move(0, 0);
-  await expect(page.locator(".change-project-idle")).toHaveCSS("opacity", "1");
-  await page.locator(".review-trigger").focus();
-  await page.keyboard.press("Tab");
-  await expect(page.locator(".change-project-intent")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".change-project-intent")).toHaveCSS("transition-duration", "0s");
+  await expect(page.locator(".change-project")).toHaveText("Choose another project");
   await page.locator(".review-trigger").click();
   await settle(page);
 

@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
+import { entryAuditSettled, showSnapshots } from "../helpers/entry-audit";
 import { AUDIT_PROFILES, type AuditFinding, type AuditReport } from "../../src/application/audit-contract";
 
 const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
@@ -122,7 +122,8 @@ test("audits the lab page across the width matrix, separating bugs from intentio
 
   // The panel and canvas reflect the report.
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
-  await expect(panel.locator(".audit-summary [data-kind=bug] dd")).toHaveText("9");
+  await expect(panel.locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("9");
+  await showSnapshots(page);
   await expect(page.locator(".snapshot-board")).toHaveCount(AUDIT_PROFILES.length);
   await expect(page.locator('.snapshot-board[data-profile-id="zoom-400"] .finding-marker')).not.toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("workspace-matrix.png") });

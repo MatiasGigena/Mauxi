@@ -196,7 +196,7 @@ export class SelectionComposer extends Component<Props, State, Snapshot | null> 
     const capture = item.capture;
     const label = capture.element.label || capture.element.tag;
 
-    return <span key={capture.selectionId} className={`selection-badge ${exiting ? "selection-ghost" : "selection-chip"} ${item.status}`} data-composer-motion={`badge:${capture.selectionId}`} data-selection-id={capture.selectionId} data-selection-preview={capture.previewId} data-exiting={exiting || undefined} title={`${label} · ${capture.previewId}${item.status === "stale" ? " · Select again before sending" : ""}`}>
+    return <span key={capture.selectionId} className={`selection-badge ${exiting ? "selection-ghost" : "selection-chip"} ${item.status}`} data-composer-motion={`badge:${capture.selectionId}`} data-selection-id={capture.selectionId} data-selection-preview={capture.previewId} data-exiting={exiting || undefined} title={`${label} in ${capture.previewId}${item.status === "stale" ? `. ${item.staleReason ?? "Select it again before sending."}` : ""}`}>
       <span className="selection-label">{label}</span>
       {exiting
         ? <span className="selection-dismiss"><X size={12} aria-hidden="true" /></span>

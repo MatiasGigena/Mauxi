@@ -22,7 +22,7 @@ const warnings = ["Commands may change caches, databases, remote APIs, or activi
 
 async function openWorkspace(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.evaluate(() => {
     const state: PermissionDialogTest = { responses: [], fail: false, pending: false };
     window.permissionDialogTest = state;
@@ -73,7 +73,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await expect(dialog.getByRole("button", { name: "Deny", exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const approve = dialog.getByRole("button", { name: "Approve once" });
     await expect(approve).toHaveCSS("background-color", "rgb(35, 37, 45)");
-    await expect(approve.locator("svg.lucide-arrow-up-right")).toHaveCount(1);
+    await expect(approve.locator("svg")).toHaveCount(0);
     expect(await dialog.evaluate(node => {
       const rect = node.getBoundingClientRect();
 
@@ -151,4 +151,25 @@ test("browser approvals keep their nonblocking preview access while sharing the 
   await actions.getByRole("button", { name: "Close actions" }).click();
   await dialog.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("an approval that arrives while preview actions are open covers them and can be answered", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
+  const actions = page.getByRole("dialog", { name: "Desktop actions", exact: true });
+  await expect(actions).toBeVisible();
+  const dialog = await requestApproval(page);
+  await expect(dialog.getByRole("button", { name: "Deny and close" })).toBeFocused();
+
+  // Whatever part of the menu the approval overlaps, the approval is what a click there reaches.
+  expect(await actions.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const points = [[box.left + 4, box.top + 24], [box.left + box.width / 2, box.top + box.height / 2], [box.right - 4, box.bottom - 24]];
+
+    return points.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".agent-dialog-backdrop"));
+  })).toEqual([true, true, true]);
+  await dialog.getByRole("button", { name: "Approve once" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(actions).toBeVisible();
+  expect(await page.evaluate(() => window.permissionDialogTest!.responses.at(-1)!.value)).toBe("approve");
 });

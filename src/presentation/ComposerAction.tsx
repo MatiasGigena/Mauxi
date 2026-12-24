@@ -1,5 +1,5 @@
 import { Component, createRef, type ButtonHTMLAttributes } from "react";
-import { ArrowUpRight, Square } from "lucide-react";
+import { Square } from "lucide-react";
 
 export const ACTION_LABELS = { send: "Send", followUp: "Follow up", stop: "Stop", stopping: "Stopping…" } as const;
 
@@ -59,7 +59,7 @@ export class ComposerAction extends Component<Props, {}, number | null> {
       <span ref={this.surface} className="send-action-surface" aria-hidden="true" />
       <span className="send-action-content" aria-hidden="true">
         {ACTIONS.map(state => <span className="send-action-state" data-active={action === state} key={state}>
-          <span>{ACTION_LABELS[state]}</span>{state === "stop" || state === "stopping" ? <Square size={14} fill="currentColor" strokeWidth={0} /> : <ArrowUpRight size={16} />}
+          <span>{ACTION_LABELS[state]}</span>{(state === "stop" || state === "stopping") && <Square size={14} fill="currentColor" strokeWidth={0} />}
         </span>)}
       </span>
     </button>;

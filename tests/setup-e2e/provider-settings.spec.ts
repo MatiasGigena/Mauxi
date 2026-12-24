@@ -23,7 +23,7 @@ for (const width of [1280, 390]) {
   test(`provider actions are background-free and Conversations is absent at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     await (await setupTest(page)).evaluate(setup => {
       const state: ProviderSettingsTest = { actions: [] };
       window.providerSettingsTest = state;
@@ -71,12 +71,14 @@ for (const width of [1280, 390]) {
     await secondary.hover();
     await expect(secondary).toHaveCSS("color", "rgb(240, 138, 114)");
     await expect(secondary).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(secondary.locator("svg")).toHaveCSS("color", "rgb(240, 138, 114)");
+    await expect(settings.locator(".settings-action svg")).toHaveCount(0);
+    await expect(settings.getByText("Connected", { exact: true })).toHaveCount(1);
+    await expect(settings.getByText("Not connected")).toHaveCount(0);
     await secondary.focus();
     await expect(secondary).toHaveCSS("outline-color", "rgb(240, 138, 114)");
     await expect.poll(() => secondary.locator("span").evaluate(node => getComputedStyle(node, "::after").backgroundColor)).toBe("rgb(240, 138, 114)");
     await expect(settings.getByRole("button", { name: "Re-authenticate", exact: true })).toHaveCSS("--settings-accent", "#f08a72");
-    await expect(settings.getByRole("button", { name: "Refresh catalog", exact: true })).toHaveCSS("--settings-accent", "#4cc4c0");
+    await expect(settings.getByRole("button", { name: "Refresh models", exact: true })).toHaveCSS("--settings-accent", "#4cc4c0");
     await page.screenshot({ path: testInfo.outputPath("provider-text-actions.png") });
     expect(await settings.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     await login.click();
@@ -84,7 +86,7 @@ for (const width of [1280, 390]) {
     await page.evaluate(() => window.providerSettingsTest!.finishLogin!());
     await expect(login).toBeEnabled();
     await settings.getByRole("button", { name: "Log out", exact: true }).click();
-    const refresh = settings.getByRole("button", { name: "Refresh catalog", exact: true });
+    const refresh = settings.getByRole("button", { name: "Refresh models", exact: true });
     await refresh.focus();
     await refresh.press("Enter");
     await expect(refresh).toBeFocused();

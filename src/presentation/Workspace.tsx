@@ -144,6 +144,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const [selecting, setSelecting] = useState<PreviewId | null>(null);
   const [activePreview, setActivePreview] = useState<PreviewId>("desktop");
   const [tools, setTools] = useState<PreviewId | null>(null);
+  /** The button that opened the preview actions: the menu sits beside it and hands focus back to it. */
+  const toolsOpener = useRef<HTMLButtonElement | null>(null);
   const [runtimes, setRuntimes] = useState(emptyRuntimes);
   const runtimeRef = useRef(runtimes);
   const [selections, setSelections] = useState<StoredSelection[]>([]);
@@ -346,7 +348,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
       return; }
 
-      if (message.kind === "navigation-blocked") { if (active) void browser.owner("human"); setNotice("External navigation blocked. Browser control returned; previews stay within the approved project origin.");
+      if (message.kind === "navigation-blocked") { if (active) void browser.owner("human"); setNotice("That link leaves your project, so it was blocked. You have control again.");
 
       return; }
 
@@ -422,7 +424,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         }
 
         void captureSelectionScreenshot(capture);
-        setNotice(capture.support.status === "unsupported" ? capture.support.reason ?? "Unsupported selection attached" : "Target attached · no page action replayed");
+        setNotice(capture.support.status === "unsupported" ? capture.support.reason ?? "Unsupported selection attached" : "Element attached");
       } else if (message.kind === "revalidation") {
         setSelections((items) => items.map((item) => item.capture.selectionId === message.selectionId && item.capture.previewId === id && !item.requiresRepick ? { ...item, status: message.status === "valid" ? "current" : "stale", staleReason: message.reason } : item));
         pendingRevalidations.current.get(message.selectionId)?.(message.status);
@@ -616,7 +618,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
     if (item.requiresRepick || !runtime.ready || runtime.generation !== capture.documentGeneration || runtime.route !== projectRoute(capture.url, origin)) {
       setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-        ? { ...candidate, status: "stale", requiresRepick: true, staleReason: "The preview route or document changed; pick this target again." }
+        ? { ...candidate, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }
         : candidate));
 
       return false;
@@ -633,14 +635,14 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
         if (!resolved || resolved.filePath !== capture.source.filePath || resolved.fileFingerprint !== capture.source.fileFingerprint) {
           setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-            ? { ...candidate, status: "stale", staleReason: "The verified source file changed since this capture." }
+            ? { ...candidate, status: "stale", staleReason: "The source file changed. Select this element again." }
             : candidate));
 
           return false;
         }
       } catch {
         setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The source fingerprint could not be verified." }
+          ? { ...candidate, status: "stale", staleReason: "The source file could not be checked. Select this element again." }
           : candidate));
 
         return false;
@@ -651,7 +653,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
       const timer = window.setTimeout(() => {
         pendingRevalidations.current.delete(capture.selectionId);
         setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The live preview did not confirm this target." }
+          ? { ...candidate, status: "stale", staleReason: "The preview could not confirm this element. Select it again." }
           : candidate));
         resolve(false);
       }, 2_500);
@@ -667,14 +669,14 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     if (!attached.length) return { ok: true, selections: [] };
 
     if (attached.some((item) => item.capture.source.verification === "unverified" || item.capture.screenshot.status === "pending")) {
-      return { ok: false, message: "Selection provenance or screenshot capture is still being verified. Try again in a moment." };
+      return { ok: false, message: "Still checking the elements you selected. Try again in a moment." };
     }
 
     const results = await Promise.all(attached.map(revalidateSelection));
 
     return results.every(Boolean)
       ? { ok: true, selections: attached }
-      : { ok: false, message: "One or more selections are stale. Remove them or pick the live target again before sending." };
+      : { ok: false, message: "A selected element changed. Remove it or select it again." };
   }
 
   async function capture(id: PreviewId) {
@@ -684,7 +686,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const frame = frames.current[id];
 
-    if (!frame || !window.mauxi || !fullyVisible(id)) { setNotice("Fit the full viewport before capturing.");
+    if (!frame || !window.mauxi || !fullyVisible(id)) { setNotice("Fit the whole preview on screen, then capture it.");
 
     return; }
 
@@ -692,13 +694,13 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
       const host = window.mauxi;
 
       const result = await withoutPickerChrome(id, async () => {
-        if (!fullyVisible(id)) throw new Error("Fit the full viewport before capturing.");
+        if (!fullyVisible(id)) throw new Error("Fit the whole preview on screen, then capture it.");
         const bounds = frame.getBoundingClientRect();
 
         return host.capturePreview({ workspaceId: active?.workspaceId, previewId: id, x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
       });
 
-      setNotice(`Captured ${id} only · ${result.width}×${result.height} · ${result.path}`);
+      setNotice(`Screenshot saved to ${result.path}`);
     } catch (error) { setNotice(`Capture failed: ${errorText(error)}`); }
   }
 
@@ -755,7 +757,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const stageFocusRef = useRef(stageFocus); stageFocusRef.current = stageFocus;
   const matrix = useMemo(() => auditMatrix(audit, forming ? { snapshots: streamed, current: measuring } : null, frozen ?? PREVIEW_IDS.map((id) => layout.boards[id]), expanded, stageFocus), [audit, forming, streamed, measuring, layout.boards, expanded, frozen, stageFocus]);
 
-  // The width scope in the top bar counts what the canvas shows: no findings while a run forms, none marked intentional.
+  // The width scope in the top bar counts what the canvas shows: no findings while a run forms, none that are ignored.
   const scopeFindings = useMemo(() => forming || !audit ? [] : audit.findings.filter((finding) => !ignoredFindings.has(finding.id)), [forming, audit, ignoredFindings]);
 
   offerShown.current = !!audit && offer === "open" && held && !forming;
@@ -984,7 +986,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
     const timer = window.setTimeout(() => {
       // Control handed to the agent after Show at was clicked: drop the outline, it would scroll the page under the agent.
-      if (browserLocked.current) setNotice(`Return browser control to show this finding in the ${LABELS[showing.id]} preview.`);
+      if (browserLocked.current) setNotice(`Take back control to show this finding in the ${LABELS[showing.id]} preview.`);
       else if (settled && runtime.route.replace(/#.*$/, "") === showing.route.replace(/#.*$/, "")) send(showing.id, { kind: "highlight", selector: showing.selector, label: showing.label });
       else setNotice(`${LABELS[showing.id]} preview did not open ${showing.route}; the finding was not outlined.`);
       setShowing((current) => current === showing ? null : current);
@@ -1129,7 +1131,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   function scrubTo(width: number, phase: "start" | "move" | "end") {
     if (browserLocked.current) {
       setScrub((current) => current && { ...current, frozen: null });
-      setNotice("Return browser control to resize the previews.");
+      setNotice("Take back control to resize the previews.");
 
       return;
     }
@@ -1163,7 +1165,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     // While the agent holds the browser, resizing, navigating or outlining (which scrolls) would move the page under it.
     if (browserLocked.current || (navigating && !route)) {
       setShowing(null);
-      setNotice(browserLocked.current ? `Return browser control to show this finding in the ${LABELS[id]} preview.` : `${audit!.route} cannot be opened in a preview.`);
+      setNotice(browserLocked.current ? `Take back control to show this finding in the ${LABELS[id]} preview.` : `${audit!.route} cannot be opened in a preview.`);
 
       return;
     }
@@ -1215,8 +1217,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
         try { await onClose(); } catch (error) { setClosing(false); throw error; }
       }} /> : <div className="brand"><img className="brand-mark" src={logo} alt="Mauxi" /></div>}
-      <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
-        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} active={!!audit || forming} onScrub={scrubTo} />
+      {(audit || forming) && <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
+        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} onScrub={scrubTo} />}
       {!panelOpen && <button type="button" className="audit-launcher" aria-expanded={false} onClick={() => setPanelOpen(true)} title="Open the responsive audit" aria-label="Responsive audit">
         <ScanSearch size={16} aria-hidden="true" /><span className="audit-launcher-label">Responsive audit</span>{audit && <span className="audit-launcher-count" aria-hidden="true">{audit.summary.bug}</span>}
       </button>}
@@ -1228,7 +1230,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     {(statusText || browser.error || browser.locked) && <div className="canvas-notices">
       {browser.locked && <div className="agent-control" role="status" title="The agent is checking the previews. Route linking stays paused; re-enable it in a preview's actions afterwards.">
         <span className="agent-control-dot" aria-hidden="true" />Agent has control
-        <button type="button" className="take-back" aria-label="Emergency take back control" onClick={() => void browser.owner("human")}>Take back</button>
+        <button type="button" className="take-back" onClick={() => void browser.owner("human")}>Take back</button>
       </div>}
       {(browser.error || statusText) && <div className="workspace-notice" role="status">{browser.error || statusText}</div>}
     </div>}
@@ -1243,7 +1245,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) { event.preventDefault(); stopFlight(); setLayout((current) => ({ ...current, camera: { ...current.camera, x: current.camera.x + (event.key === "ArrowLeft" ? 40 : event.key === "ArrowRight" ? -40 : 0), y: current.camera.y + (event.key === "ArrowUp" ? 40 : event.key === "ArrowDown" ? -40 : 0) } })); } }}>
       {!held && <AuditBoards matrix={matrix} report={audit} forming={forming} camera={layout.camera} selected={selectedFinding} spotlight={panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding} ignored={ignoredFindings}
-        expanded={expanded} peek={peek?.profileId ?? null}
+        expanded={expanded} peek={peek?.profileId ?? null} panelOpen={panelOpen}
         onSelect={(finding) => setSelectedFinding(finding.id)} onExpand={toggleTile} onPeek={(key) => peekAt(key)}
         onShow={showFinding} onExpandStage={expandStage} onUnstage={() => setSelectedFinding(null)} />}
       {PREVIEW_IDS.map((id) => {
@@ -1256,11 +1258,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
             interacting={interacting && !shielded && !browser.locked} selecting={selecting === id} focused={layout.focus?.previewId === id}
             onDrag={event => startDrag(navigationHeld ? null : id, event)}
             onMove={delta => setLayout(current => ({ ...current, boards: { ...current.boards, [id]: dragBoard(current.boards[id], delta, current.camera.zoom) } }))}
-            onSelect={() => toggleSelection(id)} onFocus={() => focus(id)} onTools={() => { setTools(id); setActivePreview(id); }} />
+            onSelect={() => toggleSelection(id)} onFocus={() => focus(id)} toolsOpen={tools === id}
+            onTools={(opener) => { toolsOpener.current = opener; setTools((current) => current === id ? null : id); setActivePreview(id); }} />
           <div className="preview-surface" style={{ width: board.width * zoom, height: board.height * zoom }}>
             {!closing && <iframe ref={(node) => { frames.current[id] = node; }} name={`mauxi-preview:${active?.workspaceId ?? "proof"}:${id}`} data-testid={`${id}-preview`} title={`${LABELS[id]} preview`} src={urls[id]} onLoad={() => connectFrame(id)} width={board.width} height={board.height} style={{ transform: `scale(${zoom})` }} tabIndex={shielded || browser.locked ? -1 : 0} inert={shielded || browser.locked} sandbox="allow-scripts allow-forms allow-same-origin allow-modals" />}
             {browser.locked && <div className="input-shield browser-shield" data-browser-shield="true" aria-label="Agent has preview control" />}
-            {!browser.locked && shielded && <button type="button" className="input-shield preview-activate" aria-label={`Interact with ${LABELS[id]} preview`} title="Click to interact · scroll to pan · pinch to zoom" tabIndex={navigationHeld || dragging || navigation.wheeling ? -1 : 0}
+            {!browser.locked && shielded && <button type="button" className="input-shield preview-activate" aria-label={`Interact with ${LABELS[id]} preview`} title="Click to interact, scroll to pan, pinch to zoom" tabIndex={navigationHeld || dragging || navigation.wheeling ? -1 : 0}
               onPointerDown={(event) => startDrag(null, event)}
               onClick={(event) => {
                 event.stopPropagation();
@@ -1278,10 +1281,11 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
       findings={attachedFindings} onRemoveFinding={(id) => setAttachedFindings((items) => items.filter((item) => item.id !== id))} onFindingsSent={(ids) => setAttachedFindings((items) => items.filter((item) => !ids.includes(item.id)))} />
     {panelOpen && <AuditPanel onClose={() => setPanelOpen(false)} report={siteView ? null : audit} progress={auditProgress} running={auditRunning || hostAudit || site.discovering || site.running} error={auditError || site.error} selected={selectedFinding} attached={new Set(attachedFindings.map((item) => item.id))} ignored={ignoredFindings}
       onRun={() => void runAudit(site.mode === "page" ? site.page ?? undefined : undefined)} onCancel={() => void window.mauxi?.auditCancel()} onSelect={selectFinding} onShow={showFinding} onFix={attachFinding} onIgnore={toggleIgnored} onHover={(finding) => setHoveredFinding(finding?.id ?? null)} onLocate={(finding, profileId) => peekAt(matrix.stage?.boards.some((board) => board.id === profileId) ? `stage:${profileId}` : profileId, finding)}
-      onSite={startSite} siteView={siteView} pageBar={site.mode === "page" && <SitePageBar report={site.report} page={site.page} onBack={site.back} />} />}
-    </div>
-    {tools && <PreviewTools id={tools} linked={layout.linked} onToggleLinked={() => { if (!browserLocked.current) setLayout(current => ({ ...current, linked: !current.linked })); }} selecting={selecting === tools} focused={layout.focus?.previewId === tools} onSelect={() => { toggleSelection(tools); setTools(null); }} onFocus={() => { focus(tools); setTools(null); }} board={layout.boards[tools]} ready={runtimes[tools].ready} canCopy={PREVIEW_IDS.every((id) => runtimes[id].ready) && runtimes[tools].safe && !!supportedRoute(runtimes[tools].route, origin)} canCapture={!!window.mauxi && fullyVisible(tools)} onClose={() => setTools(null)} onReload={() => { if (runtimeRef.current[tools].ready) send(tools, { kind: "reload" }); else if (frames.current[tools]) frames.current[tools]!.src = urls[tools]; setTools(null); }} onCopy={() => { navigate(routes.copy(tools)); setTools(null); }} onCapture={() => void capture(tools)} onResize={(width, height) => { setLayout((current) => { const next = { ...current, boards: { ...current.boards, [tools]: { ...current.boards[tools], width, height } } };
+      onSite={site.mode === "setup" ? undefined : startSite} siteView={siteView} pageBar={site.mode === "page" && <SitePageBar report={site.report} page={site.page} onBack={site.back} />} />}
+    {/* Inside the canvas surface, so an approval request (see .agent-dialog-backdrop) always opens above it. */}
+    {tools && <PreviewTools key={tools} id={tools} opener={toolsOpener} linked={layout.linked} onToggleLinked={() => { if (!browserLocked.current) setLayout(current => ({ ...current, linked: !current.linked })); }} selecting={selecting === tools} focused={layout.focus?.previewId === tools} onSelect={() => { toggleSelection(tools); setTools(null); }} onFocus={() => { focus(tools); setTools(null); }} board={layout.boards[tools]} ready={runtimes[tools].ready} canCopy={PREVIEW_IDS.every((id) => runtimes[id].ready) && runtimes[tools].safe && !!supportedRoute(runtimes[tools].route, origin)} canCapture={!!window.mauxi && fullyVisible(tools)} onClose={() => setTools(null)} onReload={() => { if (runtimeRef.current[tools].ready) send(tools, { kind: "reload" }); else if (frames.current[tools]) frames.current[tools]!.src = urls[tools]; setTools(null); }} onCopy={() => { navigate(routes.copy(tools)); setTools(null); }} onCapture={() => void capture(tools)} onResize={(width, height) => { setLayout((current) => { const next = { ...current, boards: { ...current.boards, [tools]: { ...current.boards[tools], width, height } } };
 
     return next.focus ? { ...next, camera: freeCamera([framed(next.boards[next.focus.previewId])], panelOpenRef.current, FIT_MIN_ZOOM) } : next; }); setTools(null); }} />}
+    </div>
   </div>;
 }

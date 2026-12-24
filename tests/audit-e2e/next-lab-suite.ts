@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
+import { entryAuditSettled, showSnapshots } from "../helpers/entry-audit";
 import { AUDIT_PROFILES, type AuditFinding, type AuditReport } from "../../src/application/audit-contract";
 
 const LAB_CSS = path.resolve("fixtures/next/app/audit-lab/audit-lab.module.css");
@@ -124,7 +124,8 @@ export function describeNextAuditLab(fixture: "next" | "next-turbopack"): void {
       }
 
       const panel = page.getByRole("complementary", { name: "Responsive audit" });
-      await expect(panel.locator(".audit-summary [data-kind=bug] dd")).toHaveText("10");
+      await expect(panel.locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("10");
+      await showSnapshots(page);
       await expect(page.locator(".snapshot-board")).toHaveCount(AUDIT_PROFILES.length);
       await expect(page.locator('.snapshot-board[data-profile-id="zoom-400"] .finding-marker')).not.toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath("next-workspace-matrix.png") });

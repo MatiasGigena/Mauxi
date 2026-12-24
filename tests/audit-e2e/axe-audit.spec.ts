@@ -101,11 +101,11 @@ test("runs axe-core at every width profile and reports layout-specific violation
   expect(report.summary).toMatchObject({ bug: 5, review: 1, intentional: 0 });
 
   // Panel and snapshot markers: the toggle is marked on the phone snapshots only.
-  await expect(panel.locator(".audit-summary [data-kind=bug] dd")).toHaveText("5");
+  await expect(panel.locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("5");
   await expect(panel.getByRole("note")).toHaveCount(0);
   const card = panel.locator(`.finding-card[data-finding-id="${toggle.id}"]`);
   await card.locator(".finding-summary").click();
-  await expect(card.locator(".finding-rule")).toHaveText("axe · button-name");
+  await expect(card.locator(".finding-rule")).toHaveText("axe rule button-name");
   await expect(card.getByRole("button", { name: "Learn more" })).toBeVisible();
   const markerName = `Finding ${report.findings.indexOf(toggle) + 1}: ${toggle.title}`;
   await expect(page.locator('.snapshot-board[data-profile-id="phone-sm"]').getByRole("button", { name: markerName })).toBeVisible();

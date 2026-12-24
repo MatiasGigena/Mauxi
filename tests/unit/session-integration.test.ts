@@ -50,6 +50,25 @@ it("temporarily adapts Next config and removes only its own edits and private ca
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
 });
 
+const RULES = "<!-- BEGIN:nextjs-agent-rules -->\nNext rules\n<!-- END:nextjs-agent-rules -->\n";
+
+// With agentRules off, Next removes its block from AGENTS.md and deletes a file that holds nothing else; without a block, off keeps Next from adding one.
+it.each([
+  { name: "no AGENTS.md", content: null, config: "{}", expected: false },
+  { name: "only the project's own text", content: "# Our rules\n", config: "{}", expected: false },
+  { name: "an unfinished block, which Next leaves alone", content: "<!-- END:nextjs-agent-rules -->\n<!-- BEGIN:nextjs-agent-rules -->\n", config: "{}", expected: false },
+  { name: "only Next's block", content: RULES, config: "{}", expected: undefined },
+  { name: "Next's block among the project's own text", content: `# Our rules\n\n${RULES}\nMore\n`, config: "{}", expected: undefined },
+  { name: "Next's block and the project's own setting", content: RULES, config: "{ agentRules: true }", expected: true },
+])("keeps Next from changing AGENTS.md: $name", async ({ content, config, expected }) => {
+  const { root, store, plan, bridge } = await setup(`module.exports = ${config};\n`);
+
+  if (content !== null) await writeFile(path.join(root, "AGENTS.md"), content);
+  await applyIntegration(plan, store, bridge);
+  const dev = await createRequire(import.meta.url)(path.join(root, "next.config.js"))("phase-development-server", {});
+  expect(dev.agentRules).toBe(expected);
+});
+
 it.each([
   'export default async function config() { return { reactStrictMode: true }; }\n',
 ])("restores ESM export syntax while preserving new source edits: %s", async config => {

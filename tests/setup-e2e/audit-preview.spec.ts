@@ -67,7 +67,7 @@ for (const scenario of [
 
         return report; };
       }, { report: { ...report, route: scenario.route, url: origin + scenario.route }, origin });
-      await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+      await page.getByRole("button", { name: "Start project", exact: true }).click();
       await expect(page.locator(".bridge-ready")).toHaveCount(2);
       // The canvas audits the page by itself when it opens, once.
       await page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: /Small target/ }).first().click();

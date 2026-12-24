@@ -1,33 +1,76 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { ArrowUpRight, Camera, Copy, Link2, Maximize2, Minimize2, MousePointer2, RefreshCw, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { Camera, Copy, Link2, Maximize2, Minimize2, MousePointer2, RefreshCw, X } from "lucide-react";
 import { LABELS, type Artboard } from "../application/canvas-state";
 import type { PreviewId } from "../application/preview-contract";
 
-export function PreviewTools({ id, board, ready, linked, onToggleLinked, canCopy, canCapture, selecting, focused, onSelect, onFocus, onClose, onResize, onReload, onCopy, onCapture }: {
-  id: PreviewId; board: Artboard; ready: boolean; linked: boolean; onToggleLinked: () => void;
+/** Space (px) between the menu and its button, and between the menu and the window edge. */
+const GAP = 8;
+
+/**
+ * The menu of one preview, beside the button that opened it (opener). It is not modal: the agent can ask for approval at
+ * any time, and that request has to open above it. Escape, a click elsewhere or the opener itself closes it.
+ */
+export function PreviewTools({ id, opener, board, ready, linked, onToggleLinked, canCopy, canCapture, selecting, focused, onSelect, onFocus, onClose, onResize, onReload, onCopy, onCapture }: {
+  id: PreviewId; opener: RefObject<HTMLButtonElement | null>; board: Artboard; ready: boolean; linked: boolean; onToggleLinked: () => void;
   canCopy: boolean; canCapture: boolean; onClose: () => void; onResize: (width: number, height: number) => void;
   onReload: () => void; onCopy: () => void; onCapture: () => void;
   selecting: boolean; focused: boolean; onSelect: () => void; onFocus: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const close = useRef(onClose); close.current = onClose;
   const titleId = useId();
   const captureHintId = useId();
   const [width, setWidth] = useState(String(board.width));
   const [height, setHeight] = useState(String(board.height));
   const dimensionsChanged = Number(width) !== board.width || Number(height) !== board.height;
   const FocusIcon = focused ? Minimize2 : Maximize2;
+
+  // Follows its button, which moves with the canvas, and stays inside the window.
+  function place() {
+    const node = menu.current;
+    const button = opener.current;
+
+    if (!node || !button) return;
+    const at = button.getBoundingClientRect();
+    node.style.left = `${Math.max(GAP, Math.min(at.right, innerWidth - GAP) - node.offsetWidth)}px`;
+    node.style.top = `${Math.max(GAP, Math.min(at.bottom + GAP, innerHeight - GAP - node.offsetHeight))}px`;
+  }
+
+  useLayoutEffect(place);
+
+  useLayoutEffect(() => {
+    const node = menu.current!;
+    const button = opener.current;
+    closeButton.current?.focus({ preventScroll: true });
+
+    // Focus goes back only if it is still in the menu, not if a click or an approval request already moved it.
+    return () => { if (node.contains(document.activeElement) && button?.isConnected && !button.closest("[inert]")) button.focus({ preventScroll: true }); };
+  }, [opener]);
+
   useEffect(() => {
-    const node = dialog.current!;
-    const focused = document.activeElement;
-    const opener = focused instanceof HTMLElement || focused instanceof SVGElement ? focused : null;
-    node.showModal();
+    const outside = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
 
-    return () => { node.close();
+      if (menu.current?.contains(target) || opener.current?.contains(target) || target?.closest(".agent-dialog")) return;
+      close.current();
+    };
 
-    if (opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true }); };
-  }, []);
+    // A click inside a preview's page reaches only that page; the window losing focus to its frame is what shows here.
+    const blur = () => { if (document.activeElement instanceof HTMLIFrameElement) close.current(); };
 
-  return <dialog ref={dialog} className="preview-tools action-modal" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }} onKeyDown={event => {
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("blur", blur);
+    window.addEventListener("resize", place);
+
+    return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("blur", blur); window.removeEventListener("resize", place); };
+  }, [opener]);
+
+  return <section ref={menu} className="preview-tools action-modal" role="dialog" aria-labelledby={titleId} onKeyDown={event => {
+    if (event.key === "Escape") { event.preventDefault(); onClose();
+
+    return; }
+
     if (event.key !== "Tab") return;
     const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)")];
     const first = controls[0]; const last = controls.at(-1);
@@ -37,7 +80,7 @@ export function PreviewTools({ id, board, ready, linked, onToggleLinked, canCopy
   }}>
     <header>
       <h2 id={titleId}>{LABELS[id]} actions</h2>
-      <button type="button" className="action-modal-close" aria-label="Close actions" onClick={onClose} autoFocus><X size={18} aria-hidden="true" /></button>
+      <button type="button" className="action-modal-close" aria-label="Close actions" ref={closeButton} onClick={onClose}><X size={18} aria-hidden="true" /></button>
     </header>
     <div className="tool-buttons">
       <button type="button" className="preview-tool-action" disabled={!ready} aria-pressed={selecting} onClick={onSelect}>
@@ -69,8 +112,8 @@ export function PreviewTools({ id, board, ready, linked, onToggleLinked, canCopy
         </div>
       </fieldset>
       <div className="confirmation-actions">
-        <button className="primary viewport-apply" type="submit" disabled={!dimensionsChanged}><span>Apply viewport</span><ArrowUpRight size={16} aria-hidden="true" /></button>
+        <button className="primary viewport-apply" type="submit" disabled={!dimensionsChanged}><span>Apply viewport</span></button>
       </div>
     </form>
-  </dialog>;
+  </section>;
 }

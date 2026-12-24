@@ -70,11 +70,10 @@ async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
 
   await page.getByRole("button", { name: "Select in Mobile", exact: true }).click();
   await fitCanvas(page);
-  const frameBounds = await page.getByTestId("desktop-preview").boundingBox();
   const before = new Set(await readdir(evidenceDirectory));
   await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
   await page.getByRole("button", { name: "Capture screenshot", exact: true }).click();
-  await expect(page.locator(".workspace-notice")).toContainText(`Captured desktop only · ${Math.ceil(frameBounds!.width)}×${Math.ceil(frameBounds!.height)}`);
+  await expect(page.locator(".workspace-notice")).toContainText("Screenshot saved to ");
   const created = (await readdir(evidenceDirectory)).filter((file) => !before.has(file));
   expect(created).toHaveLength(1);
   expect(created[0]).toMatch(/^desktop-\d+-[0-9a-f-]{36}\.png$/);

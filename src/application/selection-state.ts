@@ -56,7 +56,7 @@ export function markSelectionsAfterRouteChange(
   const stale = flags(selection["Selection.stale_after_route"](toBend(selections), previewId));
 
   return selections.map((item, index) => stale[index]
-    ? { ...item, status: "stale", requiresRepick: true, staleReason: "The preview route changed; pick this target again." }
+    ? { ...item, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }
     : item);
 }
 
@@ -68,6 +68,6 @@ export function markSelectionsAfterDocumentChange(
   const stale = flags(selection["Selection.stale_after_document"](toBend(selections), previewId, newGeneration));
 
   return selections.map((item, index) => stale[index]
-    ? { ...item, status: "stale", requiresRepick: true, staleReason: "The preview document changed; pick this target again." }
+    ? { ...item, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }
     : item);
 }

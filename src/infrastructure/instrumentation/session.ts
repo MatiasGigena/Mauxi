@@ -35,10 +35,15 @@ module.exports = original => async (phase, context) => {
     expected.push(fs.readFileSync(path.join(runtime, 'next-env.d.ts'), 'utf8'));
   }
   fs.writeFileSync(path.join(runtime, 'expected-types.json'), JSON.stringify(expected));
+  // Off keeps Next from adding its block to AGENTS.md, but also removes one already there (and the file, if it holds nothing else).
+  let agents = '';
+  try { agents = fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'); } catch {}
+  const rules = agents.indexOf('<!-- BEGIN:nextjs-agent-rules -->');
+  const hasRules = rules !== -1 && agents.includes('<!-- END:nextjs-agent-rules -->', rules);
   return { ...config, distDir: '.mauxi/runtime/next',
     allowedDevOrigins: [...new Set([...(config?.allowedDevOrigins || []), '127.0.0.1'])],
     typescript: { ...config?.typescript, tsconfigPath: '.mauxi/runtime/tsconfig.json' },
-    agentRules: false
+    ...(hasRules ? {} : { agentRules: false })
   };
 };
 `;

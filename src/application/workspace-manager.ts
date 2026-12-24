@@ -127,7 +127,7 @@ export class WorkspaceManager {
 
     if (!plan.integration.supported) throw new Error(plan.integration.summary);
 
-    if (request.mode === "attach" && plan.framework === "next") throw new Error("Next.js needs a Mauxi-owned server to isolate and clean its build cache. Choose Confirm & start; external servers remain untouched.");
+    if (request.mode === "attach" && plan.framework === "next") throw new Error("Next.js needs a Mauxi-owned server to isolate and clean its build cache. Choose Start project; external servers remain untouched.");
 
     // Both probes are read-only: scanning /proc for a Next.js server and checking the port can overlap.
     const [nextServerRunning, occupied] = await Promise.all([plan.framework === "next" && existingNextServer(plan.appRoot), isPortOccupied(plan.port)]);

@@ -121,7 +121,7 @@ async function onboard(app: ElectronApplication, shot: Shot) {
   await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, path.resolve("."));
   await page.getByRole("button", { name: "Open Project", exact: true }).click();
   await expect(page.locator(".project-setup")).toBeVisible();
-  await page.getByRole("button", { name: "Not this project? Choose another", exact: true }).click();
+  await page.getByRole("button", { name: "Choose another project", exact: true }).click();
   await expect(page.locator(".project-setup")).toBeVisible();
   await page.getByRole("button", { name: /Configure/ }).click();
   const script = page.getByRole("combobox", { name: /Application and script/ });
@@ -136,7 +136,7 @@ async function onboard(app: ElectronApplication, shot: Shot) {
   await shot(page, "setup-review");
   await page.getByRole("button", { name: /Close review/ }).click();
   const next = app.waitForEvent("window", { timeout: 120_000 });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   const workspace = await next;
   await expect(workspace.locator(".bridge-ready")).toHaveCount(2, { timeout: 120_000 });
   await expect.poll(async () => (await agent(workspace)).ready, { timeout: 60_000 }).toBe(true);
@@ -293,8 +293,8 @@ for (const renderer of ["dev", "packaged"] as const) {
       await shot(page, "provider-login");
       await login.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(login).toHaveCount(0);
-      await settings.getByRole("button", { name: "Refresh catalog", exact: true }).click();
-      await expect(settings.getByRole("button", { name: "Refresh catalog", exact: true })).toBeEnabled({ timeout: 60_000 });
+      await settings.getByRole("button", { name: "Refresh models", exact: true }).click();
+      await expect(settings.getByRole("button", { name: "Refresh models", exact: true })).toBeEnabled({ timeout: 60_000 });
       await settings.getByRole("button", { name: "Close models and providers", exact: true }).click();
       await shot(page, "closing");
       const welcome = await leave(app, page);
@@ -306,7 +306,7 @@ for (const renderer of ["dev", "packaged"] as const) {
       await welcome.getByRole("button", { name: "Open Project", exact: true }).click();
       await expect(welcome.locator(".configure-trigger")).toContainText("npm run dev");
       const next = app.waitForEvent("window", { timeout: 120_000 });
-      await welcome.getByRole("button", { name: "Confirm & start", exact: true }).click();
+      await welcome.getByRole("button", { name: "Start project", exact: true }).click();
       const reopened = await next;
       await expect(reopened.locator(".bridge-ready")).toHaveCount(2, { timeout: 120_000 });
       await shot(reopened, "reopened");

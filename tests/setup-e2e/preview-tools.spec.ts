@@ -3,7 +3,7 @@ import { mockDesktop } from "./fixtures";
 
 async function openActions(page: Page) {
   await mockDesktop(page);
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.getByRole("button", { name: "Mobile actions", exact: true }).click();
 
   return page.getByRole("dialog", { name: "Mobile actions", exact: true });
@@ -44,7 +44,7 @@ test("Apply viewport shares Send's primary styling and respects reduced motion",
   const apply = dialog.getByRole("button", { name: "Apply viewport" });
   await dialog.getByRole("spinbutton", { name: "Width", exact: true }).fill("420");
   await expect(apply).toBeEnabled();
-  await expect(apply.locator("svg.lucide-arrow-up-right")).toHaveAttribute("aria-hidden", "true");
+  await expect(apply.locator("svg")).toHaveCount(0);
 
   const appearance = await apply.evaluate(node => {
     const send = document.querySelector(".send-action")!;
@@ -69,7 +69,7 @@ test("Apply viewport shares Send's primary styling and respects reduced motion",
   expect(await apply.evaluate(node => getComputedStyle(node, "::before").animationName)).toBe("none");
 });
 
-test("modal traps keyboard focus, closes with Escape and returns to its opener", async ({ page }) => {
+test("menu keeps keyboard focus, closes with Escape and returns to its opener", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const dialog = await openActions(page);
   const close = dialog.getByRole("button", { name: "Close actions" });
@@ -156,4 +156,29 @@ test("disconnected actions stay disabled and reduced motion preserves focus and 
   await page.mouse.up();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-preview-id="desktop"]')).toBeHidden();
+});
+
+test("menu opens beside its button, follows the canvas and closes on a click elsewhere", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const dialog = await openActions(page);
+  const opener = page.getByRole("button", { name: "Mobile actions", exact: true });
+  await expect(opener).toHaveAttribute("aria-expanded", "true");
+
+  const beside = async () => {
+    const button = (await opener.boundingBox())!;
+    const menu = (await dialog.boundingBox())!;
+
+    return Math.abs(menu.x + menu.width - (button.x + button.width)) <= 1 && Math.abs(menu.y - (button.y + button.height + 8)) <= 1;
+  };
+
+  expect(await beside()).toBe(true);
+  await page.locator(".canvas").evaluate(node => node.dispatchEvent(new WheelEvent("wheel", { deltaX: 30, deltaY: 0, bubbles: true, cancelable: true })));
+  await expect.poll(beside).toBe(true);
+  await opener.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toHaveAttribute("aria-expanded", "false");
+  await opener.click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
 });

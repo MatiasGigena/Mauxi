@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ArrowLeft, ChevronRight, LoaderCircle, Play, Plus } from "lucide-react";
 import { formatRanges, type AuditReport, type AuditScope, type AuditSitePage, type AuditSiteReport, type RouteDiscovery } from "../application/audit-contract";
 import { linkVerdict, mergeRanges, SITE_ROUTE_LIMIT } from "../application/audit-site";
-import { WidthRuler } from "./AuditPanel";
 import { errorText } from "./error-text";
 
 /** off: the single-route panel; setup: choosing pages; summary: all pages; page: one page of the site audit. */
@@ -128,15 +127,15 @@ export function SiteSetup({ discovery, discovering, origin, onStart, onCancel }:
   return <section className="site-setup" aria-label="Site audit setup">
     {discovering && <p className="site-status" role="status"><LoaderCircle size={14} className="spin" aria-hidden="true" />Finding linked pages…</p>}
     {discovery && !discovering && <>
-      <p className="site-lead">{found.length === 1 ? "No other pages are linked from" : `${found.length} pages found from`} <code>{discovery.start}</code>. Each checked page is audited across every width, one after another.</p>
+      <p className="site-lead">{found.length === 1 ? "No other pages are linked from" : `${found.length} pages found from`} <code>{discovery.start}</code></p>
       <ul className="site-routes" aria-label="Pages to audit">
         {routes.map((route) => {
           const item = found.find((candidate) => candidate.route === route);
 
-          return <li key={route}><label>
+          return <li key={route}><label title={item?.from ? `Linked from ${item.from}` : undefined}>
             <input type="checkbox" checked={!unchecked.has(route)} onChange={() => toggle(route)} />
             <code>{route}</code>
-            <span>{!item ? "Added" : item.depth === 0 ? "Current page" : `Linked from ${item.from}`}</span>
+            {!item && <span>Added</span>}
           </label></li>;
         })}
       </ul>
@@ -160,43 +159,30 @@ export function SiteSetup({ discovery, discovering, origin, onStart, onCancel }:
 
 const STATUS: Record<AuditSitePage["status"], string> = { pending: "Waiting", running: "Auditing…", done: "Done", failed: "Failed", skipped: "Skipped" };
 
+/** One line per audited page: its bugs and where they were measured, then what is left to review or was resolved. */
+function pageResult(page: AuditSitePage, summary: AuditReport["summary"]): string {
+  const bugs = summary.bug ? `${summary.bug} ${summary.bug === 1 ? "bug" : "bugs"} at ${formatRanges(mergeRanges(page.bugRanges))}` : "No bugs";
+
+  return [bugs, summary.review && `${summary.review} to review`, page.resolved && `${page.resolved} resolved`].filter(Boolean).join(", ");
+}
+
 function SitePageRow({ page, onOpen }: { page: AuditSitePage; onOpen: () => void }) {
-  const ranges = mergeRanges(page.bugRanges);
   const summary = page.summary;
 
   return <li className="site-page" data-route={page.route} data-status={page.status}>
-    <button type="button" className="site-page-open" disabled={!summary} onClick={onOpen} aria-label={`Open ${page.route}`}>
-      <span className="site-page-head">
+    <button type="button" className="site-page-open" disabled={!summary} onClick={onOpen} aria-label={`Open ${page.route}`} aria-describedby={summary ? `result-${page.route}` : undefined}>
+      <span className="site-page-text">
         <code>{page.route}</code>
-        {summary ? <ChevronRight size={14} aria-hidden="true" /> : <span className="site-page-status">{page.status === "running" && <LoaderCircle size={12} className="spin" aria-hidden="true" />}{STATUS[page.status]}</span>}
+        {summary && <span id={`result-${page.route}`} className="site-page-result">{pageResult(page, summary)}</span>}
+        {page.error && <span className="site-page-error">{page.error}</span>}
       </span>
-      {summary && <span className="site-page-counts">
-        <span data-kind="bug">{summary.bug} {summary.bug === 1 ? "bug" : "bugs"}</span>
-        <span data-kind="review">{summary.review} review</span>
-        <span data-kind="intentional">{summary.intentional} intentional</span>
-        {page.resolved > 0 && <span data-kind="resolved">{page.resolved} resolved</span>}
-      </span>}
+      {summary ? <ChevronRight size={14} aria-hidden="true" /> : <span className="site-page-status">{page.status === "running" && <LoaderCircle size={12} className="spin" aria-hidden="true" />}{STATUS[page.status]}</span>}
     </button>
-    {summary && <>
-      <WidthRuler ranges={ranges} severity="serious" label={ranges.length ? `Bugs measured at ${formatRanges(ranges)}` : "No bugs measured at any width"} />
-      <p className="site-page-widths">{ranges.length ? `Bugs at ${formatRanges(ranges)}` : "No bugs at any width"}</p>
-    </>}
-    {page.error && <p className="site-page-error">{page.error}</p>}
   </li>;
 }
 
 export function SiteSummary({ report, onOpen }: { report: AuditSiteReport; onOpen: (route: string) => void }) {
-  const totals = report.pages.reduce((sum, page) => ({ audited: sum.audited + (page.summary ? 1 : 0), bug: sum.bug + (page.summary?.bug ?? 0), review: sum.review + (page.summary?.review ?? 0), intentional: sum.intentional + (page.summary?.intentional ?? 0) }), { audited: 0, bug: 0, review: 0, intentional: 0 });
-
   return <section className="site-summary" aria-label="Site summary">
-    <div className="audit-overview">
-      <dl className="audit-summary">
-        <div data-kind="pages"><dt>Pages</dt><dd>{totals.audited}/{report.pages.length}</dd></div>
-        <div data-kind="bug"><dt>Bugs</dt><dd>{totals.bug}</dd></div>
-        <div data-kind="review"><dt>Review</dt><dd>{totals.review}</dd></div>
-        <div data-kind="intentional"><dt>Intentional</dt><dd>{totals.intentional}</dd></div>
-      </dl>
-    </div>
     <ol className="site-pages" aria-label="Audited pages">{report.pages.map((page) => <SitePageRow key={page.route} page={page} onOpen={() => onOpen(page.route)} />)}</ol>
   </section>;
 }

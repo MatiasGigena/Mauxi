@@ -16,10 +16,10 @@ const covers = (finding: AuditFinding, width: number) => finding.ranges.some(([f
  * The width scope: a neutral ruler of the 320 to 1920 px sweep in the top bar. One mark per measured width, as tall as
  * the number of findings measured there, in neutral ink; only the finding being looked at (lit) shows its ranges in its
  * severity colour. It is also a slider: dragging along it or using the arrow keys resizes a live preview to a measured
- * width (onScrub). value: the width it shows as chosen; active: false before any audit, when it only explains itself.
+ * width (onScrub). value: the width it shows as chosen.
  */
-export function WidthScope({ findings, lit, value, locked, active, onScrub }: {
-  findings: AuditFinding[]; lit: AuditFinding | null; value: number; locked: boolean; active: boolean; onScrub: (width: number, phase: "start" | "move" | "end") => void;
+export function WidthScope({ findings, lit, value, locked, onScrub }: {
+  findings: AuditFinding[]; lit: AuditFinding | null; value: number; locked: boolean; onScrub: (width: number, phase: "start" | "move" | "end") => void;
 }) {
   const widths = sweepWidths();
   const plot = useRef<HTMLDivElement>(null);
@@ -68,8 +68,6 @@ export function WidthScope({ findings, lit, value, locked, active, onScrub }: {
     onScrub(width, "end");
   };
 
-  if (!active) return <div className="width-scope" data-inert="" aria-hidden="true"><span className="scope-empty">Run an audit to measure widths</span></div>;
-
   return <div className="width-scope" data-spotlight={lit ? "" : undefined} role="slider" tabIndex={0} aria-label="Resize a live preview to a measured width"
     aria-valuemin={widths[0]} aria-valuemax={widths.at(-1)} aria-valuenow={value}
     aria-valuetext={`${value} px, ${preview} preview, ${here} ${here === 1 ? "finding" : "findings"} here`} aria-disabled={locked || undefined}
@@ -79,7 +77,7 @@ export function WidthScope({ findings, lit, value, locked, active, onScrub }: {
     onPointerUp={(event) => { if (drag.current !== null) move(event.clientX, "end"); }}
     onPointerCancel={() => { if (drag.current !== null) { onScrub(drag.current, "end"); drag.current = null; } }}
     onKeyDown={keydown}>
-    <div className="scope-readout" aria-hidden="true"><strong>{value}<small>px</small></strong><span>{preview} · {here} {here === 1 ? "finding" : "findings"}</span></div>
+    <div className="scope-readout" aria-hidden="true"><strong>{value}<small>px</small></strong><span>{preview}, {here} {here === 1 ? "finding" : "findings"}</span></div>
     <div className="scope-track">
     <div className="scope-plot" ref={plot} aria-hidden="true">
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none">

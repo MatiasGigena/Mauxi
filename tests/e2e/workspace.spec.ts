@@ -289,7 +289,7 @@ test("linked client/document routes arrive once; unlink/copy, POST and auth isol
   await actions(); await expect(button("Copy route to mobile")).toBeDisabled(); await button("Close actions").click();
   await desktop().getByRole("link", { name: "External route", exact: true }).click();
   expect(await route("desktop")).toBe("/auth/callback?code=private");
-  await expect(page.locator(".workspace-notice")).toContainText("External navigation blocked");
+  await expect(page.locator(".workspace-notice")).toContainText("That link leaves your project");
   await desktop().getByRole("link", { name: "Document route", exact: true }).click();
   await desktop().getByRole("link", { name: "Client route", exact: true }).click();
   await expect.poll(() => route("mobile")).toBe("/details?view=wide#overview");
@@ -352,7 +352,7 @@ test("SPA route changes invalidate only that preview's selections and require a 
   await expect(sourceChip).toHaveClass(/current/);
   await desktop().locator("body").evaluate(() => history.pushState(null, "", "/different-page"));
   await expect(sourceChip).toHaveClass(/stale/);
-  await expect(sourceChip).toHaveAttribute("title", /Select again before sending/);
+  await expect(sourceChip).toHaveAttribute("title", /The page changed\. Select this element again/);
   await expect(peerChip).toHaveClass(/current/);
   expect(await desktop().locator("body").getAttribute("data-instance")).toBe(marker);
   await desktop().locator("body").evaluate(() => history.back());

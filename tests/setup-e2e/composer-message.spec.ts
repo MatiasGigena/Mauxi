@@ -14,7 +14,7 @@ for (const mode of ["pointer", "keyboard", "reduced"] as const) {
   test(`message field hides and restores its draft: ${mode}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
     await mockDesktop(page);
-    await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+    await page.getByRole("button", { name: "Start project", exact: true }).click();
     const message = page.getByRole("textbox", { name: "Message", exact: true });
     await message.fill("An unfinished draft");
     await page.evaluate(() => {

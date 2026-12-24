@@ -223,13 +223,13 @@ test("the canvas opens on the two live previews while the panel audits, then off
   const report = (await page.evaluate(() => window.lastAuditReport))!;
   expect(report.snapshots.slice(0, AUDIT_PROFILES.length).map((snapshot) => snapshot.profileId)).toEqual(AUDIT_PROFILES.map((profile) => profile.id));
   expect(report.profiles.map((profile) => profile.id)).toEqual(AUDIT_PROFILES.map((profile) => profile.id));
-  await expect(panel().locator(".audit-panel-header p")).toHaveText(`${report.route}${AUDIT_PROFILES.length} viewports · ${report.widthsScanned} widths`);
+  await expect(panel().locator(".audit-panel-header p")).toHaveText(report.route);
   await expect(panel().getByRole("button", { name: "Re-run", exact: true })).toBeVisible();
 
   // Only then the offer drops in under the top bar, naming what it holds; the camera has not moved and no tile is drawn yet.
   await expect(offer).toBeVisible();
   await expect(offer).toContainText("Snapshots ready");
-  await expect(offer).toContainText(`${report.snapshots.length} captures · ${report.summary.bug} ${report.summary.bug === 1 ? "bug" : "bugs"}`);
+  await expect(offer).toContainText(`${report.snapshots.length} snapshots, ${report.summary.bug} ${report.summary.bug === 1 ? "bug" : "bugs"}`);
   await expect.poll(() => offer.evaluate((node) => getComputedStyle(node).opacity), { timeout: 3_000 }).toBe("1");
   expect(await offer.evaluate((node) => node.contains(document.activeElement))).toBe(false);
   await expect(boards).toHaveCount(0);

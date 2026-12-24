@@ -84,7 +84,7 @@ test("dark mode is the default and the choice to switch persists on the launch s
 
     window.mauxi!.auditRun = async () => ({ ...report, url: origin + "/" });
   }, { report, origin });
-  await page.getByRole("button", { name: "Confirm & start", exact: true }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
   await expect(panel.getByRole("button", { name: /Horizontal scroll/ })).toBeVisible();
   await panel.getByRole("button", { name: /Horizontal scroll/ }).click();

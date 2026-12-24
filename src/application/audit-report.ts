@@ -170,7 +170,7 @@ export function buildReport(input: {
       const where = failing.length < items.length ? ` at ${formatRanges(widthRanges(failing.map((item) => item.sample.width), scanned))}` : "";
 
       if (failing.length) add("scroller-a11y", failing, {
-        title: "Intentional scroller is not keyboard accessible",
+        title: "Allowed scrolling area is not keyboard accessible",
         detail: `Scrolls sideways on purpose (${allSignals.join(", ")}), but ${problems.join(" and ")}${where}.`,
         fixHint: "Add tabindex=\"0\", role=\"region\" and an aria-label to the scroller, with a visible focus style.",
         criterion: KEYBOARD, severity: "moderate", classification: "intentional",
@@ -178,7 +178,7 @@ export function buildReport(input: {
     } else add("scroller-review", items, {
       title: `Container scrolls horizontally at ${formatRanges(ranges)}`,
       detail: `Only scrolls at narrow widths and does not look like a carousel, table or code block, so it is probably accidental.${signals.length ? ` Weak signals: ${signals.join(", ")}.` : ""}`,
-      fixHint: "Let its content wrap or shrink (flex-wrap, minmax(0, 1fr), min-width: 0). If it is a carousel, mark it intentional and make it keyboard reachable.",
+      fixHint: "Let its content wrap or shrink (flex-wrap, minmax(0, 1fr), min-width: 0). If it is meant to scroll, keep it and make it keyboard reachable.",
       criterion: Math.min(...widths) <= 320 ? REFLOW : null, severity: "moderate", classification: "review",
     });
   }

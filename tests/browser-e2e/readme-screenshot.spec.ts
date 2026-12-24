@@ -18,7 +18,7 @@ test("captures the workspace after the entry audit for the README", async ({}, t
     await expect(panel.locator(".finding-card").first()).toBeVisible();
     await expect(page.locator(".workspace-notice")).toHaveCount(0, { timeout: 15_000 });
     await panel.locator(".finding-card .finding-summary").first().click();
-    await page.waitForTimeout(1_000);
+    await page.waitForTimeout(3_000);
     // The fit already lines the canvas up with the top bar and the chat (one column), so the shot needs no panning.
     await page.screenshot({ path: output });
     await page.screenshot({ path: testInfo.outputPath("mauxi-workspace.png") });

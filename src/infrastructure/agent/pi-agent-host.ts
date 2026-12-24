@@ -733,12 +733,7 @@ export class PiAgentHost {
     if (!this.listeners.size) throw new Error("Command denied because no approval UI is connected.");
     const exact = JSON.stringify({ ...operation, configurationFingerprint }, null, 2);
 
-    const warnings = [
-      "Commands may change caches, databases, remote APIs, generated files, or activity outside checkpoint coverage. Those effects are not fully undoable.",
-      "Approval applies only to this exact executable, arguments, working directory identity, workspace, and configuration fingerprint.",
-      "Covered file results cannot be distinguished from concurrent external edits. They are reviewable observations, not automatically undoable changes.",
-      "Any command, including wrappers, may install or alter dependencies and execute package lifecycle scripts.",
-    ];
+    const warnings = ["Commands may change caches, databases, remote APIs, generated files, or activity outside checkpoint coverage. Those effects are not fully undoable."];
 
     let response: string;
 

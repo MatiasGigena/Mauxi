@@ -55,7 +55,7 @@ test("discovers linked pages, skips unsafe links, audits them in a batch and ope
   // Two levels: the about page is linked from the lab, the blog only from the about page. Hash links collapse.
   expect(routes).toEqual([LAB, ABOUT, BLOG]);
   const listed = panel().getByRole("list", { name: "Pages to audit" });
-  await expect(listed.getByRole("listitem").filter({ hasText: BLOG })).toContainText(`Linked from ${ABOUT}`);
+  await expect(listed.getByRole("listitem").filter({ hasText: BLOG }).locator("label")).toHaveAttribute("title", `Linked from ${ABOUT}`);
   await expect(listed.getByRole("checkbox")).toHaveCount(3);
 
   await panel().getByText("Skipped links").click();
@@ -87,18 +87,16 @@ test("discovers linked pages, skips unsafe links, audits them in a batch and ope
   expect(byRoute.get(BLOG)?.bugRanges[0][0]).toBe(320);
 
   const rows = panel().getByRole("list", { name: "Audited pages" });
-  await expect(rows.locator(`[data-route="${LAB}"] [data-kind=bug]`)).toHaveText("9 bugs");
-  await expect(rows.locator(`[data-route="${ABOUT}"] .site-page-widths`)).toHaveText("No bugs at any width");
-  await expect(rows.locator(`[data-route="${BLOG}"] [data-kind=bug]`)).toHaveText("1 bug");
-  await expect(rows.locator(`[data-route="${BLOG}"] .site-page-widths`)).toContainText("Bugs at 320");
-  await expect(panel().locator(".audit-summary [data-kind=bug] dd")).toHaveText("10");
+  await expect(rows.locator(`[data-route="${LAB}"] .site-page-result`)).toHaveText(/^9 bugs at 320.*, 1 to review$/);
+  await expect(rows.locator(`[data-route="${ABOUT}"] .site-page-result`)).toHaveText("No bugs");
+  await expect(rows.locator(`[data-route="${BLOG}"] .site-page-result`)).toHaveText(/^1 bug at 320/);
   await page.screenshot({ path: testInfo.outputPath("site-summary.png") });
 
   // Opening a page shows its findings and snapshots with the existing panel and boards.
   await rows.getByRole("button", { name: `Open ${BLOG}` }).click();
   await expect(panel().locator(".audit-panel-header code")).toHaveText(BLOG);
   await expect(panel().getByText("Page 3 of 3")).toBeVisible();
-  await expect(panel().locator(".audit-summary [data-kind=bug] dd")).toHaveText("1");
+  await expect(panel().locator(".finding-group[data-group=bug] .finding-group-title > span")).toHaveText("1");
   const card = panel().locator(".finding-card");
   await expect(card).toHaveCount(1);
   await card.locator(".finding-summary").click();

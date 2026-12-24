@@ -17,7 +17,7 @@ export function SnapshotOffer({ report, leaving, top, onShow, onDismiss, onGone 
   const fan = FAN.flatMap((id) => report.snapshots.filter((snapshot) => snapshot.profileId === id).slice(0, 1));
   const thumbs = fan.length ? fan : report.snapshots.slice(0, 3);
   const bugs = report.summary.bug;
-  const captures = report.snapshots.length;
+  const count = report.snapshots.length;
 
   return <div className="snapshot-offer" role="status" data-leaving={leaving || undefined} aria-label="Audit snapshots ready" style={top === null ? undefined : { top }}
     onAnimationEnd={(event: AnimationEvent) => { if (leaving && event.target === event.currentTarget) onGone(); }}>
@@ -26,7 +26,7 @@ export function SnapshotOffer({ report, leaving, top, onShow, onDismiss, onGone 
     </span>
     <span className="snapshot-offer-text">
       <strong>Snapshots ready</strong>
-      <span>{captures} {captures === 1 ? "capture" : "captures"} · <span data-bugs={bugs > 0 || undefined}>{bugs} {bugs === 1 ? "bug" : "bugs"}</span></span>
+      <span>{count} {count === 1 ? "snapshot" : "snapshots"}, <span data-bugs={bugs > 0 || undefined}>{bugs} {bugs === 1 ? "bug" : "bugs"}</span></span>
     </span>
     <button type="button" className="snapshot-offer-show" disabled={leaving} onClick={onShow}>Show snapshots<ArrowRight size={14} aria-hidden="true" /></button>
     <button type="button" className="snapshot-offer-dismiss" disabled={leaving} aria-label="Dismiss" title="Not now" onClick={onDismiss}><X size={14} aria-hidden="true" /></button>
