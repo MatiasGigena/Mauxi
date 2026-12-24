@@ -35,7 +35,8 @@ async function settled(page: Page, profileId = "phone-sm") {
     return { zoom: Number(document.querySelector<HTMLInputElement>('[aria-label="Camera zoom"]')!.value), x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width) };
   }, profileId);
 
-  let last = await read();
+  // The first poll runs at once, maybe before a flight's first frame: it only records, so two readings are always 150 ms apart.
+  let last: Awaited<ReturnType<typeof read>> | null = null;
 
   await expect.poll(async () => {
     const now = await read();
@@ -45,7 +46,7 @@ async function settled(page: Page, profileId = "phone-sm") {
     return still;
   }, { intervals: [150], timeout: 10_000 }).toBe(true);
 
-  return last;
+  return last!;
 }
 
 const previewWidth = (page: Page, id: "desktop" | "mobile") => page.locator(`[data-testid="${id}-preview"]`).evaluate((frame) => Number(frame.getAttribute("width")));
