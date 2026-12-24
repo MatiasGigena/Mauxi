@@ -139,7 +139,7 @@ test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", 
 
     // While the agent holds the browser, the strip refuses to resize anything.
     await page.getByRole("button", { name: "Give agent control", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Emergency take back control" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take back", exact: true })).toBeVisible();
     // Handing over says so in one quiet line with the way back, not a paragraph about route linking.
     const control = page.locator(".agent-control");
     await expect(control).toHaveText("Agent has controlTake back");
@@ -148,11 +148,11 @@ test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", 
     await page.screenshot({ path: testInfo.outputPath("03b-agent-control.png") });
     await strip.focus();
     await page.keyboard.press("Home");
-    await expect(page.locator(".workspace-notice")).toContainText("Return browser control to resize the previews.");
+    await expect(page.locator(".workspace-notice")).toContainText("Take back control to resize the previews.");
     expect(await previewWidth(page, "mobile")).toBe(784);
     await expect(strip).toHaveAttribute("aria-valuenow", "1920");
-    await page.getByRole("button", { name: "Emergency take back control" }).click();
-    await expect(page.getByRole("button", { name: "Emergency take back control" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Take back", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Take back", exact: true })).toHaveCount(0);
 
     // Fix the planted overflow and re-run: what the run no longer reports stays on its tiles as a dashed ghost, and
     // hovering it in the Resolved list spotlights it.

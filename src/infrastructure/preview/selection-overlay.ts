@@ -83,7 +83,7 @@ export class SelectionOverlay {
     this.place(this.hover, bounds);
     this.name.textContent = hover.element.tagName.toLowerCase();
     this.size.textContent = `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`;
-    this.hint.textContent = `DOM ${hover.index + 1}/${Math.max(1, hover.depth)} · ↑↓ hierarchy · [ ] overlap · Enter attach`;
+    this.hint.textContent = `↑↓ child or parent, [ ] overlapping, Enter to attach`;
     const labelBounds = this.label.getBoundingClientRect();
     const left = Math.max(4, Math.min(bounds.left, innerWidth - labelBounds.width - 4));
     const top = bounds.top >= labelBounds.height + 10 ? bounds.top - labelBounds.height - 6 : Math.max(4, Math.min(bounds.bottom + 6, innerHeight - labelBounds.height - 4));

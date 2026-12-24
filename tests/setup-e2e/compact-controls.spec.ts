@@ -105,7 +105,7 @@ test("a denied handoff removes shields and leaves emergency control available du
   await page.evaluate(() => { window.compactControlsTest!.rejectGrant = false; });
   await page.getByRole("button", { name: "Give agent control", exact: true }).click();
   await page.getByRole("button", { name: "Models & providers", exact: true }).click();
-  await page.getByRole("button", { name: "Emergency take back control", exact: true }).click();
+  await page.getByRole("button", { name: "Take back", exact: true }).click();
   await expect(page.locator("[data-browser-shield]")).toHaveCount(0);
 });
 

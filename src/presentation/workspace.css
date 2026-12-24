@@ -82,12 +82,8 @@
 .artboard-header .board-grip { display: flex; flex-direction: column; align-items: flex-start; padding: 0 .25rem; min-width: 0; background: transparent; cursor: grab; box-shadow: none; }
 .board-grip strong { display: flex; align-items: center; gap: .5rem; max-width: 100%; overflow: hidden; white-space: nowrap; color: var(--text); font-size: .78125rem; font-weight: 600; line-height: 1.5; }.board-grip > span { font-size: .6875rem; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-muted); }
 /* Only while a preview is not ready yet; a connected one needs no label. */
-.live-chip { display: inline-flex; flex: none; align-items: center; gap: .3rem; height: 1.125rem; padding: 0 .4375rem; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); font-size: .625rem; font-weight: 500; line-height: 1; }
-.live-chip::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--text-faint); }
-.live-chip[data-ready] { background: var(--ok-bg); color: var(--ok-text); }
-.live-chip[data-ready]::before { background: var(--ok); animation: live-pulse 2.4s ease-out infinite; }
-@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 .3rem transparent; } }
-@media (prefers-reduced-motion: reduce) { .live-chip[data-ready]::before { animation: none; } }
+.connecting-chip { display: inline-flex; flex: none; align-items: center; gap: .3rem; height: 1.125rem; padding: 0 .4375rem; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); font-size: .625rem; font-weight: 500; line-height: 1; }
+.connecting-chip::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--text-faint); }
 .artboard-actions { display: flex; flex: none; gap: .2rem; }
 .artboard-actions button { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; padding: .25rem; }
 .workspace .artboard-header button { --board-action-accent: var(--accent-text); background: transparent; color: var(--text-muted); box-shadow: none; transition: color 120ms ease, transform 120ms cubic-bezier(.23,1,.32,1); }
@@ -105,9 +101,8 @@
   .workspace .artboard-actions button:active:not(:disabled):not(:focus-visible) { transform: none; }
 }
 @container artboard (width < 17rem) {
-  .board-grip > span, .board-grip .preview-interaction-label, .live-chip > span { display: none; }
-  .live-chip { height: auto; padding: 0; background: transparent; }
-  .live-chip[data-ready] { background: transparent; }
+  .board-grip > span, .board-grip .preview-interaction-label, .connecting-chip > span { display: none; }
+  .connecting-chip { height: auto; padding: 0; background: transparent; }
 }
 @container artboard (width < 14rem) {
   .artboard-actions .board-select { display: none; }

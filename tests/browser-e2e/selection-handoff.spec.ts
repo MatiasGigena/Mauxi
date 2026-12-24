@@ -81,7 +81,7 @@ test("after handoff the agent receives selections, searches one file and lists t
     await page.getByRole("button", { name: "Send", exact: true }).click();
 
     await expect(page.getByRole("log", { name: "Agent response" })).toContainText("Checked the selected target.", { timeout: 30_000 });
-    await expect(page.getByText(/selections are stale/)).toHaveCount(0);
+    await expect(page.getByText(/selected element changed/)).toHaveCount(0);
     expect(requests).toHaveLength(3);
     expect(requests[0]).toContain("Selection 1 [desktop]");
     expect(requests[1]).not.toContain("ENOTDIR");

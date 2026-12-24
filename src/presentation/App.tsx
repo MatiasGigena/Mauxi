@@ -60,7 +60,7 @@ export function App() {
     }
   }
 
-  if (!bootstrap && !error) return <main className="launch-screen is-empty"><img className="launch-logo" src={logoText} alt="Mauxi" /><p>Checking recovery records…</p></main>;
+  if (!bootstrap && !error) return <main className="launch-screen is-empty"><img className="launch-logo" src={logoText} alt="Mauxi" /><p>Opening Mauxi…</p></main>;
 
   if (bootstrap?.mode === "proof") return <Workspace />;
 

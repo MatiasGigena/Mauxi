@@ -182,7 +182,7 @@ test("teal hover chrome is isolated from page CSS and labels stay inside the vie
   await expect(label).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(label).toContainText("button");
   await expect(label).toContainText("260 × 100");
-  await expect(label).toContainText("Enter attach");
+  await expect(label).toContainText("Enter to attach");
   await page.screenshot({ path: testInfo.outputPath("teal-selector.png") });
   await frame.locator("#one").click();
   await expect(markers(frame)).toBeVisible();

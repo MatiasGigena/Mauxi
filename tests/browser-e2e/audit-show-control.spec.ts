@@ -29,7 +29,7 @@ test("Show at is refused while the agent holds browser control, even on the audi
 
     // Held by the agent: refused before resizing, outlining (which scrolls) or navigating.
     await show.click();
-    await expect(page.locator(".workspace-notice")).toContainText("Return browser control to show this finding in the Mobile preview.");
+    await expect(page.locator(".workspace-notice")).toContainText("Take back control to show this finding in the Mobile preview.");
     await page.waitForTimeout(1_500);
     expect(await mobile.locator("body").evaluate(() => ({ width: innerWidth, scrollY }))).toEqual(before);
     await expect(mobile.locator("[data-mauxi-overlay]", { hasText: title })).toHaveCount(0);
@@ -42,7 +42,7 @@ test("Show at is refused while the agent holds browser control, even on the audi
     await expect.poll(() => mobile.locator("body").evaluate(() => innerWidth)).toBe(320);
     await expect(mobile.locator("[data-mauxi-overlay]", { hasText: title })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("show-after-take-back.png") });
-    await writeFile(testInfo.outputPath("show-control.json"), JSON.stringify({ title, before, refusedNotice: "Return browser control to show this finding in the Mobile preview." }, null, 2));
+    await writeFile(testInfo.outputPath("show-control.json"), JSON.stringify({ title, before, refusedNotice: "Take back control to show this finding in the Mobile preview." }, null, 2));
   } finally {
     await close();
     await rm(state, { recursive: true, force: true });
