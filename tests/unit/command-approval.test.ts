@@ -204,7 +204,7 @@ describe("host-side command approval", () => {
 
       if (event.type === "dialog" && event.dialog.kind === "approval") {
         expect(JSON.parse(event.dialog.operation).cwdIdentity).toMatch(/^\d+:\d+$/);
-        expect(event.dialog.warnings.join(" ")).toContain("execute package lifecycle scripts");
+        expect(event.dialog.warnings.join(" ")).toContain("not fully undoable");
         warnedExecutables.add(JSON.parse(event.dialog.operation).executable);
 
         if (mode === "pending-stop") { pendingApproval = event.dialog.id;

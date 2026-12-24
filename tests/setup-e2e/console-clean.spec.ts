@@ -293,8 +293,8 @@ for (const renderer of ["dev", "packaged"] as const) {
       await shot(page, "provider-login");
       await login.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(login).toHaveCount(0);
-      await settings.getByRole("button", { name: "Refresh catalog", exact: true }).click();
-      await expect(settings.getByRole("button", { name: "Refresh catalog", exact: true })).toBeEnabled({ timeout: 60_000 });
+      await settings.getByRole("button", { name: "Refresh models", exact: true }).click();
+      await expect(settings.getByRole("button", { name: "Refresh models", exact: true })).toBeEnabled({ timeout: 60_000 });
       await settings.getByRole("button", { name: "Close models and providers", exact: true }).click();
       await shot(page, "closing");
       const welcome = await leave(app, page);

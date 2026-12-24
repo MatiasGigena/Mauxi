@@ -81,7 +81,7 @@
 .artboard-header { height: 3rem; display: flex; align-items: center; justify-content: space-between; gap: .3rem; padding: .25rem .5rem; background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; cursor: grab; user-select: none; touch-action: none; }
 .artboard-header .board-grip { display: flex; flex-direction: column; align-items: flex-start; padding: 0 .25rem; min-width: 0; background: transparent; cursor: grab; box-shadow: none; }
 .board-grip strong { display: flex; align-items: center; gap: .5rem; max-width: 100%; overflow: hidden; white-space: nowrap; color: var(--text); font-size: .78125rem; font-weight: 600; line-height: 1.5; }.board-grip > span { font-size: .6875rem; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-muted); }
-/* What sets a live preview apart from a snapshot: it says so, with the only pulse on the canvas. */
+/* Only while a preview is not ready yet; a connected one needs no label. */
 .live-chip { display: inline-flex; flex: none; align-items: center; gap: .3rem; height: 1.125rem; padding: 0 .4375rem; border-radius: 999px; background: var(--surface-3); color: var(--text-muted); font-size: .625rem; font-weight: 500; line-height: 1; }
 .live-chip::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--text-faint); }
 .live-chip[data-ready] { background: var(--ok-bg); color: var(--ok-text); }
@@ -299,21 +299,15 @@
 .model-group + .model-group { margin-top: 12px; }
 .model-group h3 { margin: 0; padding: 6px 10px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
 .model-select .model-option { gap: 10px; min-width: 0; padding: 9px 10px; text-align: left; }
-.model-name { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .model-option strong, .provider-list article > div > strong { font-size: 12px; font-weight: 500; line-height: 1.5; }
-.model-option small, .model-capability { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.model-capability { color: var(--text-muted); font-size: 11px; font-weight: 400; }
 .model-capability { flex: none; }
 .settings-hint { margin: 0; color: var(--text-muted); font-size: 11px; }
 .thinking-options { margin-top: 10px; font-size: 11px; }
 .thinking-options > span { margin-right: 3px; color: var(--text-muted); }
 .provider-list { margin-top: 12px; padding-top: 8px; }
-.provider-scroll { position: relative; }
-.provider-entries { max-height: 216px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-.provider-entries::-webkit-scrollbar { display: none; }
-.provider-rows { padding-right: 12px; }
-.provider-scrollbar { position: absolute; inset: 0 0 0 auto; width: 8px; cursor: pointer; touch-action: none; }
-.provider-scrollbar-thumb { position: absolute; top: 0; right: 2px; width: 4px; border-radius: 999px; background: var(--scroll-thumb); }
-.provider-scrollbar:hover .provider-scrollbar-thumb { background: var(--text-faint); }
+.provider-entries { max-height: 216px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 .provider-entries:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 11px; }
 .provider-list article { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
@@ -335,7 +329,6 @@
   .workspace .settings-action:hover:not(:disabled) { color: var(--settings-accent); }
   .settings-action:hover:not(:disabled) > span::after { transform: scaleX(1); }
   .settings-action:hover:not(:disabled):not(:focus-visible) > .lucide-arrow-up-right { transform: translate(2px, -2px); }
-  .settings-action:hover:not(:disabled):not(:focus-visible) > .lucide-refresh-cw { transform: rotate(30deg); }
   .login-option:hover:not(:disabled):not(:focus-visible) > .lucide-arrow-right { transform: translateX(2px); }
 }
 @media (hover: none), (pointer: coarse) {

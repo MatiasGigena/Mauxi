@@ -52,7 +52,7 @@ for (const width of [1500]) {
     await page.screenshot({ path: testInfo.outputPath("model-settings.png") });
     const chat = page.locator(".chat-dock");
     const closedHeight = await chat.evaluate(node => node.getBoundingClientRect().height);
-    await expect(trigger).toContainText("OpenAI Codex · GPT-6 Sol");
+    await expect(trigger).toHaveText("GPT-6 Sol");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(providers).toBeVisible();
     const providerEntries = providers.getByRole("region", { name: "Provider list" });
@@ -60,9 +60,6 @@ for (const width of [1500]) {
     const providerHeight = 216;
     expect(await providerEntries.evaluate(node => node.clientHeight)).toBeLessThanOrEqual(providerHeight);
     expect(await providerEntries.evaluate(node => node.scrollHeight)).toBeGreaterThan(providerHeight);
-    const providerThumb = providers.locator(".provider-scrollbar-thumb");
-    expect((await providerThumb.boundingBox())!.height).toBeGreaterThanOrEqual(96);
-    await expect(providerThumb).toHaveCSS("background-color", "rgb(74, 75, 83)");
     const fourthBottom = await providerRows.nth(3).evaluate(node => node.getBoundingClientRect().bottom);
     const fifthTop = await providerRows.nth(4).evaluate(node => node.getBoundingClientRect().top);
     const visibleBottom = await providerEntries.evaluate(node => node.getBoundingClientRect().bottom);
@@ -70,16 +67,7 @@ for (const width of [1500]) {
     expect(fifthTop).toBeGreaterThanOrEqual(visibleBottom - 1);
     await providerEntries.evaluate(node => { node.scrollTop = node.clientHeight; });
     expect(await providerEntries.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-    expect((await providerThumb.boundingBox())!.y).toBeGreaterThan((await providerEntries.boundingBox())!.y);
-    await providers.locator(".provider-scrollbar").click({ position: { x: 4, y: providerHeight - 4 } });
-    expect(await providerEntries.evaluate(node => node.scrollTop)).toBeGreaterThan(providerHeight);
     await providerEntries.evaluate(node => { node.scrollTop = 0; });
-    const thumbAtTop = (await providerThumb.boundingBox())!;
-    await page.mouse.move(thumbAtTop.x + thumbAtTop.width / 2, thumbAtTop.y + 10);
-    await page.mouse.down();
-    await page.mouse.move(thumbAtTop.x + thumbAtTop.width / 2, thumbAtTop.y + 50);
-    await page.mouse.up();
-    expect(await providerEntries.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     await trigger.hover();
     await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.mouse.down();
@@ -96,6 +84,7 @@ for (const width of [1500]) {
     await expect(settings.getByRole("group", { name: "Thinking level" })).toHaveCount(0);
     const models = settings.getByRole("listbox", { name: "Model" });
     await expect(models.getByRole("option")).toHaveCount(5);
+    await expect(models.getByText("No image support", { exact: true })).toHaveCount(1);
     await expect(models.getByText("OpenAI Codex", { exact: true })).toBeVisible();
     await expect(models.getByText("Anthropic", { exact: true })).toBeVisible();
     const selected = models.getByRole("option", { name: /GPT-6 Sol/ });
@@ -130,7 +119,7 @@ for (const width of [1500]) {
     await search.fill("no such model");
     await expect(models.getByRole("status")).toHaveText("No models match “no such model”.");
     await search.fill("spark");
-    await expect(models.getByRole("option")).toContainText("Text only");
+    await expect(models.getByRole("option")).toContainText("No image support");
     await search.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(details).not.toHaveAttribute("aria-hidden", "true");
@@ -211,7 +200,7 @@ for (const { key, expected } of [{ key: "Home", expected: "Alpha" }, { key: "End
     await trigger.press(key);
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     const active = page.getByRole("option", { name: `${expected} (Fake)`, exact: true });
-    await writeFile(testInfo.outputPath("keyboard-opening.json"), JSON.stringify({ key, expected, active: await page.locator('.model-option[data-active="true"] .model-name strong').innerText() }, null, 2));
+    await writeFile(testInfo.outputPath("keyboard-opening.json"), JSON.stringify({ key, expected, active: await page.locator('.model-option[data-active="true"] .model-name').innerText() }, null, 2));
     await page.screenshot({ path: testInfo.outputPath("keyboard-opening.png") });
     await expect(active).toHaveAttribute("data-active", "true");
     await trigger.press("Enter");

@@ -73,7 +73,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await expect(dialog.getByRole("button", { name: "Deny", exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const approve = dialog.getByRole("button", { name: "Approve once" });
     await expect(approve).toHaveCSS("background-color", "rgb(35, 37, 45)");
-    await expect(approve.locator("svg.lucide-arrow-up-right")).toHaveCount(1);
+    await expect(approve.locator("svg")).toHaveCount(0);
     expect(await dialog.evaluate(node => {
       const rect = node.getBoundingClientRect();
 
