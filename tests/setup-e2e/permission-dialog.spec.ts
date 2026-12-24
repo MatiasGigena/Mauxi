@@ -152,3 +152,24 @@ test("browser approvals keep their nonblocking preview access while sharing the 
   await dialog.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+test("an approval that arrives while preview actions are open covers them and can be answered", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
+  const actions = page.getByRole("dialog", { name: "Desktop actions", exact: true });
+  await expect(actions).toBeVisible();
+  const dialog = await requestApproval(page);
+  await expect(dialog.getByRole("button", { name: "Deny and close" })).toBeFocused();
+
+  // Whatever part of the menu the approval overlaps, the approval is what a click there reaches.
+  expect(await actions.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const points = [[box.left + 4, box.top + 24], [box.left + box.width / 2, box.top + box.height / 2], [box.right - 4, box.bottom - 24]];
+
+    return points.map(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".agent-dialog-backdrop"));
+  })).toEqual([true, true, true]);
+  await dialog.getByRole("button", { name: "Approve once" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(actions).toBeVisible();
+  expect(await page.evaluate(() => window.permissionDialogTest!.responses.at(-1)!.value)).toBe("approve");
+});

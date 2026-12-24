@@ -144,6 +144,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const [selecting, setSelecting] = useState<PreviewId | null>(null);
   const [activePreview, setActivePreview] = useState<PreviewId>("desktop");
   const [tools, setTools] = useState<PreviewId | null>(null);
+  /** The button that opened the preview actions: the menu sits beside it and hands focus back to it. */
+  const toolsOpener = useRef<HTMLButtonElement | null>(null);
   const [runtimes, setRuntimes] = useState(emptyRuntimes);
   const runtimeRef = useRef(runtimes);
   const [selections, setSelections] = useState<StoredSelection[]>([]);
@@ -1256,7 +1258,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
             interacting={interacting && !shielded && !browser.locked} selecting={selecting === id} focused={layout.focus?.previewId === id}
             onDrag={event => startDrag(navigationHeld ? null : id, event)}
             onMove={delta => setLayout(current => ({ ...current, boards: { ...current.boards, [id]: dragBoard(current.boards[id], delta, current.camera.zoom) } }))}
-            onSelect={() => toggleSelection(id)} onFocus={() => focus(id)} onTools={() => { setTools(id); setActivePreview(id); }} />
+            onSelect={() => toggleSelection(id)} onFocus={() => focus(id)} toolsOpen={tools === id}
+            onTools={(opener) => { toolsOpener.current = opener; setTools((current) => current === id ? null : id); setActivePreview(id); }} />
           <div className="preview-surface" style={{ width: board.width * zoom, height: board.height * zoom }}>
             {!closing && <iframe ref={(node) => { frames.current[id] = node; }} name={`mauxi-preview:${active?.workspaceId ?? "proof"}:${id}`} data-testid={`${id}-preview`} title={`${LABELS[id]} preview`} src={urls[id]} onLoad={() => connectFrame(id)} width={board.width} height={board.height} style={{ transform: `scale(${zoom})` }} tabIndex={shielded || browser.locked ? -1 : 0} inert={shielded || browser.locked} sandbox="allow-scripts allow-forms allow-same-origin allow-modals" />}
             {browser.locked && <div className="input-shield browser-shield" data-browser-shield="true" aria-label="Agent has preview control" />}
@@ -1279,9 +1282,10 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     {panelOpen && <AuditPanel onClose={() => setPanelOpen(false)} report={siteView ? null : audit} progress={auditProgress} running={auditRunning || hostAudit || site.discovering || site.running} error={auditError || site.error} selected={selectedFinding} attached={new Set(attachedFindings.map((item) => item.id))} ignored={ignoredFindings}
       onRun={() => void runAudit(site.mode === "page" ? site.page ?? undefined : undefined)} onCancel={() => void window.mauxi?.auditCancel()} onSelect={selectFinding} onShow={showFinding} onFix={attachFinding} onIgnore={toggleIgnored} onHover={(finding) => setHoveredFinding(finding?.id ?? null)} onLocate={(finding, profileId) => peekAt(matrix.stage?.boards.some((board) => board.id === profileId) ? `stage:${profileId}` : profileId, finding)}
       onSite={startSite} siteView={siteView} pageBar={site.mode === "page" && <SitePageBar report={site.report} page={site.page} onBack={site.back} />} />}
-    </div>
-    {tools && <PreviewTools id={tools} linked={layout.linked} onToggleLinked={() => { if (!browserLocked.current) setLayout(current => ({ ...current, linked: !current.linked })); }} selecting={selecting === tools} focused={layout.focus?.previewId === tools} onSelect={() => { toggleSelection(tools); setTools(null); }} onFocus={() => { focus(tools); setTools(null); }} board={layout.boards[tools]} ready={runtimes[tools].ready} canCopy={PREVIEW_IDS.every((id) => runtimes[id].ready) && runtimes[tools].safe && !!supportedRoute(runtimes[tools].route, origin)} canCapture={!!window.mauxi && fullyVisible(tools)} onClose={() => setTools(null)} onReload={() => { if (runtimeRef.current[tools].ready) send(tools, { kind: "reload" }); else if (frames.current[tools]) frames.current[tools]!.src = urls[tools]; setTools(null); }} onCopy={() => { navigate(routes.copy(tools)); setTools(null); }} onCapture={() => void capture(tools)} onResize={(width, height) => { setLayout((current) => { const next = { ...current, boards: { ...current.boards, [tools]: { ...current.boards[tools], width, height } } };
+    {/* Inside the canvas surface, so an approval request (see .agent-dialog-backdrop) always opens above it. */}
+    {tools && <PreviewTools key={tools} id={tools} opener={toolsOpener} linked={layout.linked} onToggleLinked={() => { if (!browserLocked.current) setLayout(current => ({ ...current, linked: !current.linked })); }} selecting={selecting === tools} focused={layout.focus?.previewId === tools} onSelect={() => { toggleSelection(tools); setTools(null); }} onFocus={() => { focus(tools); setTools(null); }} board={layout.boards[tools]} ready={runtimes[tools].ready} canCopy={PREVIEW_IDS.every((id) => runtimes[id].ready) && runtimes[tools].safe && !!supportedRoute(runtimes[tools].route, origin)} canCapture={!!window.mauxi && fullyVisible(tools)} onClose={() => setTools(null)} onReload={() => { if (runtimeRef.current[tools].ready) send(tools, { kind: "reload" }); else if (frames.current[tools]) frames.current[tools]!.src = urls[tools]; setTools(null); }} onCopy={() => { navigate(routes.copy(tools)); setTools(null); }} onCapture={() => void capture(tools)} onResize={(width, height) => { setLayout((current) => { const next = { ...current, boards: { ...current.boards, [tools]: { ...current.boards[tools], width, height } } };
 
     return next.focus ? { ...next, camera: freeCamera([framed(next.boards[next.focus.previewId])], panelOpenRef.current, FIT_MIN_ZOOM) } : next; }); setTools(null); }} />}
+    </div>
   </div>;
 }

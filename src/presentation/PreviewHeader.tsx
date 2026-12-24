@@ -15,10 +15,11 @@ interface PreviewHeaderProps {
   onMove: (delta: Point) => void;
   onSelect: () => void;
   onFocus: () => void;
-  onTools: () => void;
+  toolsOpen: boolean;
+  onTools: (opener: HTMLButtonElement) => void;
 }
 
-export function PreviewHeader({ id, board, ready, locked, interacting, selecting, focused, onDrag, onMove, onSelect, onFocus, onTools }: PreviewHeaderProps) {
+export function PreviewHeader({ id, board, ready, locked, interacting, selecting, focused, toolsOpen, onDrag, onMove, onSelect, onFocus, onTools }: PreviewHeaderProps) {
   const label = LABELS[id];
   const focusLabel = `${focused ? "Unfocus" : "Focus"} ${label}`;
   const FocusIcon = focused ? Minimize2 : Maximize2;
@@ -42,7 +43,7 @@ export function PreviewHeader({ id, board, ready, locked, interacting, selecting
       <button type="button" className="board-focus" aria-label={focusLabel} title={focusLabel} aria-pressed={focused} onClick={onFocus}>
         <FocusIcon size={16} aria-hidden="true" />
       </button>
-      <button type="button" aria-label={`${label} actions`} title={`${label} actions`} aria-haspopup="dialog" onClick={onTools}>
+      <button type="button" aria-label={`${label} actions`} title={`${label} actions`} aria-haspopup="dialog" aria-expanded={toolsOpen} onClick={event => onTools(event.currentTarget)}>
         <Ellipsis size={16} aria-hidden="true" />
       </button>
     </div>
