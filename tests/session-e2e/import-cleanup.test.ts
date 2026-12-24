@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { access, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -51,6 +52,13 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
 
     const tsBefore = framework === "next" ? await readFile(path.join(root, "tsconfig.json"), "utf8") : null;
     const typesBefore = framework === "next" ? await readFile(path.join(root, "next-env.d.ts"), "utf8") : null;
+    // One project keeps the AGENTS.md Next wrote, which holds nothing but Next's block; the other has none.
+    const agentsFile = path.join(root, "AGENTS.md");
+
+    if (kind === "next-webpack") createRequire(import.meta.url)("next/dist/server/lib/generate-agent-files").writeAgentFiles(root);
+    const readAgents = () => readFile(agentsFile, "utf8").catch(() => null);
+    const agentsBefore = await readAgents();
+    expect(agentsBefore !== null).toBe(kind === "next-webpack");
     const discovery = await manager.inspect(root);
     const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start", startPath: "/login" });
     expect(new URL(active.origin).port).not.toBe(String(address.port));
@@ -62,6 +70,7 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
     expect(await readFile(configFile, "utf8")).toBe(config + "// keep this edit\n");
     expect(await readFile(path.join(root, "package.json"), "utf8")).toBe(manifest);
     expect(await readFile(sourceFile, "utf8")).toContain("after");
+    expect(await readAgents()).toBe(agentsBefore);
     await expect(access(path.join(root, ".mauxi"))).rejects.toMatchObject({ code: "ENOENT" });
 
     if (framework === "next") {
