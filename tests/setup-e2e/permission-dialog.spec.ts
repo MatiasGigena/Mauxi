@@ -35,28 +35,23 @@ async function requestApproval(page: Page, title = "Approve command", exactOpera
   return page.getByRole("dialog", { name: title, exact: true });
 }
 
+function themeOf(node: Element) {
+  const s = getComputedStyle(node);
+  const h = getComputedStyle(node.querySelector("h2")!);
+
+  return [s.backgroundColor, s.borderColor, s.borderRadius, s.padding, s.boxShadow, s.fontFamily, h.fontSize, h.fontWeight];
+}
+
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 }, { width: 320, height: 480 }]) {
   test(`permissions share the Desktop actions theme at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await openWorkspace(page);
     await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
     const actions = page.getByRole("dialog", { name: "Desktop actions", exact: true });
-
-    const theme = await actions.evaluate(node => {
-      const s = getComputedStyle(node);
-      const h = getComputedStyle(node.querySelector("h2")!);
-
-      return [s.backgroundColor, s.borderColor, s.borderRadius, s.padding, s.boxShadow, s.fontFamily, h.fontSize, h.fontWeight];
-    });
-
+    const theme = await actions.evaluate(themeOf);
     await actions.getByRole("button", { name: "Close actions" }).click();
     const dialog = await requestApproval(page, "Approve command", operation + "\n" + "long-path-".repeat(50));
-    expect(await dialog.evaluate(node => {
-      const s = getComputedStyle(node);
-      const h = getComputedStyle(node.querySelector("h2")!);
-
-      return [s.backgroundColor, s.borderColor, s.borderRadius, s.padding, s.boxShadow, s.fontFamily, h.fontSize, h.fontWeight];
-    })).toEqual(theme);
+    expect(await dialog.evaluate(themeOf)).toEqual(theme);
     await expect(dialog).toHaveAttribute("aria-modal", "true");
     await expect(dialog.locator("pre")).toHaveText(operation + "\n" + "long-path-".repeat(50));
     await expect(dialog.locator(".approval-warnings li")).toHaveText(warnings);
