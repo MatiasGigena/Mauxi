@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import path from "node:path";
-import { AUDIT_PROFILES, type AuditReport } from "../../src/application/audit-contract";
+import { AUDIT_PROFILES } from "../../src/application/audit-contract";
 
 interface EntryLog { states: Array<{ running: boolean; at: number }>; reports: Array<{ at: number; snapshots: string[] }>; streamed: Array<{ at: number; profileId: string }> }
 
@@ -8,7 +8,7 @@ interface Rect { x: number; y: number; width: number; height: number }
 
 interface Layout { boards: Array<{ id: string; state: string | null; rect: Rect; visible: boolean }>; free: Rect; zoom: number }
 
-declare global { interface Window { entryLog?: EntryLog; lastAuditReport?: AuditReport | null } }
+declare global { interface Window { entryLog?: EntryLog } }
 
 let application: ElectronApplication;
 let page: Page;

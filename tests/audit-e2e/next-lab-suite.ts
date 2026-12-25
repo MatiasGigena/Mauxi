@@ -1,67 +1,32 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { entryAuditSettled, showSnapshots } from "../helpers/entry-audit";
-import { AUDIT_PROFILES, type AuditFinding, type AuditReport } from "../../src/application/audit-contract";
+import { auditReport, byTestId, launchAudit, only, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
+import { AUDIT_PROFILES } from "../../src/application/audit-contract";
 
 const LAB_CSS = path.resolve("fixtures/next/app/audit-lab/audit-lab.module.css");
 const PLANTED = "width: 600px; /* planted: fixed width */";
 const FIXED = "max-width: 600px; flex-wrap: wrap;";
 const PLANTED_IDS = ["pricing-table", "tracking-link", "feature-grid", "promo-card", "lab-header", "icon-search", "icon-account", "icon-cart", "filter-row", "partner-rail"];
 
-declare global { interface Window { lastAuditReport?: AuditReport | null } }
-
-const byTestId = (report: AuditReport, testId: string) => report.findings.filter((finding) => finding.element?.testId === testId);
-
-function only(report: AuditReport, testId: string): AuditFinding {
-  const matches = byTestId(report, testId);
-  expect(matches, `findings for ${testId}`).toHaveLength(1);
-
-  return matches[0];
-}
-
-async function saveArtifacts(report: AuditReport, name: string, outputPath: (file: string) => string): Promise<void> {
-  await writeFile(outputPath(`${name}.json`), JSON.stringify({ ...report, snapshots: report.snapshots.map(({ image, ...snapshot }) => ({ ...snapshot, imageBytes: image.length })) }, null, 2));
-
-  for (const snapshot of report.snapshots) await writeFile(outputPath(`${name}-${snapshot.profileId}.jpg`), Buffer.from(snapshot.image.split(",")[1], "base64"));
-}
-
 /** The Next.js App Router audit lab, shared by the Webpack (audit suite) and Turbopack (turbopack suite) runs. */
 export function describeNextAuditLab(fixture: "next" | "next-turbopack"): void {
   let application: ElectronApplication;
   let page: Page;
 
-  async function runAudit(label: "Re-run"): Promise<AuditReport> {
-    await page.evaluate(() => { window.lastAuditReport = null; });
-    const panel = page.getByRole("complementary", { name: "Responsive audit" });
-    await panel.getByRole("button", { name: label, exact: true }).click();
-    await expect(panel.getByRole("status")).toBeVisible();
-    await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
-    const report = await page.evaluate(() => window.lastAuditReport);
-
-    if (!report) throw new Error("The audit report was not delivered.");
-
-    return report;
-  }
-
   test.describe(`Next.js audit lab (${fixture === "next" ? "Webpack" : "Turbopack"})`, () => {
     test.describe.configure({ mode: "serial", timeout: 180_000 });
 
     test.beforeAll(async ({}, testInfo) => {
-      application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: `http://127.0.0.1:44173/?fixture=${fixture}&path=/audit-lab` } });
-      page = await application.firstWindow();
-      await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 90_000 });
-      await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
-      await entryAuditSettled(page);
+      ({ application, page } = await launchAudit(fixture, "/audit-lab", testInfo, 90_000));
     });
 
     test.afterAll(async () => { await application?.close(); });
 
     test("finds the planted problems on a Next dev route and keeps the negatives silent", async ({}, testInfo) => {
       // The canvas audited the route when it opened.
-      await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
-      const report = (await page.evaluate(() => window.lastAuditReport))!;
-      await saveArtifacts(report, "next-audit-initial", (file) => testInfo.outputPath(file));
+      const report = await auditReport(page);
+      await saveReport(report, "next-audit-initial", testInfo);
 
       expect(report.route).toBe("/audit-lab");
       expect(report.widthsScanned).toBeGreaterThanOrEqual(70);
@@ -146,8 +111,8 @@ export function describeNextAuditLab(fixture: "next" | "next-turbopack"): void {
         // Wait for the dev server to hot-reload the CSS module into the preview, as a person would before re-running.
         const desktop = page.frameLocator('[data-testid="desktop-preview"]').locator('[data-testid="pricing-table"]');
         await expect.poll(() => desktop.evaluate((element) => getComputedStyle(element).flexWrap), { timeout: 60_000 }).toBe("wrap");
-        const report = await runAudit("Re-run");
-        await saveArtifacts(report, "next-audit-after-fix", (file) => testInfo.outputPath(file));
+        const report = await rerunAudit(page);
+        await saveReport(report, "next-audit-after-fix", testInfo);
 
         expect(byTestId(report, "pricing-table")).toEqual([]);
         expect(report.resolved.map((finding) => finding.element?.testId)).toContain("pricing-table");

@@ -1,20 +1,14 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
-import type { AuditReport } from "../../src/application/audit-contract";
+import { auditReport, launchAudit } from "../helpers/entry-audit";
 
-declare global { interface Window { lastAuditReport?: AuditReport | null; mauxiKept?: boolean } }
+declare global { interface Window { mauxiKept?: boolean } }
 
 let application: ElectronApplication;
 let page: Page;
 
 test.beforeAll(async ({}, testInfo) => {
-  application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: "http://127.0.0.1:44173/?fixture=vite&path=/audit-cards.html" } });
-  page = await application.firstWindow();
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
-  await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
-  await entryAuditSettled(page);
+  ({ application, page } = await launchAudit("vite", "/audit-cards.html", testInfo));
 });
 
 test.afterAll(async () => { await application?.close(); });
@@ -22,8 +16,7 @@ test.afterAll(async () => { await application?.close(); });
 test("a finding on the second of identical sibling cards resolves to and highlights that card", async ({}, testInfo) => {
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
   // The canvas audited the page when it opened.
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
-  const report = (await page.evaluate(() => window.lastAuditReport))!;
+  const report = await auditReport(page);
   const findings = report.findings.filter((finding) => finding.kind === "page-overflow");
   expect(findings).toHaveLength(1);
   const [finding] = findings;

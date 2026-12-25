@@ -1,8 +1,8 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { entryAuditSettled, showSnapshots } from "../helpers/entry-audit";
-import { AUDIT_PROFILES, type AuditFinding, type AuditReport } from "../../src/application/audit-contract";
+import { auditReport, byTestId, launchAudit, only, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
+import { AUDIT_PROFILES, type AuditFinding } from "../../src/application/audit-contract";
 
 const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
 const PLANTED = "width: 600px; /* planted: fixed width */";
@@ -13,58 +13,18 @@ const MAIN = "      <main>\n";
 // 6,000 empty elements at the top of <main> exhaust the 6,000-element scan limit before the pricing table is reached.
 const FILLER = '        <div data-testid="scan-filler">{Array.from({ length: 6_000 }, (_, index) => <span key={index} />)}</div>\n';
 
-declare global { interface Window { lastAuditReport?: AuditReport | null } }
-
 let application: ElectronApplication;
 let page: Page;
 
 test.beforeAll(async ({}, testInfo) => {
-  application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: "http://127.0.0.1:44173/?fixture=vite&path=/audit-lab.html" } });
-  page = await application.firstWindow();
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
-  await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
-  await entryAuditSettled(page);
+  ({ application, page } = await launchAudit("vite", "/audit-lab.html", testInfo));
 });
 
 test.afterAll(async () => { await application?.close(); });
 
-/** The report of the audit the canvas ran by itself when it opened. */
-async function entryReport(): Promise<AuditReport> {
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
-
-  return (await page.evaluate(() => window.lastAuditReport))!;
-}
-
-async function runAudit(label: "Re-run"): Promise<AuditReport> {
-  await page.evaluate(() => { window.lastAuditReport = null; });
-  await page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: label, exact: true }).click();
-  await expect(page.getByRole("complementary", { name: "Responsive audit" }).getByRole("status")).toBeVisible();
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 120_000 }).toBe(true);
-  const report = await page.evaluate(() => window.lastAuditReport);
-
-  if (!report) throw new Error("The audit report was not delivered.");
-
-  return report;
-}
-
-const byTestId = (report: AuditReport, testId: string) => report.findings.filter((finding) => finding.element?.testId === testId);
-
-function only(report: AuditReport, testId: string): AuditFinding {
-  const matches = byTestId(report, testId);
-  expect(matches, `findings for ${testId}`).toHaveLength(1);
-
-  return matches[0];
-}
-
-async function saveArtifacts(report: AuditReport, name: string, outputPath: (file: string) => string): Promise<void> {
-  await writeFile(outputPath(`${name}.json`), JSON.stringify({ ...report, snapshots: report.snapshots.map(({ image, ...snapshot }) => ({ ...snapshot, imageBytes: image.length })) }, null, 2));
-
-  for (const snapshot of report.snapshots) await writeFile(outputPath(`${name}-${snapshot.profileId}.jpg`), Buffer.from(snapshot.image.split(",")[1], "base64"));
-}
-
 test("audits the lab page across the width matrix, separating bugs from intentional scrollers", async ({}, testInfo) => {
-  const report = await entryReport();
-  await saveArtifacts(report, "audit-initial", (file) => testInfo.outputPath(file));
+  const report = await auditReport(page);
+  await saveReport(report, "audit-initial", testInfo);
 
   expect(report.route).toBe("/audit-lab.html");
   expect(report.widthsScanned).toBeGreaterThanOrEqual(70);
@@ -155,8 +115,8 @@ test("a truncated scan keeps the finding unverified; re-running after a source f
     // The table still overflows but is past the element limit: absence from a truncated scan is not a fix.
     await writeFile(LAB, lab.replace(MAIN, MAIN + FILLER));
     await served().toContain("scan-filler");
-    const truncated = await runAudit("Re-run");
-    await saveArtifacts(truncated, "audit-truncated", (file) => testInfo.outputPath(file));
+    const truncated = await rerunAudit(page);
+    await saveReport(truncated, "audit-truncated", testInfo);
     expect(byTestId(truncated, "pricing-table")).toEqual([]);
     expect(testIds(truncated.resolved)).not.toContain("pricing-table");
     expect(testIds(truncated.unverified)).toContain("pricing-table");
@@ -168,8 +128,8 @@ test("a truncated scan keeps the finding unverified; re-running after a source f
     await writeFile(LAB, lab);
     await served().not.toContain("scan-filler");
     await writeFile(LAB_CSS, original.replace(PLANTED, FIXED));
-    const report = await runAudit("Re-run");
-    await saveArtifacts(report, "audit-after-fix", (file) => testInfo.outputPath(file));
+    const report = await rerunAudit(page);
+    await saveReport(report, "audit-after-fix", testInfo);
 
     expect(byTestId(report, "pricing-table")).toEqual([]);
     expect(testIds(report.resolved)).toContain("pricing-table");

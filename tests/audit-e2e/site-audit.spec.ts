@@ -1,7 +1,6 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
+import { launchAudit } from "../helpers/entry-audit";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { AUDIT_PROFILES, type AuditSiteReport } from "../../src/application/audit-contract";
@@ -20,11 +19,8 @@ let application: ElectronApplication;
 let page: Page;
 
 test.beforeAll(async ({}, testInfo) => {
-  application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: `http://127.0.0.1:44173/?fixture=vite&path=${LAB}` } });
-  page = await application.firstWindow();
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
+  ({ application, page } = await launchAudit("vite", LAB, testInfo));
   await page.evaluate(() => { window.mauxi!.onAuditSite((report) => { window.lastSiteReport = report; }); });
-  await entryAuditSettled(page);
 });
 
 test.afterAll(async () => { await application?.close(); });

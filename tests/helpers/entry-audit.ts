@@ -1,4 +1,9 @@
-import { expect, type Page } from "@playwright/test";
+import { _electron as electron, expect, type ElectronApplication, type Page, type TestInfo } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
+
+declare global { interface Window { lastAuditReport?: AuditReport | null } }
 
 /** The canvas audits its start page as soon as it opens and opens the panel itself; resolves once that run has finished. */
 export async function entryAuditSettled(page: Page): Promise<void> {
@@ -16,4 +21,51 @@ export async function showSnapshots(page: Page, timeout = 15_000): Promise<void>
   await expect.poll(async () => { const now = await page.locator('[aria-label="Camera zoom"]').inputValue(); const same = now === last; last = now;
 
     return same; }, { intervals: [150], timeout }).toBe(true);
+}
+
+/** Opens Mauxi on a fixture route and waits for its entry audit; window.lastAuditReport then holds the newest report. */
+export async function launchAudit(fixture: "vite" | "next" | "next-turbopack", route: string, testInfo: TestInfo, bridgeTimeout = 30_000): Promise<{ application: ElectronApplication; page: Page }> {
+  const application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: `http://127.0.0.1:44173/?fixture=${fixture}&path=${route}` } });
+
+  try {
+    const page = await application.firstWindow();
+    await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: bridgeTimeout });
+    await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
+    await entryAuditSettled(page);
+
+    return { application, page };
+  } catch (error) { await application.close(); throw error; }
+}
+
+/** The newest report, once it is delivered: it arrives on its own channel, apart from the panel's Re-run button. */
+export async function auditReport(page: Page): Promise<AuditReport> {
+  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
+
+  return (await page.evaluate(() => window.lastAuditReport))!;
+}
+
+export async function rerunAudit(page: Page): Promise<AuditReport> {
+  await page.evaluate(() => { window.lastAuditReport = null; });
+  const panel = page.getByRole("complementary", { name: "Responsive audit" });
+  await panel.getByRole("button", { name: "Re-run", exact: true }).click();
+  await expect(panel.getByRole("status")).toBeVisible();
+
+  return auditReport(page);
+}
+
+export const byTestId = (report: AuditReport, testId: string) => report.findings.filter((finding) => finding.element?.testId === testId);
+
+/** The single finding on an element; fails when there are none or several. */
+export function only(report: AuditReport, testId: string): AuditFinding {
+  const matches = byTestId(report, testId);
+  expect(matches, `findings for ${testId}`).toHaveLength(1);
+
+  return matches[0];
+}
+
+/** Writes the report, with image sizes in place of the images, and each snapshot as a JPEG. */
+export async function saveReport(report: AuditReport, name: string, testInfo: TestInfo): Promise<void> {
+  await writeFile(testInfo.outputPath(`${name}.json`), JSON.stringify({ ...report, snapshots: report.snapshots.map(({ image, ...snapshot }) => ({ ...snapshot, imageBytes: image.length })) }, null, 2));
+
+  for (const snapshot of report.snapshots) await writeFile(testInfo.outputPath(`${name}-${snapshot.profileId}.jpg`), Buffer.from(snapshot.image.split(",")[1], "base64"));
 }
