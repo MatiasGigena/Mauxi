@@ -92,6 +92,18 @@ def t1(workdir):
             "mechanical": score}
 
 
+def fails_on_bug(tests, copy):
+    """Whether a test runs and fails on the bug itself: not a timeout, a file that does not load or a helper only the fix exports."""
+    report = os.path.join(copy, "regression.json")
+    sh(["npx", "vitest", "run", *tests, "--reporter=json", f"--outputFile={report}"], copy)
+    try:
+        files = json.load(open(report))["testResults"]
+    except (OSError, ValueError):
+        return False
+    failures = [test["failureMessages"] for file in files for test in file["assertionResults"] if test["status"] == "failed"]
+    return any(not any("is not a function" in message for message in messages) for messages in failures)
+
+
 def t2(workdir):
     code, out = sh(["bash", os.path.join(EVAL, "probes", "t2-run.sh"), workdir], workdir, timeout=600)
     try:
@@ -112,8 +124,7 @@ def t2(workdir):
             sh(f"tar --exclude=./node_modules -cf - . | tar -xf - -C {copy}", workdir)
             os.symlink(os.path.join(workdir, "node_modules"), os.path.join(copy, "node_modules"))
             sh("git checkout HEAD -- src", copy)
-            code, _ = sh(["npx", "vitest", "run", *tests], copy)
-            regression["fail_on_bug"] = code != 0
+            regression["fail_on_bug"] = fails_on_bug(tests, copy)
     code, _ = sh("npm run -s check", workdir)
     check = code == 0
     score = 3 * ok + 3 * (regression["pass_on_fix"] and regression["fail_on_bug"]) + 4 * check

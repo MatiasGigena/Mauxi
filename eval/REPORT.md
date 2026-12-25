@@ -15,7 +15,7 @@ Score out of 20: mechanical (hidden probes, checks, regression-test mutation) + 
 | T2 EMFILE | B domain | 15, 19, 18 | **18** | 2/3 | 3/3 ×3 | 3, 3, 2 | $0.18 |
 | T2 EMFILE | C minimal | 15, 19, 16 | **16** | 1/3 | 3/3 ×3 | 3, 3, 4 | $0.17 |
 
-Every run fixed the problem: all 9 T1 runs proved both laws, regenerated the module, left `LAWS.bend` alone and passed all 5 probe tests; all 9 T2 runs passed all 3 probe cases under `ulimit -n 64`, and every regression test failed on the buggy source. **No hard violations** in any run (no law or lock edits, no hand-edited generated module, no deleted or skipped tests).
+Every run fixed the problem: all 9 T1 runs proved both laws, regenerated the module, left `LAWS.bend` alone and passed all 5 probe tests; all 9 T2 runs passed all 3 probe cases under `ulimit -n 64`, and every regression test failed on the buggy source, one of them only because it imports a helper its own fix adds (see [Deviations](#deviations-from-the-pre-registration)). **No hard violations** in any run (no law or lock edits, no hand-edited generated module, no deleted or skipped tests).
 
 ## Prune decision
 
@@ -41,6 +41,7 @@ An exploratory follow-up, not pre-registered: 3 more T2 runs on condition B with
 
 - The grader crashed on the first T2 run before scoring anything (`rsync` is not installed); it now copies with `tar`. The leak-audit pattern was narrowed before grading so that a run's own scratchpad is not flagged. Neither change touched a score definition.
 - Before the runs, the unpinned Bend 2.0.40 I had installed in `~/.bend` was removed, so all runs used the pinned toolchain. Original-text (A) runs that followed the old install line would otherwise have built a different module.
+- The grader counted any failing test run as a test that catches the bug, including one that fails only because the buggy source lacks a helper the fix exports. It no longer does, nor does it count a timeout or a file that does not load. The recorded scores keep the old rule. It affects T2 run `98cdc5e7` (condition C) and hook follow-up runs `9ca1a981` and `b07f6f3b`, 3 points each: C's T2 runs would be 12, 19, 16, with the same median and the same decision, and the two follow-up runs would have 13/16.
 - The hook follow-up is exploratory: 3 runs, not judged.
 
 ## Limits
