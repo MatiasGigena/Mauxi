@@ -57,6 +57,9 @@ const OFFER_SLOT = 50;
 /** A live preview as fits see it: with its frame's left side and chin. */
 const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?? 0) + FRAME, lead: FRAME });
 
+/** Whether the window has room for the audit panel beside the canvas; when it has not, the panel opens only on request. */
+const panelFits = () => matchMedia("(min-width: 1100px)").matches;
+
 const sameCamera = (a: Camera, b: Camera | null) => !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom;
 
 const IgnoredIds = Type.Array(Type.String({ maxLength: 256 }), { maxItems: 500 });
@@ -136,7 +139,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const [attachedFindings, setAttachedFindings] = useState<AuditFindingContext[]>([]);
   const ignoredKey = `mauxi:audit-ignored:${active?.workspaceId ?? `proof:${fixture}`}`;
   const [ignoredFindings, setIgnoredFindings] = useState(() => readIgnored(ignoredKey));
-  const site = useSiteAudit(active ? { workspaceId: active.workspaceId } : { fixture }, { onOpen: showReport, onActivity: () => setPanelOpen(true) });
+  const site = useSiteAudit(active ? { workspaceId: active.workspaceId } : { fixture }, { onOpen: showReport, onActivity: () => { if (panelFits()) setPanelOpen(true); } });
   const { reportArrived } = site;
   const session = useMemo(() => crypto.randomUUID(), [active?.workspaceId, fixture]);
   const [layout, setLayout] = useState<CanvasState>(() => active?.canvas ?? defaultCanvas());
@@ -730,13 +733,19 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     const offState = window.mauxi.onAuditState((running) => {
       setHostAudit(running);
 
-      if (running) { setAuditProgress(null); setStreamed([]); setAuditError(""); setPanelOpen(true); }
+      if (running) { setAuditProgress(null); setStreamed([]); setAuditError(""); }
+
+      if (running && panelFits()) setPanelOpen(true);
 
       // The agent's run forms on the canvas like the user's own; the entry run announced here is this canvas's.
       if (running && !ownRun.current) showSheet();
     });
 
-    const offReport = window.mauxi.onAuditReport((report) => { setAudit(report); setAuditError(""); setPanelOpen(true); reportArrived(report); });
+    const offReport = window.mauxi.onAuditReport((report) => {
+      setAudit(report); setAuditError(""); reportArrived(report);
+
+      if (panelFits()) setPanelOpen(true);
+    });
 
     return () => { offProgress(); offState(); offReport(); };
   }, [reportArrived]);
@@ -898,7 +907,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
    * leaves free, unless the user moved the camera since the canvas opened.
    */
   function enterAudit() {
-    const wide = matchMedia("(min-width: 1100px)").matches;
+    const wide = panelFits();
 
     if (wide) setPanelOpen(true);
 

@@ -1,5 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
+
+type AuditEvents = { state: (running: boolean) => void; report: (report: AuditReport) => void };
+
+declare global { interface Window { auditEvents?: AuditEvents } }
+
+const finding: AuditFinding = {
+  id: "target-size:1", kind: "target-size", title: "Small target", detail: "A small target", fixHint: "Enlarge it", criterion: null, severity: "moderate", classification: "review",
+  ranges: [[320, 320]], worst: { width: 320, height: 568 }, profiles: [], markers: [], element: null,
+};
+
+const report: AuditReport = {
+  url: "http://127.0.0.1:5173/", route: "/", startedAt: "2026-01-01T00:00:00.000Z", durationMs: 1, widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [],
+  summary: { bug: 0, review: 1, intentional: 0, serious: 0, moderate: 1, minor: 0 }, findings: [finding],
+};
+
+/** Lets the page's own test code send the audit events the host would. */
+async function captureAuditEvents(page: Page) {
+  await page.evaluate(() => {
+    const events: AuditEvents = { state: () => {}, report: () => {} };
+    window.auditEvents = events;
+    window.mauxi!.onAuditState = listener => { events.state = listener;
+
+    return () => {}; };
+
+    window.mauxi!.onAuditReport = listener => { events.report = listener;
+
+    return () => {}; };
+  });
+}
 
 async function startProject(page: Page) {
   await page.getByRole("button", { name: "Start project", exact: true }).click();
@@ -21,3 +51,19 @@ test("cancelling page discovery leaves no error behind", async ({ page }) => {
   await expect(panel.getByRole("button", { name: "Run audit" })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
 });
+
+for (const { width, opens } of [{ width: 1050, opens: 0 }, { width: 1300, opens: 1 }]) {
+  test(`an arriving audit ${opens ? "opens the panel" : "leaves the panel closed"} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockDesktop(page);
+    await captureAuditEvents(page);
+    await startProject(page);
+    const panel = page.getByRole("complementary", { name: "Responsive audit" });
+    await page.evaluate(() => window.auditEvents!.state(true));
+    await expect(page.getByRole("slider", { name: "Resize a live preview to a measured width" })).toBeVisible();
+    await expect(panel).toHaveCount(opens);
+    await page.evaluate(report => { window.auditEvents!.report(report); window.auditEvents!.state(false); }, report);
+    await expect(page.locator(".snapshot-offer, .audit-stage, .audit-launcher-count, .audit-findings").first()).toBeVisible();
+    await expect(panel).toHaveCount(opens);
+  });
+}
