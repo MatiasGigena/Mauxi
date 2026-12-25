@@ -39,10 +39,16 @@ export const unavailable: Reply = response => {
   response.end(JSON.stringify({ error: { message: "Service unavailable", type: "server_error" } }));
 };
 
-interface LaunchOptions { env?: Record<string, string>; startPath?: string; modelName?: string }
+interface LaunchOptions {
+  env?: Record<string, string>;
+  startPath?: string;
+  modelName?: string;
+  /** Skips the entry audit, for specs that click at measured coordinates and need still previews. */
+  manualAudit?: boolean;
+}
 
 /** Opens the Vite fixture on the fake model, with a temporary profile that close() deletes. */
-export async function launch(replies: (request: number) => Reply, { env, startPath, modelName = "Recovery local fake" }: LaunchOptions = {}) {
+export async function launch(replies: (request: number) => Reply, { env, startPath, modelName = "Recovery local fake", manualAudit = false }: LaunchOptions = {}) {
   const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-provider-"));
   const requests: string[] = [];
 
@@ -61,7 +67,7 @@ export async function launch(replies: (request: number) => Reply, { env, startPa
   } } }));
   await writeFile(path.join(profile, "model-preference.json"), JSON.stringify({ defaultProvider: "recovery-local", defaultModel: "recovery" }));
 
-  const app = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, ...env, MAUXI_TEST_MODE: "1", MAUXI_RENDERER_URL: "http://127.0.0.1:44173", MAUXI_STATE_DIR: path.join(state, "recovery"), XDG_CONFIG_HOME: path.join(state, "config") } });
+  const app = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, ...env, MAUXI_TEST_MODE: "1", MAUXI_RENDERER_URL: `http://127.0.0.1:44173/${manualAudit ? "?audit=manual" : ""}`, MAUXI_STATE_DIR: path.join(state, "recovery"), XDG_CONFIG_HOME: path.join(state, "config") } });
   let page = await app.firstWindow();
   const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
   const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
@@ -73,8 +79,9 @@ export async function launch(replies: (request: number) => Reply, { env, startPa
   page = await next;
   await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
   await expect.poll(async () => (await page.evaluate(() => window.mauxi!.agentBootstrap())).selectedModel).toBe("recovery-local/recovery");
-  // Every opened workspace audits its start page first; tests begin once that run has finished.
-  await entryAuditSettled(page);
+
+  // Otherwise the opened workspace audits its start page first; tests begin once that run has finished.
+  if (!manualAudit) await entryAuditSettled(page);
 
   const close = async () => {
     await app.close();
