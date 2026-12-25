@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, utimes, writeFile, type FileHandle } from "node:fs/promises";
@@ -587,9 +588,12 @@ export class ChangeCoordinator {
         const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
 
         if (bytesRead > MAX_FILE_BYTES) throw new Error(`File grew beyond bounded text coverage: ${resolved.relative}`);
-        const content = buffer.subarray(0, bytesRead).toString("utf8");
+        const raw = buffer.subarray(0, bytesRead);
+        const content = raw.toString("utf8");
 
         if (content.includes("\0")) throw new Error(`Binary files cannot be checkpointed: ${resolved.relative}`);
+
+        if (!isUtf8(raw)) throw new Error(`Only UTF-8 text files can be checkpointed: ${resolved.relative}`);
 
         if (fileIdentity(await file.stat()) !== fileIdentity(info)) throw new Error(`File changed during metadata inspection: ${resolved.relative}`);
 

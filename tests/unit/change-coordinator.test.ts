@@ -403,6 +403,14 @@ describe("managed change checkpoints", () => {
     await expect(readFile(path.join(outsideDirectory, "escaped.txt"), "utf8")).rejects.toThrow();
   });
 
+  it("names the encoding when it refuses a file that is not UTF-8", async () => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/latin1.txt"); const bytes = Buffer.from([0x63, 0xe9, 0x0a]); await writeFile(file, bytes); await begin();
+    await expect(changes.edit("src/latin1.txt", "c", "k")).rejects.toThrow(/Only UTF-8 text files/);
+    await expect(changes.delete("src/latin1.txt")).rejects.toThrow(/Only UTF-8 text files/);
+    expect(await readFile(file)).toEqual(bytes);
+  });
+
   it("does not absorb an external edit made after the request baseline", async () => {
     const { root, changes, begin } = await setup();
     const file = path.join(root, "src/a.txt"); await writeFile(file, "baseline\n"); await begin();
