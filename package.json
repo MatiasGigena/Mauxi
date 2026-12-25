@@ -77,14 +77,12 @@
   },
   "build": {
     "appId": "dev.mauxi.app",
-    "asar": true,
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*",
-      "package.json"
+      "dist-electron/**/*"
     ],
     "linux": {
       "target": [
