@@ -900,6 +900,15 @@ describe("managed change checkpoints", () => {
     } finally { await writer.close(); }
   });
 
+  it.each([{ version: 2 }, { workspaceRoot: "/another/project" }, { changeSets: null }])("refuses to open, and never overwrites, a store it does not recognize: %j", async (damage) => {
+    const { root, state, changes } = await setup();
+    await changes.prepare("Recorded request");
+    const storePath = path.join(state, (await readdir(state)).find((name) => name.endsWith(".json"))!);
+    const damaged = JSON.stringify({ ...JSON.parse(await readFile(storePath, "utf8")), ...damage }); await writeFile(storePath, damaged);
+    await expect(ChangeCoordinator.create("reopened", root, state, files)).rejects.toThrow(/Checkpoint recovery is unavailable: .*was left unchanged/);
+    expect(await readFile(storePath, "utf8")).toBe(damaged);
+  });
+
   it("prunes completed records so the bounded store does not permanently disable requests", async () => {
     const { changes } = await setup();
 

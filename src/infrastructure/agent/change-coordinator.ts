@@ -105,8 +105,6 @@ const StoredChangeSetSchema = Type.Object({
   recoveries: Type.Optional(Type.Array(Type.Object({ path: Type.String(), directory: Type.String(), status: Type.Union([Type.Literal("prepared"), Type.Literal("retained")]) }))),
 });
 
-const ChangeStoreIdentitySchema = Type.Object({ version: Type.Literal(1), workspaceRoot: Type.String(), changeSets: Type.Array(Type.Unknown()) });
-
 const ChangeStoreSchema = Type.Object({
   version: Type.Literal(1),
   workspaceId: Type.String(),
@@ -270,10 +268,8 @@ export class ChangeCoordinator {
     try {
       const parsed: unknown = JSON.parse(await readFile(filePath, "utf8"));
 
-      if (Value.Check(ChangeStoreIdentitySchema, parsed) && parsed.workspaceRoot === root) {
-        if (!Value.Check(ChangeStoreSchema, parsed)) throw new Error("Stored checkpoints are malformed.");
-        parsed.workspaceId = workspaceId; initial = parsed;
-      }
+      if (!Value.Check(ChangeStoreSchema, parsed) || parsed.workspaceRoot !== root) throw new Error(`Stored checkpoints are malformed or belong to another project or app version. ${filePath} was left unchanged; move it aside to start without its undo history.`);
+      parsed.workspaceId = workspaceId; initial = parsed;
     } catch (error) {
       if (!hasErrorCode(error, "ENOENT")) throw new Error(`Checkpoint recovery is unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
