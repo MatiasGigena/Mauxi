@@ -49,7 +49,7 @@ For each disposable project copy it currently:
 2. For each task, picks the declared desktop/mobile elements, optionally hands preview control to the agent, sends the prompt, approves only `Approve browser action` dialogs, denies every other approval and cancels agent questions, then records the response, approvals and an external Git diff committed per task.
 3. Closes and reopens twice, quits and restarts the app, and checks credentials, retained edits, owned processes and integration artifacts.
 
-Evidence (report JSON, screenshots, diffs) stays outside Git in the plan's evidence directory.
+A failed or timed-out task does not stop the run, but the run ends as failed. Evidence (report JSON, screenshots, diffs) stays outside Git in the plan's evidence directory.
 
 ## Known limits of live runs
 

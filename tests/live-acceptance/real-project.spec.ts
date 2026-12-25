@@ -208,7 +208,9 @@ async function runTask(page: Page, plan: Plan, project: Project, task: Task): Pr
     await page.waitForTimeout(2_000);
   }
 
-  if (state.runState !== "idle" && state.runState !== "error") {
+  const timedOut = state.runState !== "idle" && state.runState !== "error";
+
+  if (timedOut) {
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     state = await snapshot(page);
   }
@@ -236,7 +238,7 @@ async function runTask(page: Page, plan: Plan, project: Project, task: Task): Pr
   return {
     id: task.id,
     seconds: Math.round((Date.now() - started) / 1_000),
-    runState: state.runState,
+    runState: timedOut ? "timed-out" : state.runState,
     error: state.error?.message,
     approvals,
     response: state.messages.filter(message => message.role === "assistant").at(-1)?.text ?? "",
@@ -369,5 +371,6 @@ test("real projects: AppImage without pi, live-model agent tasks, visible checks
   for (const project of report.projects) {
     expect(project.finalClean).toMatchObject({ processes: [], integrationAbsent: true, worktreeMatchesAgentCommits: true });
     expect(project.restart?.providerAuthenticated).toBe(true);
+    expect(project.tasks.flatMap(task => task.runState === "idle" && !task.error ? [] : [`${task.id}: ${task.error ?? task.runState}`])).toEqual([]);
   }
 });
