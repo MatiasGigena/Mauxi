@@ -55,7 +55,6 @@
   --ok-text: #7ad6a0;
   --ok-bg: #173022;
   --track: #2a2b31;
-  --track-tick: #383940;
   --scroll-thumb: #4a4b53;
   --code-bg: #0c0d10;
   --backdrop: rgba(0,0,0,.55);
@@ -73,16 +72,12 @@
   --tile-edge: rgba(255,255,255,.14);
   --pin-bg: #d6d4dc;
   --pin-fg: #15161a;
-  --live-ring: #3cc2bd66;
   --live-shadow: 0 12px 32px rgba(0,0,0,.45), 0 0 0 1px #3cc2bd66;
   /* Monochrome at rest: neutral ink for marks that are not in focus; colour is kept for the finding being looked at. */
   --ink-soft: rgba(237,237,241,.16);
   --ink-mid: rgba(237,237,241,.34);
   --edge: rgba(255,255,255,.05);
   --accent-soft: rgba(63,194,187,.13);
-  --serious-soft: rgba(242,112,90,.14);
-  --moderate-soft: rgba(227,169,78,.14);
-  --minor-soft: rgba(157,152,163,.14);
   --axis: #3d3e49;
   --cursor: #fff;
   --shadow-1: 0 1px 2px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.25);
@@ -137,7 +132,6 @@
   --ok-text: #31764d;
   --ok-bg: #eaf5ee;
   --track: #efece8;
-  --track-tick: #e0dcd7;
   --scroll-thumb: #c4c0bb;
   --code-bg: #222227;
   --backdrop: #181b2230;
@@ -155,15 +149,11 @@
   --tile-edge: rgba(24,27,34,.16);
   --pin-bg: #3a3940;
   --pin-fg: #fff;
-  --live-ring: #147a7a55;
   --live-shadow: 0 12px 32px #181b221f, 0 0 0 1px #147a7a55;
   --ink-soft: rgba(33,33,38,.14);
   --ink-mid: rgba(33,33,38,.3);
   --edge: rgba(255,255,255,.9);
   --accent-soft: rgba(31,143,144,.11);
-  --serious-soft: rgba(196,61,39,.1);
-  --moderate-soft: rgba(154,100,18,.1);
-  --minor-soft: rgba(122,116,128,.1);
   --axis: #b9b7b1;
   --cursor: #181b22;
   --shadow-1: 0 1px 2px rgba(20,20,30,.08), 0 0 0 1px rgba(20,20,30,.04);
