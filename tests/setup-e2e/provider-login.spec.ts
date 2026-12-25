@@ -161,7 +161,8 @@ for (const mode of ["pointer", "keyboard", "reduced"] as const) {
     await expect(cancel).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.screenshot({ path: testInfo.outputPath("provider-login.png") });
 
-    if (mode === "keyboard") await input.press("Escape");
+    if (mode === "reduced") { await page.mouse.down(); await expect(cancel).toHaveCSS("transform", "none"); await page.mouse.up(); }
+    else if (mode === "keyboard") await input.press("Escape");
     else await cancel.click();
     await expect(page.locator(".agent-dialog-inline")).toHaveCount(0);
     await expect(settings).toBeVisible();

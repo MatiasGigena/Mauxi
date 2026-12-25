@@ -363,7 +363,7 @@
   .agent-dialog-inline .confirmation-actions > button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-dialog-inline .change-project:active:not(:disabled) { transform: none; }
+  .agent-dialog-inline .change-project:active:not(:disabled):not(:focus-visible) { transform: none; }
 }
 @media (max-width: 600px) {
   .provider-entries { max-height: min(324px, 35vh); }
