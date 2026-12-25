@@ -47,3 +47,9 @@ it("keeps the crash reason after the preview connection deadline passes", async 
   vi.advanceTimersByTime(31_000);
   expect(detail()).toBe("Development server exited with code 3.");
 });
+
+it("shows the server's own output when it fails to start", async () => {
+  const { setup } = await start('console.error("\\u001b[31mfailed to load config\\u001b[39m\\nError: unexpected token"); process.exit(1);');
+  await expect(setup).rejects.toThrow("Development server stopped before it became ready.\n\n");
+  await expect(setup).rejects.toThrow("failed to load config\nError: unexpected token");
+});

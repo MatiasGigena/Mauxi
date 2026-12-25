@@ -1,5 +1,6 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { stripVTControlCharacters } from "node:util";
 import { isCanvasState, type CanvasState } from "./canvas-state";
 import type {
   ActiveWorkspace,
@@ -29,6 +30,13 @@ interface ActiveInternal {
   bridgeTimer: ReturnType<typeof setTimeout> | null;
   closing: boolean;
   setup: Promise<void> | null;
+}
+
+/** The end of the server's own output, which names the cause when it fails to start. */
+function serverOutput(logs: string[]): string {
+  const output = stripVTControlCharacters(logs.join("\n")).trim().slice(-2_000);
+
+  return output && `\n\n${output}`;
 }
 
 export class WorkspaceManager {
@@ -211,7 +219,10 @@ export class WorkspaceManager {
       this.emit();
       await waitForHttp(new URL(plan.startPath ?? "/", plan.origin).href, 45_000,
         () => !this.active || this.active !== active || active.closing || (request.mode === "start" && active.process?.pid == null),
-        plan.framework === "vite" ? ".mauxi/bridge.js" : undefined);
+        plan.framework === "vite" ? ".mauxi/bridge.js" : undefined).catch((error: Error) => {
+          if (request.mode === "start" && !active.closing) error.message += serverOutput(active.value.logs);
+          throw error;
+        });
 
       if (active.closing) throw new Error("Setup was cancelled because the project is closing.");
       active.value.status = "connecting-previews";
