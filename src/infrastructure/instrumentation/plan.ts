@@ -2,25 +2,16 @@ import { addSessionIntegration, type SessionPatch } from "./session";
 import { cleanSessionFiles, stagedRuntime, stopSessionProcess } from "./session-cleanup";
 import { randomUUID } from "node:crypto";
 import { parse } from "@babel/parser";
-import type { Node } from "@babel/types";
 import { lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { JournalStore, sha256, type InstrumentationJournal } from "./journal";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import { atomicWrite } from "../atomic-write";
+import { astNodes } from "../babel-ast";
 import { hasErrorCode } from "../error-code";
 
 const MAX_CONFIG_BYTES = 524_288;
 const VITE_ANCHOR = "    // Mauxi development integration is inserted here.\n";
 const VITE_PATCH = `    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
-
-const AstNodeTagSchema = Type.Object({ type: Type.String() });
-
-function isAstNode(value: unknown): value is Node {
-  return Value.Check(AstNodeTagSchema, value);
-}
-
 
 function relativeModulePath(fromDirectory: string, target: string): string {
   const relative = path.relative(fromDirectory, target).split(path.sep).join("/");
@@ -122,21 +113,12 @@ async function prepareVitePlan(root: string): Promise<IntegrationPlan> {
 
   if (!config.includes(anchor)) {
     const arrays: number[] = [];
-    const pending: Node[] = [parse(config, { sourceType: "unambiguous", plugins: ["typescript"] })];
 
-    while (pending.length) {
-      const node = pending.pop()!;
-
+    for (const node of astNodes(parse(config, { sourceType: "unambiguous", plugins: ["typescript"] }))) {
       if (node.type === "ObjectProperty" && !node.computed
         && ((node.key.type === "Identifier" && node.key.name === "plugins")
           || (node.key.type === "StringLiteral" && node.key.value === "plugins"))
         && node.value.type === "ArrayExpression") arrays.push(node.value.start!);
-
-      for (const value of Object.values(node)) {
-        for (const child of Array.isArray(value) ? value : [value]) {
-          if (isAstNode(child)) pending.push(child);
-        }
-      }
     }
 
     if (arrays.length !== 1) throw new Error("The Vite plugins array is missing or ambiguous. Mauxi made no changes.");

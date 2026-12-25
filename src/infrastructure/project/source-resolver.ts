@@ -1,10 +1,9 @@
 import { parse } from "@babel/parser";
-import type { JSXElement, Node } from "@babel/types";
+import type { JSXElement } from "@babel/types";
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
+import { astNodes } from "../babel-ast";
 
 const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 const MAX_FILES_VISITED = 20_000;
@@ -19,29 +18,13 @@ export interface ResolvedWorkspaceSource {
   method?: "react-grab" | "jsx-attribute";
 }
 
-const BabelAstNode = Type.Object({ type: Type.String() });
-
-function isAstNode(value: unknown): value is Node {
-  return Check(BabelAstNode, value);
-}
-
 function jsxLocation(content: string, locator: SourceLocatorHint): { lineNumber: number; columnNumber: number } | null {
   if (!/^[a-z][\w:-]{0,63}$/i.test(locator.tag) || locator.testIds.length > 12) return null;
   const elements: JSXElement[] = [];
 
   try {
-    const pending: Node[] = [parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] })];
-
-    while (pending.length) {
-      const node = pending.pop()!;
-
+    for (const node of astNodes(parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] }))) {
       if (node.type === "JSXElement") elements.push(node);
-
-      for (const value of Object.values(node)) {
-        for (const child of Array.isArray(value) ? value : [value]) {
-          if (isAstNode(child)) pending.push(child);
-        }
-      }
     }
   } catch { return null; }
 
