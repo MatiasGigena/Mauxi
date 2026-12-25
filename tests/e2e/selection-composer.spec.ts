@@ -23,7 +23,7 @@ const active = (page: Page) => page.locator('.selection-list .selection-chip');
 test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:45173/**', route => route.fulfill({ contentType: 'text/html', body: `<body>Preview<script>
     const session = new URL(location.href).searchParams.get('mauxiSession');
-    addEventListener('message', event => { if (event.data.kind === 'connect') parent.postMessage({ protocol: ${JSON.stringify(BRIDGE_PROTOCOL)}, session, generation: 'generation-1', kind: 'ready', url: location.href, viewport: { width: innerWidth, height: innerHeight }, reactGrab: true }, '*'); });
+    addEventListener('message', event => { if (event.data.kind === 'connect') parent.postMessage({ protocol: ${JSON.stringify(BRIDGE_PROTOCOL)}, session, generation: 'generation-1', kind: 'ready', url: location.href }, '*'); });
   </script>` }));
   await page.goto('http://127.0.0.1:44173');
   await expect(page.locator('.bridge-ready')).toHaveCount(2);

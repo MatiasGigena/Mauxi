@@ -630,7 +630,7 @@ document.addEventListener("click", (event) => {
 }, true);
 
 function reportReady() {
-  send({ kind: "ready", url: boundedUrl(), viewport: { width: innerWidth, height: innerHeight }, reactGrab: true });
+  send({ kind: "ready", url: boundedUrl() });
 }
 
 reportReady();

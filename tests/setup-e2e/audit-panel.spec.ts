@@ -98,7 +98,7 @@ test("Escape cancels the element picker first, then closes the finding", async (
   await page.locator('iframe[data-testid="mobile-preview"]').contentFrame().locator("body").evaluate((body, protocol) => {
     const url = new URL(location.href);
     const { mauxiSession: session, mauxiParent: parent } = Object.fromEntries(url.searchParams);
-    window.parent.postMessage({ protocol, kind: "ready", session, generation: "test", url: url.href, viewport: { width: 390, height: 844 }, reactGrab: false }, parent);
+    window.parent.postMessage({ protocol, kind: "ready", session, generation: "test", url: url.href }, parent);
   }, BRIDGE_PROTOCOL);
   const card = page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: /Small target/ }).first();
   await card.click();

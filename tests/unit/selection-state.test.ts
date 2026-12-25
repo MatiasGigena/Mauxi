@@ -44,6 +44,6 @@ describe("selection freshness", () => {
     })).toBe(true);
     expect(isBridgeMessage({ protocol: BRIDGE_PROTOCOL, kind: "selection", session: "session", generation: "generation-1", capture: {} })).toBe(false);
     expect(isBridgeMessage({ protocol: BRIDGE_PROTOCOL, kind: "selection", session: "session", generation: "generation-1", capture: { ...bridgeCapture, screenshot: { ...bridgeCapture.screenshot, crop: { ...bridgeCapture.screenshot.crop, width: 1e9 } } } })).toBe(false);
-    expect(isBridgeMessage({ protocol: BRIDGE_PROTOCOL, kind: "ready", session: "session", generation: "generation-1", url: "file:///forged", viewport: {}, reactGrab: true })).toBe(false);
+    expect(isBridgeMessage({ protocol: BRIDGE_PROTOCOL, kind: "ready", session: "session", generation: "generation-1", url: 42 })).toBe(false);
   });
 });

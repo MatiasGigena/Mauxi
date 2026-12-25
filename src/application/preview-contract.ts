@@ -113,7 +113,7 @@ const bridgeMessageSchema = Type.Union([
   Type.Object({ ...envelope, kind: Type.Literal("canvas-controls"), enabled: Type.Boolean() }),
   Type.Object({ ...envelope, kind: Type.Union([Type.Literal("selection-cancelled"), Type.Literal("navigation-blocked")]) }),
   Type.Object({ ...envelope, kind: Type.Literal("route"), url: boundedString(4096), navigationId: nullableString(128), safe: Type.Boolean() }),
-  Type.Object({ ...envelope, kind: Type.Literal("ready"), url: boundedString(4_096), viewport: Type.Object({ width: Type.Number(), height: Type.Number() }), reactGrab: Type.Boolean() }),
+  Type.Object({ ...envelope, kind: Type.Literal("ready"), url: boundedString(4_096) }),
   Type.Object({
     ...envelope,
     kind: Type.Literal("revalidation"),
