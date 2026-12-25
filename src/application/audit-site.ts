@@ -4,7 +4,15 @@ import { projectRoute, supportedRoute } from "./route-link";
 /** Pages a site audit lists and runs at most, including the starting route. */
 export const SITE_ROUTE_LIMIT = 12;
 
-const PAGE_EXTENSIONS = new Set(["html", "htm", "php", "asp", "aspx", "jsp"]);
+/** Only known file types are left out: routes such as /docs/v1.2 or /users/john.doe are ordinary pages. */
+const FILE_EXTENSIONS = new Set([
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub", "ics", "vcf",
+  "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar", "jar", "iso", "bin", "exe", "msi", "dmg", "pkg", "deb", "rpm", "apk", "appimage",
+  "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp", "tif", "tiff", "heic", "psd",
+  "mp3", "m4a", "ogg", "wav", "flac", "mp4", "m4v", "webm", "ogv", "mov", "avi", "mkv",
+  "woff", "woff2", "ttf", "otf", "eot", "css", "js", "mjs", "cjs", "jsx", "ts", "tsx", "map", "wasm",
+  "json", "webmanifest", "xml", "rss", "atom", "txt", "csv", "tsv", "md", "yaml", "yml", "toml", "log", "sql",
+]);
 
 export type LinkVerdict = { route: string; reason: null } | { route: string | null; reason: string };
 
@@ -23,9 +31,9 @@ export function linkVerdict(href: string, origin: string, download = false): Lin
   if (download) return { route, reason: "Download link" };
 
   if (/^\/(?:@|node_modules\/|_next\/|__)/.test(url.pathname)) return { route, reason: "Dev server internal" };
-  const extension = /\.([a-z0-9]{1,8})$/i.exec(url.pathname)?.[1]?.toLowerCase();
+  const extension = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase();
 
-  if (extension && !PAGE_EXTENSIONS.has(extension)) return { route, reason: `Not a page (.${extension})` };
+  if (extension && FILE_EXTENSIONS.has(extension)) return { route, reason: `Not a page (.${extension})` };
 
   if (supportedRoute(route, origin) === null) return { route, reason: "Auth, API, action or credential route" };
 
