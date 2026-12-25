@@ -162,13 +162,13 @@ test("zoom updates both previews and persists; keyboard supports the complete ra
 
 test("agent lock disables zoom without adding header actions; emergency return stays available", async ({ page }) => {
   await openWorkspace(page);
-  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "agent", generation: 1, revision: 1, releasing: false, activity: "Checking previews", remaining: 60, evidence: [] }));
+  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "agent", generation: 1, revision: 1, releasing: false, activity: "Checking previews", remaining: 60 }));
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeDisabled();
   await expect(page.locator(".topbar button")).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Fit everything in view" })).toBeDisabled();
   await expect(page.locator(".topbar").getByRole("button", { name: "Responsive audit", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Take back", exact: true }).click();
-  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "human", generation: 2, revision: 2, releasing: false, activity: "", remaining: 0, evidence: [] }));
+  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "human", generation: 2, revision: 2, releasing: false, activity: "", remaining: 0 }));
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeEnabled();
 });
 
@@ -179,12 +179,12 @@ test("taking control back ends unlocked when the release event overtakes the han
   await openWorkspace(page);
   await page.evaluate(() => {
     window.mauxi!.browserOwner = async () => {
-      window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "human", generation: 2, revision: 3, releasing: false, activity: "You control the previews", remaining: 24, evidence: [] });
+      window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "human", generation: 2, revision: 3, releasing: false, activity: "You control the previews", remaining: 24 });
 
-      return { workspaceId: "test-workspace", owner: "human", generation: 2, revision: 2, releasing: true, activity: "You control the previews", remaining: 24, evidence: [] };
+      return { workspaceId: "test-workspace", owner: "human", generation: 2, revision: 2, releasing: true, activity: "You control the previews", remaining: 24 };
     };
   });
-  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "agent", generation: 1, revision: 1, releasing: false, activity: "Checking previews", remaining: 24, evidence: [] }));
+  await page.evaluate(() => window.workspaceHeaderBrowserState!({ workspaceId: "test-workspace", owner: "agent", generation: 1, revision: 1, releasing: false, activity: "Checking previews", remaining: 24 }));
   await expect(page.getByRole("slider", { name: "Camera zoom" })).toBeDisabled();
   await page.getByRole("button", { name: "Take back", exact: true }).click();
   await expect(page.getByRole("button", { name: "Take back", exact: true })).toHaveCount(0);

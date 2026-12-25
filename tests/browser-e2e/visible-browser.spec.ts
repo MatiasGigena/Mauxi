@@ -98,8 +98,6 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     await expect(page.getByRole("button", { name: "Interact with Desktop preview", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Interact with Desktop preview", exact: true }).click();
     await expect(page.getByTestId("desktop-preview")).not.toHaveAttribute("inert");
-    const recorded = await page.evaluate(async () => (await window.mauxi!.browserState()).evidence);
-    expect(recorded.some(check => check.previewId === "desktop" && !!check.image)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("returned-preview-control.png") });
     let submissions = 0;
     await page.route("**/side-effect", async route => { if (route.request().method() === "POST") submissions++; await route.fulfill({ status: 200, body: "safe local counter" }); });

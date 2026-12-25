@@ -23,18 +23,13 @@ export interface BrowserActionTarget {
   bounds: { x: number; y: number; width: number; height: number };
 }
 
-export interface BrowserEvidence {
-  id: string; previewId: PreviewId; documentId: string; operation: BrowserOperation; at: string;
-  summary: string; image?: string;
-}
-
 /**
  * revision: increases with every state the control publishes, so a reader can drop a snapshot that reaches it after a
  * newer one in the same generation (a handoff reply can arrive after the release event it preceded).
  */
 export interface BrowserState {
   workspaceId: string; owner: BrowserOwner; generation: number; revision: number; releasing: boolean;
-  activity: string; remaining: number; evidence: BrowserEvidence[];
+  activity: string; remaining: number;
 }
 
 export interface BrowserResult { text: string; image?: string }

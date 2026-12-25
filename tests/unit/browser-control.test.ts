@@ -27,18 +27,17 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 return { promise, resolve }; }
 
 describe("visible browser host ownership", () => {
-  it("serializes both previews and records only completed actual checks", async () => {
+  it("serializes both previews and returns their actual observations", async () => {
     const { adapter, control, request } = setup();
     const pending = deferred<{ text: string }>();
     vi.mocked(adapter.execute).mockImplementationOnce(() => pending.promise);
     vi.mocked(adapter.targets).mockResolvedValue([target, { ...target, previewId: "mobile", documentId: "mobile-document" }]);
     const a = control.run(request()); const b = control.run({ ...request("console"), previewId: "mobile", documentId: "mobile-document" });
     await vi.waitFor(() => expect(adapter.execute).toHaveBeenCalledTimes(1));
-    expect(control.state().evidence).toHaveLength(0);
-    pending.resolve({ text: "desktop DOM read" }); await Promise.all([a, b]);
+    pending.resolve({ text: "desktop DOM read" });
+    expect(await Promise.all([a, b])).toEqual([{ text: "desktop DOM read" }, { text: "actual observation" }]);
     expect(adapter.execute).toHaveBeenCalledTimes(2);
     expect(vi.mocked(adapter.execute).mock.calls.map(([request]) => request.previewId)).toEqual(["desktop", "mobile"]);
-    expect(control.state().evidence.map(e => e.summary)).toEqual(["desktop DOM read", "actual observation"]);
   });
   it("revocation invalidates queued/new actions, drains in-flight work before human input resumes", async () => {
     const { adapter, control, request } = setup();

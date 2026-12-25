@@ -18,7 +18,7 @@ export class BrowserControl implements BrowserPort {
   private captures = 0;
   private listeners = new Set<(state: BrowserState) => void>();
   constructor(readonly workspaceId: string, private adapter: VisibleBrowserAdapter, private approve: Approval) {
-    this.value = { workspaceId, owner: "human", generation: 0, revision: 0, releasing: false, activity: "You control the previews", remaining: 24, evidence: [] };
+    this.value = { workspaceId, owner: "human", generation: 0, revision: 0, releasing: false, activity: "You control the previews", remaining: 24 };
   }
   state(): BrowserState { return structuredClone(this.value); }
   subscribe(listener: (state: BrowserState) => void) { this.listeners.add(listener);
@@ -51,7 +51,7 @@ export class BrowserControl implements BrowserPort {
       });
     }
   }
-  resetBudget() { this.captures = 0; this.value.remaining = 24; this.value.evidence = []; this.publish(); }
+  resetBudget() { this.captures = 0; this.value.remaining = 24; this.publish(); }
   private check(r: BrowserRequest, signal: AbortSignal) {
     signal.throwIfAborted();
 
@@ -68,7 +68,6 @@ export class BrowserControl implements BrowserPort {
     if (r.operation === "screenshot" && ++this.captures > 4) { this.revoke("Screenshot budget reached (4 per run)"); throw new Error("Screenshot budget reached (4 per run)"); }
 
     this.value.remaining--; this.publish();
-    const evidenceId = `${r.generation}-${this.value.remaining}`;
 
     const result = this.tail.then(async () => {
       this.check(r, signal); this.active++;
@@ -93,11 +92,8 @@ export class BrowserControl implements BrowserPort {
         }
 
         this.check(r, signal);
-        const observation = await this.adapter.execute(r, signal, approvedTarget);
-        this.value.evidence.push({ id: evidenceId, previewId: r.previewId, documentId: r.documentId, operation: r.operation, at: new Date().toISOString(), summary: observation.text.slice(0, 1600), image: observation.image });
-        this.value.evidence = this.value.evidence.slice(-24);
 
-        return observation;
+        return await this.adapter.execute(r, signal, approvedTarget);
       } catch (error) { this.revoke(`Control returned: ${error instanceof Error ? error.message : String(error)}`); throw error; }
       finally { this.active--;
 

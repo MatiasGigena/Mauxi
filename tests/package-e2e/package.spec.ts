@@ -339,14 +339,16 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
           await page.getByRole("button", { name: "Give agent control", exact: true }).click();
           await page.getByLabel("Message", { exact: true }).fill("Verify both visible previews");
           await page.getByRole("button", { name: "Send", exact: true }).click();
-          await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).evidence.length)).toBe(4);
+          await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).remaining)).toBe(20);
           await expect(page.getByRole("button", { name: "Give agent control", exact: true })).toBeVisible();
           expect(providerError).toBe("");
           const snapshot = await page.evaluate(() => window.mauxi!.agentBootstrap());
           expect(JSON.stringify(snapshot)).not.toContain("fake-alpha-secret");
-          const checks = await page.evaluate(async () => (await window.mauxi!.browserState()).evidence);
+          const verification = requests.at(-1)!.messages;
+          const observations = verification.slice(verification.findLastIndex(message => message.role === "user" && JSON.stringify(message.content).includes("Verify both visible previews")) + 1);
 
-          for (const id of ["desktop", "mobile"]) expect(checks.some(check => check.previewId === id && !!check.image)).toBe(true);
+          for (const id of ["desktop", "mobile"]) expect(JSON.stringify(observations)).toContain(`Actual visible ${id} capture`);
+          expect(observations.flatMap(message => Array.isArray(message.content) ? message.content.filter(part => part.type === "image_url") : [])).toHaveLength(2);
           await page.screenshot({ path: testInfo.outputPath(`${name}-packaged-verification.png`) });
           await writeFile(sourcePath, original);
           await expect(desktop.getByText("Run action", { exact: true })).toBeVisible();
