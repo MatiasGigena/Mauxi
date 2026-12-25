@@ -254,12 +254,8 @@
 }
 
 .agent-dialog-backdrop { position: fixed; z-index: 120; inset: 0; display: grid; place-items: center; padding: 1rem; background: var(--backdrop); }
-.agent-dialog:not(.action-modal) { width: min(30rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto; padding: 1.25rem; border: 1px solid var(--border-strong); border-radius: .9rem; background: var(--surface-raised); box-shadow: var(--dialog-shadow); }
 .agent-dialog:not(.action-modal) > header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
-.agent-dialog:not(.action-modal) h2 { margin: .2rem 0 .8rem; font-size: 1.2rem; }
-.agent-dialog input { width: 100%; padding: .5rem .6rem; border: 1px solid var(--border-strong); border-radius: .5rem; background: var(--surface); color: inherit; }
 .agent-dialog p { white-space: pre-wrap; }
-.agent-dialog footer { display: flex; justify-content: flex-end; gap: .4rem; margin-top: 1rem; }
 .permission-dialog { min-width: 0; overflow-wrap: anywhere; }
 .permission-dialog > p { margin: 12px 0 0; color: var(--text-3); line-height: 1.6; }
 .permission-dialog > .send-error { color: var(--danger-text); }
@@ -270,9 +266,6 @@
 .approval-warnings svg { flex: none; margin-top: 2px; color: var(--danger-accent); }
 .permission-dialog .confirmation-actions { flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 .dialog-options { display: grid; gap: .4rem; }
-.dialog-options button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
-.dialog-options button span { color: var(--text-muted); font-size: .75rem; }
-.auth-link { color: var(--pressed-fg); background: var(--pressed-bg) !important; }
 .chat-dock:has(.chat-content .chat-settings, .agent-dialog-inline) { --chat-max-height: 75vh; }
 .chat-settings { flex: none; max-height: min(60vh, 36rem); overflow: auto; padding: 0 2px 12px; scrollbar-width: thin; }
 .chat-settings > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
@@ -329,16 +322,16 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace .settings-action:active:not(:disabled), .settings-action > svg { transform: none !important; }
 }
-.agent-dialog-inline .agent-dialog { width: 100%; max-height: none; overflow: visible; box-shadow: none; padding: 4px; border: 0; border-radius: 0; background: transparent; }
+.agent-dialog-inline .agent-dialog { padding: 4px; }
 .agent-dialog-inline .agent-dialog h2 { margin: 0; font-size: 13px; font-weight: 500; }
 .agent-dialog-inline .agent-dialog > p { margin: 20px 0 12px; font-size: 12px; color: var(--text-3); }
 .agent-dialog-inline .agent-dialog > .send-error { color: var(--danger-text); }
-.agent-dialog-inline .agent-dialog input { padding: 10px 12px; border-color: var(--border-strong); border-radius: 8px; background: transparent; font-size: 13px; }
+.agent-dialog-inline .agent-dialog input { width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: transparent; color: inherit; font-size: 13px; }
 .agent-dialog-inline .agent-dialog input:focus-visible { outline-color: var(--accent); }
 .agent-dialog-inline .dialog-options { justify-items: start; gap: 4px; padding: 2px; }
 .agent-dialog-inline .agent-dialog > header + .dialog-options { margin-top: 10px; }
 .agent-dialog-inline .login-option { display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; max-width: 100%; column-gap: 8px; row-gap: 4px; }
-.dialog-options .login-option > span { color: inherit; font: inherit; overflow-wrap: anywhere; }
+.dialog-options .login-option > span { overflow-wrap: anywhere; }
 .login-option > small { grid-column: 1 / -1; color: var(--text-muted); font-size: 10px; font-weight: 400; }
 .workspace .login-option[aria-pressed=true] { background: transparent; color: var(--settings-accent); box-shadow: none; }
 .login-option[aria-pressed=true] > span::after, .thinking-option[aria-pressed=true] > span::after { transform: scaleX(1); }

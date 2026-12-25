@@ -60,7 +60,6 @@
   --severity-minor: #9d98a3;
   --floating-shadow: 0 4px 16px rgba(0,0,0,.4), 0 1px 3px rgba(0,0,0,.35);
   --modal-shadow: 0 2px 6px rgba(0,0,0,.3), 0 16px 48px rgba(0,0,0,.5);
-  --dialog-shadow: 0 24px 80px rgba(0,0,0,.6);
   --popup-shadow: 0 6px 24px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.3);
   --sheet-border: #262830;
   --sheet-bg: #16171c;
@@ -133,7 +132,6 @@
   --severity-minor: #7a7480;
   --floating-shadow: 0 4px 16px #181b2214, 0 1px 3px #181b220f;
   --modal-shadow: 0 2px 6px #181b220a, 0 16px 48px #181b2217;
-  --dialog-shadow: 0 24px 80px #15102035;
   --popup-shadow: 0 6px 24px #24242a14, 0 2px 6px #24242a0a;
   --sheet-border: #e8e5e1;
   --sheet-bg: #f6f5f2;
