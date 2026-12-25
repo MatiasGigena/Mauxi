@@ -25,15 +25,13 @@ export async function closeProject(page: Page) {
   await page.getByRole("button", { name: "Close project", exact: true }).click();
 }
 
-export async function toggleRoutes(page: Page, expected?: boolean) {
+export async function toggleRoutes(page: Page, expected: boolean) {
   await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Desktop actions" });
   const toggle = dialog.getByRole("button", { name: "Link preview routes", exact: true });
-
-  if (expected !== undefined) await expect(toggle).toHaveAttribute("aria-pressed", String(expected));
+  await expect(toggle).toHaveAttribute("aria-pressed", String(expected));
   await toggle.click();
-
-  if (expected !== undefined) await expect(toggle).toHaveAttribute("aria-pressed", String(!expected));
+  await expect(toggle).toHaveAttribute("aria-pressed", String(!expected));
   await dialog.getByRole("button", { name: "Close actions" }).click();
 }
 

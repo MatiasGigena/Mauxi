@@ -1,4 +1,4 @@
-import { browserIdentities, closeProject, runBrowser, toggleRoutes } from "../helpers/workspace-controls";
+import { browserIdentities, closeProject, runBrowser as run, toggleRoutes } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -14,8 +14,6 @@ async function identities(page: Page) {
 
   return browserIdentities(page);
 }
-
-async function run(page: Page, request: BrowserRequest) { return runBrowser(page, request); }
 
 function startAction(page: Page, request: BrowserRequest) {
   return page.evaluate(r => window.mauxi!.browserTest(r).then(() => ({ error: undefined }), error => ({ error: String(error) })), request);

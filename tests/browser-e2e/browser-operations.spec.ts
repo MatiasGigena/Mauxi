@@ -45,7 +45,6 @@ for (const fixture of ["vite", "next"]) test(`${fixture}: visible hover/type/scr
       });
       await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).owner)).toBe("agent");
       const info = await browserIdentities(page);
-      expect(info.state.owner).toBe("agent");
 
       return { ...info.targets.find(t => t.previewId === "desktop")!, generation: info.state.generation };
     };
