@@ -39,7 +39,7 @@ export class OwnedDevProcess {
   private child: ChildProcess | null = null;
   private groupId: number | null = null;
   private readonly lines: string[] = [];
-  private pending = "";
+  private readonly pending = { stdout: "", stderr: "" };
 
   constructor(private readonly onLog: (line: string) => void, private readonly onExit: (code: number | null, signal: NodeJS.Signals | null) => void) {}
 
@@ -62,22 +62,23 @@ export class OwnedDevProcess {
     this.child = child;
     this.groupId = child.pid ?? null;
 
-    const collect = (chunk: Buffer | string) => {
-      const pieces = String(chunk).split("\n");
+    for (const name of ["stdout", "stderr"] as const) {
+      child[name]?.setEncoding("utf8").on("data", (chunk: string) => {
+        const pieces = chunk.split("\n");
 
-      for (let index = 0; index < pieces.length; index++) {
-        this.pending += pieces[index].slice(0, MAX_LINE_LENGTH - this.pending.length);
+        for (let index = 0; index < pieces.length; index++) {
+          this.pending[name] += pieces[index].slice(0, MAX_LINE_LENGTH - this.pending[name].length);
 
-        if (index < pieces.length - 1) { this.addLine(this.pending.replace(/\r$/, "")); this.pending = ""; }
-      }
-    };
+          if (index < pieces.length - 1) { this.addLine(this.pending[name].replace(/\r$/, "")); this.pending[name] = ""; }
+        }
+      }).once("end", () => {
+        if (this.pending[name]) this.addLine(this.pending[name]);
+        this.pending[name] = "";
+      });
+    }
 
-    child.stdout?.on("data", collect);
-    child.stderr?.on("data", collect);
     child.once("error", (error) => this.addLine(`Failed to start: ${error.message}`));
     child.once("exit", (code, signal) => {
-      if (this.pending) this.addLine(this.pending);
-      this.pending = "";
       this.child = null;
       this.onExit(code, signal);
     });
