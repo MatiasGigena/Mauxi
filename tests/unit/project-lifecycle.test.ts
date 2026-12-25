@@ -264,7 +264,8 @@ it("keeps failed setup visible when an owned file is missing but its journal exi
   } finally { await manager.close().catch(() => undefined); }
 });
 
-it("waits for an in-flight setup before closing instead of cleaning up concurrently", async () => {
+/** A project whose external server already serves the preview bridge. */
+async function attachableProject(): Promise<{ root: string; bridge: string }> {
   const server = createServer((_request, response) => response.end('<script src="/.mauxi/bridge.js"></script>'));
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -277,6 +278,12 @@ it("waits for an in-flight setup before closing instead of cleaning up concurren
   await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" } }));
   await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
   const bridge = path.join(root, "bridge-entry.js"); await writeFile(bridge, "// bridge\n");
+
+  return { root, bridge };
+}
+
+it("waits for an in-flight setup before closing instead of cleaning up concurrently", async () => {
+  const { root, bridge } = await attachableProject();
   const writes: string[] = [];
   let reachedApplying!: () => void; const applying = new Promise<void>((resolve) => { reachedApplying = resolve; });
   let release!: () => void; const released = new Promise<void>((resolve) => { release = resolve; });
@@ -319,18 +326,7 @@ it("waits for an in-flight setup before closing instead of cleaning up concurren
 });
 
 it("shares one cleanup when the project is closed and the app quits at the same time", async () => {
-  const server = createServer((_request, response) => response.end('<script src="/.mauxi/bridge.js"></script>'));
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-
-  if (!Value.Check(ServerAddress, address)) throw new Error("Missing test port");
-  const root = await temporaryRoot();
-  await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
-  await writeFile(path.join(root, "node_modules", ".bin", "vite"), "");
-  await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" } }));
-  await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
-  const bridge = path.join(root, "bridge-entry.js"); await writeFile(bridge, "// bridge\n");
+  const { root, bridge } = await attachableProject();
   const writes: string[] = [];
 
   class RecordingStore extends JournalStore {

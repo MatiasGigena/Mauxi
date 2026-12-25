@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { expect, it } from "vitest";
 import { inspectDomSource } from "../../src/infrastructure/project/dom-source";
+import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-resolver";
 
 it("returns bounded static source candidates, not invented runtime provenance or escaping files", async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "mauxi-dom-source-"));
@@ -45,7 +46,6 @@ it("matches real JSX elements, not commented-out ones, whatever precedes the tes
 });
 
 it("maps nested JSX within its anchor, never a nearby sibling, comment or string", async () => {
-  const { resolveWorkspaceSource } = await import("../../src/infrastructure/project/source-resolver");
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-jsx-source-"));
 
   try {
