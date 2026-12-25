@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
 import { launch, text } from "../helpers/fake-provider";
 
 test("Show at is refused while the agent holds browser control, even on the audited route", async ({}, testInfo) => {
@@ -39,7 +38,6 @@ test("Show at is refused while the agent holds browser control, even on the audi
     await expect.poll(() => mobile.locator("body").evaluate(() => innerWidth)).toBe(320);
     await expect(mobile.locator("[data-mauxi-overlay]", { hasText: title })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("show-after-take-back.png") });
-    await writeFile(testInfo.outputPath("show-control.json"), JSON.stringify({ title, before, refusedNotice: "Take back control to show this finding in the Mobile preview." }, null, 2));
   } finally {
     await close();
   }

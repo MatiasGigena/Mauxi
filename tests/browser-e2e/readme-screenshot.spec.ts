@@ -5,7 +5,7 @@ import { launch, text } from "../helpers/fake-provider";
 const output = path.resolve("docs/images/mauxi-workspace.png");
 
 // Regenerates the README screenshot: the Vite audit lab right after the entry audit, first finding expanded.
-test("captures the workspace after the entry audit for the README", async ({}, testInfo) => {
+test("captures the workspace after the entry audit for the README", async () => {
   test.skip(!process.env.MAUXI_README_SCREENSHOT, "Set MAUXI_README_SCREENSHOT=1 to overwrite docs/images/mauxi-workspace.png");
   const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html", modelName: "Local model" });
 
@@ -18,7 +18,6 @@ test("captures the workspace after the entry audit for the README", async ({}, t
     await page.waitForTimeout(3_000);
     // The fit already lines the canvas up with the top bar and the chat (one column), so the shot needs no panning.
     await page.screenshot({ path: output });
-    await page.screenshot({ path: testInfo.outputPath("mauxi-workspace.png") });
   } finally {
     await close();
   }

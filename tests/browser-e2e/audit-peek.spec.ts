@@ -50,7 +50,7 @@ async function settled(page: Page, profileId = "phone-sm") {
 
 const previewWidth = (page: Page, id: "desktop" | "mobile") => page.locator(`[data-testid="${id}-preview"]`).evaluate((frame) => Number(frame.getAttribute("width")));
 
-// Tier 3 of the audit sheet on the Vite audit lab: peeks with an animated camera that Esc undoes, the width scope as a
+// The audit sheet on the Vite audit lab: peeks with an animated camera that Esc undoes, the width scope as a
 // slider that resizes the live previews, and ghosts of findings a re-run no longer reports.
 test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", async ({}, testInfo) => {
   const original = await readFile(LAB_CSS, "utf8");
@@ -169,7 +169,6 @@ test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", 
     await expect(page.locator('.snapshot-board[data-spotlight="lit"]:has(.resolved-marker[data-spotlit])').first()).toBeAttached();
     evidence.push({ step: "resolved", data: { resolvedId, ghosts: await ghosts.count(), markers } });
     await page.screenshot({ path: testInfo.outputPath("04-resolved-ghosts.png") });
-    await save();
   } finally {
     await save();
     await writeFile(LAB_CSS, original);

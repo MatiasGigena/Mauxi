@@ -28,7 +28,6 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
   let stderr = ""; app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
 
   try {
-    await writeFile(testInfo.outputPath("electron-startup.json"), JSON.stringify(await app.evaluate(({ app, BrowserWindow }) => ({ ready: app.isReady(), windows: BrowserWindow.getAllWindows().length, userData: app.getPath("userData") })), null, 2));
     let page = await app.firstWindow();
     const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
     const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
