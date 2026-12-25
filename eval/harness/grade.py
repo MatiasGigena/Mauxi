@@ -200,7 +200,7 @@ def judge():
     random.Random(20261204).shuffle(runs)
     room = tempfile.mkdtemp(prefix="judge-", dir="/home/user")
     for run in runs:
-        if run["id"] in scores:
+        if scores.get(run["id"], {}).get("score") is not None:
             continue
         change, _ = diff(run["workdir"], exclude_md=True)
         task = open(os.path.join(EVAL, "tasks", run["task"], "prompt.md")).read()
@@ -222,11 +222,14 @@ def report():
     runs = json.load(open(os.path.join(RESULTS, f"{MAPPING}.json")))
     mech = json.load(open(os.path.join(RESULTS, f"{MAPPING}-mechanical.json" if MAPPING != "mapping" else "mechanical.json")))
     judged = json.load(open(os.path.join(RESULTS, "judge.json")))
+    unscored = [run["id"] for run in runs if judged[run["id"]]["score"] is None]
+    if unscored:
+        sys.exit(f"no judge score for {', '.join(unscored)}; rerun the judge stage")
     rows = []
     for run in sorted(runs, key=lambda r: (r["task"], r["condition"], r["replicate"])):
         m, j = mech[run["id"]], judged[run["id"]]
         rows.append({"id": run["id"], "task": run["task"], "condition": run["condition"], "replicate": run["replicate"],
-                     "mechanical": m["mechanical"], "judge": j["score"], "total": m["mechanical"] + (j["score"] or 0),
+                     "mechanical": m["mechanical"], "judge": j["score"], "total": m["mechanical"] + j["score"],
                      "violations": m["violations"], "opened_docs": m["audit"]["opened_docs"],
                      "outside_paths": m["audit"]["outside_paths"], "cost_usd": m["audit"]["cost_usd"],
                      "turns": m["audit"]["turns"], "duration_s": m["audit"]["duration_s"], "status": run.get("status"),
