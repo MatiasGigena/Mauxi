@@ -141,7 +141,7 @@ export interface CommandCheckpoint {
 function inside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
 
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 function displayPath(value: string): string { return value.split(path.sep).join("/"); }

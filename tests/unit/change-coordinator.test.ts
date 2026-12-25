@@ -411,6 +411,15 @@ describe("managed change checkpoints", () => {
     expect(await readFile(file)).toEqual(bytes);
   });
 
+  it("accepts project names that merely start with two dots", async () => {
+    const { root, changes, begin } = await setup();
+    await mkdir(path.join(root, "..data")); await writeFile(path.join(root, "..data/a.txt"), "before"); await begin();
+    await changes.write("..data/a.txt", "agent"); await changes.write("..top.txt", "agent");
+    expect(await readFile(path.join(root, "..data/a.txt"), "utf8")).toBe("agent");
+    await expect(changes.write("..", "bad")).rejects.toThrow(/escapes/);
+    await expect(changes.write("../a.txt", "bad")).rejects.toThrow(/escapes/);
+  });
+
   it("does not absorb an external edit made after the request baseline", async () => {
     const { root, changes, begin } = await setup();
     const file = path.join(root, "src/a.txt"); await writeFile(file, "baseline\n"); await begin();
