@@ -2,11 +2,7 @@ import { existsSync } from "node:fs";
 import type { SessionManager } from "@earendil-works/pi-coding-agent";
 import { ARTIFACT_LIMITS, assertArtifactCapacity } from "../storage/artifact-budget";
 
-const guarded = new WeakSet<SessionManager>();
-
 export function guardSessionStorage(manager: SessionManager, root: string, onFailure: (error: Error) => void): void {
-  if (guarded.has(manager)) return;
-  guarded.add(manager);
   const persist = manager._persist.bind(manager);
   let failure: Error | undefined;
   manager._persist = entry => {
