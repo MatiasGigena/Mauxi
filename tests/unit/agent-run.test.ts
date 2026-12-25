@@ -95,4 +95,14 @@ describe("agent run lifecycle", () => {
     await vi.waitUntil(async () => (await host.snapshot()).status.startsWith("Conversation storage failed"));
     expect((await host.snapshot()).runState).toBe("idle");
   });
+
+  it("reports a queued checkpoint that cannot be retired", async () => {
+    const { host, bodies, send } = await setup(hang);
+    await send("slow request");
+    await vi.waitUntil(() => bodies.length === 1);
+    await send("queued follow-up", "followUp");
+    vi.spyOn(host["changes"]!, "abandonPrepared").mockRejectedValue(new Error("disk full"));
+    await host.stop("workspace-1");
+    await vi.waitFor(async () => expect((await host.snapshot()).error?.message).toBe("Checkpoint error: disk full"));
+  });
 });

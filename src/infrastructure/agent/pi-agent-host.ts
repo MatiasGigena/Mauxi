@@ -813,13 +813,9 @@ export class PiAgentHost {
         }
 
         this.runState = "idle"; this.runHadFailure = false; this.status = stopReason ?? (partial ? "Stopped or failed with partial changes retained for review." : "Ready");
-        void this.changes?.settle(partial, partial ? "Execution stopped or failed; partial changes were retained." : undefined)
-          .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
-          .finally(() => this.schedulePublish());
+        this.reportCheckpoint(this.changes!.settle(partial, partial ? "Execution stopped or failed; partial changes were retained." : undefined));
 
-        for (const queued of this.queuedChangeSets.splice(0)) {
-          void this.changes?.abandonPrepared(queued.checkpointId, "Queued follow-up did not run.").finally(() => this.schedulePublish());
-        }
+        for (const queued of this.queuedChangeSets.splice(0)) this.reportCheckpoint(this.changes!.abandonPrepared(queued.checkpointId, "Queued follow-up did not run."));
 
         break;
       }
@@ -844,11 +840,7 @@ export class PiAgentHost {
             const index = this.queuedChangeSets.findIndex((item) => item.prompt === text);
             const queued = index >= 0 ? this.queuedChangeSets.splice(index, 1)[0] : undefined;
 
-            if (queued) {
-              void this.changes?.switchToPrepared(queued.checkpointId)
-                .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
-                .finally(() => this.schedulePublish());
-            }
+            if (queued) this.reportCheckpoint(this.changes!.switchToPrepared(queued.checkpointId));
           }
         }
 
@@ -895,6 +887,13 @@ export class PiAgentHost {
     }
 
     this.schedulePublish();
+  }
+
+  /** Publishes once a checkpoint update nobody awaits has finished, with the failure if it could not be saved. */
+  private reportCheckpoint(update: Promise<void>): void {
+    void update
+      .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
+      .finally(() => this.schedulePublish());
   }
 
   private schedulePublish(): void {
@@ -1278,7 +1277,7 @@ export class PiAgentHost {
       // pi calls preflightResult only once it has accepted the prompt (started, queued or handled); a rejection throws.
       void this.runtime!.session.prompt(prompt, { images, preflightResult: () => settleAcceptance(true) }).catch((error) => {
         const failure = classifyError(error); this.lastError = failure; this.runState = "error"; this.status = failure.message; settleAcceptance(false);
-        void this.changes?.settle(true, failure.message).finally(() => this.publish());
+        this.reportCheckpoint(this.changes!.settle(true, failure.message));
       });
       const result = await accepted;
 
@@ -1296,7 +1295,7 @@ export class PiAgentHost {
     // pi calls preflightResult only once it has accepted the prompt (started, queued or handled); a rejection throws.
     void this.runtime!.session.prompt(prompt, { images, preflightResult: () => settleAcceptance(true) }).catch((error) => {
       const failure = classifyError(error); this.lastError = failure; this.runState = "error"; this.status = failure.message; settleAcceptance(false);
-      void this.changes?.settle(true, failure.message).finally(() => this.publish());
+      this.reportCheckpoint(this.changes!.settle(true, failure.message));
     });
     const result = await accepted;
 
