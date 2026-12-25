@@ -1,8 +1,9 @@
-import { BrowserTargetSchema, closeProject as closeWorkspace } from "../helpers/workspace-controls";
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
+import { BrowserTargetSchema } from "../helpers/workspace-controls";
+import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -43,22 +44,6 @@ interface PackageEvidence {
 const exec = promisify(execFile);
 const artifact = path.resolve(process.env.MAUXI_APPIMAGE ?? "release/Mauxi-0.1.0-x86_64.AppImage");
 
-async function projectProcesses(root: string): Promise<number[]> {
-  const result: number[] = [];
-
-  for (const pid of await readdir("/proc")) {
-    if (!/^\d+$/.test(pid)) continue;
-
-    try {
-      const cwd = await readlink(`/proc/${pid}/cwd`);
-
-      if (cwd === root || cwd.startsWith(`${root}/`)) result.push(Number(pid));
-    } catch {}
-  }
-
-  return result;
-}
-
 async function alive(pids: number[]): Promise<number[]> {
   const running: number[] = [];
 
@@ -68,27 +53,6 @@ async function alive(pids: number[]): Promise<number[]> {
   }
 
   return running;
-}
-
-async function openProject(app: ElectronApplication, page: Page, root: string) {
-  await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
-  await page.getByRole("button", { name: "Open Project", exact: true }).click();
-  const next = app.waitForEvent("window");
-  await page.getByRole("button", { name: /Confirm.*start/i }).click();
-  page = await next;
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(async () => (await window.mauxi!.agentBootstrap()).ready)).toBe(true);
-
-  return page;
-}
-
-async function closeProject(app: ElectronApplication, page: Page) {
-  const next = app.waitForEvent("window");
-  await closeWorkspace(page);
-  page = await next;
-  await expect(page.getByRole("button", { name: "Open Project", exact: true })).toBeVisible();
-
-  return page;
 }
 
 async function expectProjectClean(project: string, framework: "vite" | "next", expectedConfig: string, pids: number[]) {
@@ -108,12 +72,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
   const npm = (await exec("which", ["npm"])).stdout.trim();
   await symlink(npm, path.join(bin, "npm"));
 
-  const env = {
-    HOME: home, XDG_CONFIG_HOME: path.join(home, "config"), XDG_CACHE_HOME: path.join(home, "cache"),
-    PATH: `${bin}:/usr/bin:/bin`, APPIMAGE_EXTRACT_AND_RUN: "1", NEXT_TELEMETRY_DISABLED: "1", PI_TELEMETRY: "0",
-    ...Object.fromEntries(["DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG"].flatMap(key => process.env[key] ? [[key, process.env[key]!]] : [])),
-  };
-
+  const env = packagedEnvironment(home, bin);
   await expect(exec("/bin/sh", ["-c", "command -v pi"], { env })).rejects.toThrow();
   const projects = fixture === "vite" ? ["vite", "vite-isolated"] : ["next"];
 

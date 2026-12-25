@@ -1,8 +1,8 @@
-import { closeProject as closeWorkspace } from "../helpers/workspace-controls";
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
+import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, copyFile, lstat, mkdir, readFile, readdir, readlink, symlink, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Type, type Static } from "typebox";
@@ -79,51 +79,16 @@ interface LiveReport {
 const exec = promisify(execFile);
 const artifact = path.resolve(process.env.MAUXI_APPIMAGE ?? "release/Mauxi-0.1.0-x86_64.AppImage");
 const planFile = process.env.MAUXI_LIVE_PLAN;
+const openTimeouts = { window: 300_000, bridges: 300_000, ready: 60_000 };
+const closeTimeout = 120_000;
 const integrationPaths = [":(exclude).mauxi", ":(exclude)instrumentation-client.*", ":(exclude)src/instrumentation-client.*", ":(exclude)vite.config.*", ":(exclude)next.config.*"];
 
 async function git(cwd: string, ...args: string[]) {
   return (await exec("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, maxBuffer: 64 * 1_048_576 })).stdout;
 }
 
-async function projectProcesses(root: string): Promise<number[]> {
-  const result: number[] = [];
-
-  for (const pid of await readdir("/proc")) {
-    if (!/^\d+$/.test(pid)) continue;
-
-    try {
-      const cwd = await readlink(`/proc/${pid}/cwd`);
-
-      if (cwd === root || cwd.startsWith(`${root}/`)) result.push(Number(pid));
-    } catch {}
-  }
-
-  return result;
-}
-
 async function snapshot(page: Page) {
   return page.evaluate(() => window.mauxi!.agentBootstrap());
-}
-
-async function openProject(app: ElectronApplication, page: Page, project: Project) {
-  await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, project.path);
-  await page.getByRole("button", { name: "Open Project", exact: true }).click();
-  const next = app.waitForEvent("window", { timeout: 300_000 });
-  await page.getByRole("button", { name: /Confirm.*start/i }).click();
-  page = await next;
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 300_000 });
-  await expect.poll(async () => (await snapshot(page)).ready, { timeout: 60_000 }).toBe(true);
-
-  return page;
-}
-
-async function closeProject(app: ElectronApplication, page: Page) {
-  const next = app.waitForEvent("window");
-  await closeWorkspace(page);
-  page = await next;
-  await expect(page.getByRole("button", { name: "Open Project", exact: true })).toBeVisible({ timeout: 120_000 });
-
-  return page;
 }
 
 async function shot(page: Page, plan: Plan, name: string) {
@@ -257,12 +222,7 @@ test("real projects: AppImage without pi, live-model agent tasks, visible checks
   await chmod(path.join(profile, "auth.json"), 0o600);
   await writeFile(path.join(profile, "model-preference.json"), JSON.stringify({ defaultProvider: plan.provider, defaultModel: plan.model }), { mode: 0o600 });
 
-  const env = {
-    HOME: home, XDG_CONFIG_HOME: path.join(home, "config"), XDG_CACHE_HOME: path.join(home, "cache"),
-    PATH: `${bin}:/usr/bin:/bin`, APPIMAGE_EXTRACT_AND_RUN: "1", NEXT_TELEMETRY_DISABLED: "1", PI_TELEMETRY: "0",
-    ...Object.fromEntries(["DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG"].flatMap(key => process.env[key] ? [[key, process.env[key]!]] : [])),
-  };
-
+  const env = packagedEnvironment(home, bin);
   await expect(exec("/bin/sh", ["-c", "command -v pi"], { env })).rejects.toThrow();
 
   const report: LiveReport = {
@@ -286,7 +246,7 @@ test("real projects: AppImage without pi, live-model agent tasks, visible checks
       const evidence: ProjectEvidence = { name: project.name, framework: project.framework, revision: (await git(project.path, "rev-parse", "HEAD")).trim(), openSeconds: 0, providerAuthenticated: false, tasks: [], cycles: [] };
       report.projects.push(evidence);
       const opened = Date.now();
-      page = await openProject(app, page, project);
+      page = await openProject(app, page, project.path, openTimeouts);
       evidence.openSeconds = Math.round((Date.now() - opened) / 1_000);
       let state = await snapshot(page);
       const model = state.models.find(item => item.provider === plan.provider && item.id === plan.model);
@@ -323,17 +283,17 @@ test("real projects: AppImage without pi, live-model agent tasks, visible checks
 
       for (let cycle = 0; cycle < 2; cycle++) {
         const pids = await projectProcesses(project.path);
-        page = await closeProject(app, page);
+        page = await closeProject(app, page, closeTimeout);
         await expect.poll(() => projectProcesses(project.path), { timeout: 30_000 }).toEqual([]);
-        page = await openProject(app, page, project);
+        page = await openProject(app, page, project.path, openTimeouts);
         evidence.cycles.push({ cycle, bridges: await page.locator(".bridge-ready").count(), stoppedPids: pids });
         await save();
       }
 
-      page = await closeProject(app, page);
+      page = await closeProject(app, page, closeTimeout);
       await app.close();
       app = await launch();
-      page = await openProject(app, await app.firstWindow(), project);
+      page = await openProject(app, await app.firstWindow(), project.path, openTimeouts);
       state = await snapshot(page);
       const pending = (await git(project.path, "status", "--porcelain=v1", "--", ".", ...integrationPaths)).trim();
 
@@ -343,7 +303,7 @@ test("real projects: AppImage without pi, live-model agent tasks, visible checks
         sessionResumed: !!sessionId && state.sessionId === sessionId,
       };
 
-      page = await closeProject(app, page);
+      page = await closeProject(app, page, closeTimeout);
       await expect.poll(() => projectProcesses(project.path), { timeout: 30_000 }).toEqual([]);
       const integrationAbsent = await lstat(path.join(project.path, ".mauxi", "bridge.js")).then(() => false, () => true);
 
