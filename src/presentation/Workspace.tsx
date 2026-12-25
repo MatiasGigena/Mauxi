@@ -591,7 +591,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         }
 
         previousCapturePaths.current = [...new Set([...previousCapturePaths.current, result.path])];
-        finish({ ...capture.screenshot, crop: { ...converted.preview, space: "preview-css-pixels" }, status: "captured", path: result.path, width: result.width, height: result.height, capturedAt: new Date().toISOString() });
+        finish({ ...capture.screenshot, crop: { ...converted.preview, space: "preview-css-pixels" }, status: "captured", path: result.path });
       });
     } catch (error) {
       finish({ ...capture.screenshot, status: "unavailable", reason: errorText(error).slice(0, 1_024) });

@@ -35,7 +35,7 @@ function selection(): StoredSelection {
     status: "current",
     capture: {
       ...capture,
-      documentGeneration: "generation", url: "http://127.0.0.1:4000/account", capturedAt: "2026-01-01T00:00:00.000Z",
+      documentGeneration: "generation", url: "http://127.0.0.1:4000/account",
       viewport: { width: 1280, height: 720, deviceScaleFactor: 1 }, bounds: { x: 10, y: 20, width: 200, height: 40 },
       element: { tag: "button", label: "Save", role: null, text: "Save", html: `<button>${"x".repeat(10_000)}</button>` },
       domAncestry: [], computedStyles: { color: "red" },
@@ -318,7 +318,7 @@ describe("bundled pi host", () => {
     await waitFor(() => latest.runState === "idle");
 
     const visual = selection();
-    visual.capture.screenshot = { ...visual.capture.screenshot, status: "captured", path: path.join(root, "captures", "selection.png"), width: 20, height: 20 };
+    visual.capture.screenshot = { ...visual.capture.screenshot, status: "captured", path: path.join(root, "captures", "selection.png") };
     await expect(host.send({ workspaceId: "workspace-1", text: "see this", behavior: "prompt", selections: [visual] })).rejects.toThrow(/cannot see image/i);
     expired = true;
     await host.send({ workspaceId: "workspace-1", text: "Expired authentication probe", behavior: "prompt", selections: [] });

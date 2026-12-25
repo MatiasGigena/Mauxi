@@ -53,9 +53,6 @@ const screenshotSchema = Type.Object({
     space: Type.Literal("preview-css-pixels"),
   }),
   path: Type.Optional(boundedString(4_096)),
-  width: Type.Optional(Type.Number()),
-  height: Type.Optional(Type.Number()),
-  capturedAt: Type.Optional(boundedString(64)),
   reason: Type.Optional(boundedString(1_024)),
 });
 
@@ -71,7 +68,6 @@ const ancestrySchema = Type.Object({
 export const captureSchema = Type.Object({
   selectionId: boundedString(128),
   documentGeneration: boundedString(128),
-  capturedAt: boundedString(64),
   url: boundedString(4_096),
   viewport: Type.Object({ width: numberIn(1, 10_000), height: numberIn(1, 10_000), deviceScaleFactor: numberIn(.25, 8) }),
   bounds: Type.Object({ x: numberIn(-100_000, 100_000), y: numberIn(-100_000, 100_000), width: numberIn(0, 100_000), height: numberIn(0, 100_000) }),

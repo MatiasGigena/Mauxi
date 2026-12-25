@@ -93,7 +93,7 @@ test.beforeEach(async ({ page }) => {
 
       if (state.fail) throw new Error("Synthetic capture failure");
 
-      return { path: `/test-capture-${index}.png`, width: 100, height: 100 };
+      return { path: `/test-capture-${index}.png` };
     };
 
     window.mauxi!.releaseCaptures = async paths => { state.released.push(...paths); };

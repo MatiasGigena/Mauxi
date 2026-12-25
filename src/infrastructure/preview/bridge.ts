@@ -339,7 +339,7 @@ async function describe(element: Element, selectionId: string) {
   const reason = unsupportedReason(element);
 
   return {
-    selectionId, documentGeneration: generation, capturedAt: new Date().toISOString(), url: boundedUrl(),
+    selectionId, documentGeneration: generation, url: boundedUrl(),
     viewport: { width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio },
     element: { tag: fingerprint.tag, label: labelOf(element, text, 1_024), role: element.getAttribute("role")?.slice(0, 128) ?? null, text, html: safeHtml(element) },
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, source,

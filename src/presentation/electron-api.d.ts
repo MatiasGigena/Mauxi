@@ -34,7 +34,7 @@ declare global {
       bridgeReady(input: { workspaceId: string; previewId: "desktop" | "mobile"; generation: string; url: string }): Promise<void>;
       resolveSource(input: { workspaceId: string; hint: string; lineNumber?: number | null; columnNumber?: number | null; locator?: { tag: string; testIds: string[] } }): Promise<{ filePath: string; fileFingerprint: string; lineNumber?: number; columnNumber?: number; method?: "react-grab" | "jsx-attribute" } | null>;
       resolveFixtureSource(input: { fixture: "vite" | "next"; hint: string; lineNumber?: number | null; columnNumber?: number | null; locator?: { tag: string; testIds: string[] } }): Promise<{ filePath: string; fileFingerprint: string; lineNumber?: number; columnNumber?: number; method?: "react-grab" | "jsx-attribute" } | null>;
-      capturePreview(input: { workspaceId?: string; previewId: string; selectionId?: string; x: number; y: number; width: number; height: number }): Promise<{ path: string; width: number; height: number }>;
+      capturePreview(input: { workspaceId?: string; previewId: string; selectionId?: string; x: number; y: number; width: number; height: number }): Promise<{ path: string }>;
       auditRun(input: AuditScope & { route: string }): Promise<AuditReport | null>;
       auditCancel(): Promise<void>;
       auditDiscover(input: AuditScope & { route: string }): Promise<RouteDiscovery | null>;

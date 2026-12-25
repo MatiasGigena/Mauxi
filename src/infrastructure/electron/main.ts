@@ -870,10 +870,8 @@ function registerIpc(): void {
     assertTrustedSender(event);
 
     if (manager.snapshot().active?.workspaceId !== active?.workspaceId) throw new Error("Workspace changed during capture");
-    const outputPath = captures.write(input.previewId, image.toPNG(), input.selectionId);
-    const size = image.getSize();
 
-    return { path: outputPath, width: size.width, height: size.height };
+    return { path: captures.write(input.previewId, image.toPNG(), input.selectionId) };
   });
 }
 
