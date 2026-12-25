@@ -31,14 +31,6 @@ export interface AgentMessageView {
   error?: boolean;
 }
 
-export interface AgentToolActivityView {
-  id: string;
-  name: string;
-  status: "running" | "done" | "error";
-  input?: string;
-  output?: string;
-}
-
 export interface AgentChangeFileView {
   path: string;
   kind: "create" | "modify" | "delete";
@@ -75,7 +67,6 @@ export interface AgentSnapshot {
 }
 
 export interface AgentDiagnostics {
-  tools: AgentToolActivityView[];
   changeSets: AgentChangeSetView[];
 }
 

@@ -15,7 +15,6 @@ import {
   SessionManager,
   SettingsManager,
   type AgentSession,
-  type AgentToolResult,
   type AgentSessionEvent,
   type AgentSessionRuntime,
   type CreateAgentSessionRuntimeFactory,
@@ -41,7 +40,6 @@ import {
   type AgentSnapshot,
   type AgentThinkingLevel,
   type AgentThinkingRequest,
-  type AgentToolActivityView,
   type AgentUndoRequest,
 } from "../../application/agent-contract";
 import { ChangeCoordinator } from "./change-coordinator";
@@ -101,16 +99,6 @@ function messageText(message: AgentMessage): string {
   for (const block of content) if (block.type === "text") texts.push(block.text);
 
   return texts.join("\n");
-}
-
-function boundedJson(value: AgentToolResult | AgentToolResult["details"], max = 12_000): string {
-  try {
-    const text = JSON.stringify(value, (key, item) => /(?:api.?key|password|secret|token|credential)/i.test(key) ? "[redacted]" : item, 2);
-
-    return text.length > max ? `${text.slice(0, max)}\n…` : text;
-  } catch {
-    return "Output could not be displayed.";
-  }
 }
 
 function classifyError(cause: unknown): NonNullable<AgentSnapshot["error"]> {
@@ -232,7 +220,6 @@ export class PiAgentHost {
   private unsubscribe?: () => void;
   private listeners = new Set<(event: AgentEvent) => void>();
   private providers: AgentProviderView[] = [];
-  private activities = new Map<string, AgentToolActivityView>();
   private pendingDialogs = new Map<string, PendingDialog>();
   private loginController?: AbortController;
   private runState: AgentRunState = "idle";
@@ -747,7 +734,6 @@ export class PiAgentHost {
 
   private async bindSession(session: AgentSession): Promise<void> {
     this.unsubscribe?.();
-    this.activities.clear();
     this.queuedChangeSets.splice(0); this.dequeuedBehavior = undefined;
     this.queued = { steering: 0, followUp: 0 };
     this.unsubscribe = session.subscribe((event) => this.onSessionEvent(event));
@@ -847,16 +833,6 @@ export class PiAgentHost {
         break;
       }
 
-      case "tool_execution_start":
-        this.activities.set(event.toolCallId, { id: event.toolCallId, name: event.toolName, status: "running", input: boundedJson(event.args) });
-        break;
-      case "tool_execution_update": {
-        const current = this.activities.get(event.toolCallId);
-
-        if (current) this.activities.set(event.toolCallId, { ...current, output: boundedJson(event.partialResult) });
-        break;
-      }
-
       case "tool_execution_end": {
         // Malformed arguments and commands the person denied never ran: let the model continue
         // without failing the run or revoking preview control. Browser actions stay fail-closed.
@@ -870,8 +846,6 @@ export class PiAgentHost {
           this.lastError = { kind: "runtime", message: `The ${event.toolName} operation failed. The agent received the details; partial changes may remain.` };
         }
 
-        const current = this.activities.get(event.toolCallId);
-        this.activities.set(event.toolCallId, { id: event.toolCallId, name: event.toolName, input: current?.input, output: boundedJson(event.result), status: event.isError ? "error" : "done" });
         break;
       }
 
@@ -973,7 +947,7 @@ export class PiAgentHost {
   }
 
   diagnostics(): AgentDiagnostics {
-    return { tools: [...this.activities.values()], changeSets: this.changes?.views() ?? [] };
+    return { changeSets: this.changes?.views() ?? [] };
   }
 
   async snapshot(): Promise<AgentSnapshot> {
