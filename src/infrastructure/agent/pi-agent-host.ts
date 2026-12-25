@@ -45,6 +45,7 @@ import { ChangeCoordinator } from "./change-coordinator";
 import { RESPONSIVE_WORKFLOW, visibleUserText, WORKING_MESSAGES, REQUEST_PREFIX } from "../../application/agent-guidance";
 import { BROWSER_OPERATIONS, type BrowserPort, type BrowserRequest, type BrowserActionTarget } from "../../application/browser-contract";
 import { hasErrorCode } from "../error-code";
+import { isInsideRoot } from "../inside-root";
 import { watchStreamIdle } from "./stream-watchdog";
 import { findingContext, formatRanges, type AuditReport, type AuditSiteReport } from "../../application/audit-contract";
 import { mergeRanges, SITE_ROUTE_LIMIT } from "../../application/audit-site";
@@ -634,9 +635,8 @@ export class PiAgentHost {
   private async resolveProjectPath(input: string): Promise<string> {
     const root = await realpath(this.cwd);
     const candidate = await realpath(path.resolve(root, input));
-    const relative = path.relative(root, candidate);
 
-    if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Path is outside the open project.");
+    if (!isInsideRoot(root, candidate)) throw new Error("Path is outside the open project.");
 
     return candidate;
   }
@@ -662,7 +662,7 @@ export class PiAgentHost {
       if (directory === canonicalRoot) break;
       const parent = path.dirname(directory);
 
-      if (parent === directory || !directory.startsWith(`${canonicalRoot}${path.sep}`)) break;
+      if (parent === directory || !isInsideRoot(canonicalRoot, directory)) break;
     }
 
     const candidates = [
@@ -682,11 +682,10 @@ export class PiAgentHost {
       if (!item) continue;
 
       if ("error" in item) throw item.error;
-      const relative = path.relative(canonicalRoot, item.canonical);
 
-      if (relative.startsWith("..") || path.isAbsolute(relative) || seen.has(item.canonical)) continue;
+      if (!isInsideRoot(canonicalRoot, item.canonical) || seen.has(item.canonical)) continue;
       seen.add(item.canonical);
-      inputs.push({ canonical: item.canonical, relative });
+      inputs.push({ canonical: item.canonical, relative: path.relative(canonicalRoot, item.canonical) });
     }
 
     const infos = await Promise.all(inputs.map(({ canonical }) => stat(canonical)));
@@ -1176,9 +1175,8 @@ export class PiAgentHost {
 
     return Promise.all(paths.map(async (file) => {
       const resolved = path.resolve(file);
-      const relative = path.relative(this.captureRoot, resolved);
 
-      if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("An attachment is outside Mauxi's capture directory.");
+      if (!isInsideRoot(this.captureRoot, resolved)) throw new Error("An attachment is outside Mauxi's capture directory.");
       const info = await stat(resolved);
 
       if (!info.isFile() || info.size > 10 * 1024 * 1024) throw new Error("An image attachment is invalid or too large.");

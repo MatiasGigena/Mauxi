@@ -86,6 +86,27 @@ describe("host-side command approval", () => {
     await expect(fingerprint({ executable: "cat", args: ["loop"], cwd })).resolves.toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("treats project entries whose names start with two dots as inside the project", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-path-boundary-")); temporary.push(root);
+    const project = path.join(root, "project"); await mkdir(path.join(project, "..foo"), { recursive: true });
+    await Promise.all([writeFile(path.join(root, "x"), "outside"), writeFile(path.join(project, "..foo", "build.js"), "one")]);
+    await symlink(path.join(root, "x"), path.join(project, "..escape"));
+    const host = new PiAgentHost("workspace-1", project, path.join(root, "profile"), path.join(root, "captures"));
+    const resolve = host["resolveProjectPath"].bind(host);
+    const cwd = await realpath(project);
+    await expect(resolve("..foo/build.js")).resolves.toBe(path.join(cwd, "..foo", "build.js"));
+
+    for (const outside of ["..", "../x", path.join(root, "x"), "..escape"]) await expect(resolve(outside)).rejects.toThrow(/outside the open project/);
+
+    // An approval covers the script the command runs: changing it must change the fingerprint.
+    const fingerprint = () => host["commandConfigurationFingerprint"]({ executable: "node", args: ["..foo/build.js", "../x"], cwd });
+    const approved = await fingerprint();
+    await writeFile(path.join(root, "x"), "changed outside");
+    expect(await fingerprint()).toBe(approved);
+    await writeFile(path.join(project, "..foo", "build.js"), "two");
+    expect(await fingerprint()).not.toBe(approved);
+  });
+
   it("does not spawn a command with an already aborted signal", async () => {
     const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-command-aborted-")); temporary.push(directory);
     const handle = await open(directory, "r");
