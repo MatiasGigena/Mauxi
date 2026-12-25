@@ -67,3 +67,21 @@ for (const { width, opens } of [{ width: 1050, opens: 0 }, { width: 1300, opens:
     await expect(panel).toHaveCount(opens);
   });
 }
+
+test("the width scope follows its preview when it is resized another way", async ({ page }) => {
+  await mockDesktop(page);
+  await captureAuditEvents(page);
+  await startProject(page);
+  await page.evaluate(report => window.auditEvents!.report(report), report);
+  const scope = page.getByRole("slider", { name: "Resize a live preview to a measured width" });
+  await scope.press("End");
+  await expect(scope).toHaveAttribute("aria-valuetext", /^1920 px, Desktop preview/);
+  await scope.press("Home");
+  await scope.press("ArrowRight");
+  await page.getByRole("button", { name: "Hide audit panel" }).click();
+  await page.getByRole("button", { name: "Fit everything in view" }).click();
+  await page.getByRole("button", { name: "Mobile actions", exact: true }).click();
+  await page.getByLabel("Width", { exact: true }).fill("600");
+  await page.getByRole("button", { name: "Apply viewport" }).click();
+  await expect(scope).toHaveAttribute("aria-valuetext", /^600 px, Mobile preview/);
+});

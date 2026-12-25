@@ -16,10 +16,10 @@ const covers = (finding: AuditFinding, width: number) => finding.ranges.some(([f
  * The width scope: a neutral ruler of the 320 to 1920 px sweep in the top bar. One mark per measured width, as tall as
  * the number of findings measured there, in neutral ink; only the finding being looked at (lit) shows its ranges in its
  * severity colour. It is also a slider: dragging along it or using the arrow keys resizes a live preview to a measured
- * width (onScrub). value: the width it shows as chosen.
+ * width (onScrub). value: the width of preview, the live preview it last resized.
  */
-export function WidthScope({ findings, lit, value, locked, onScrub }: {
-  findings: AuditFinding[]; lit: AuditFinding | null; value: number; locked: boolean; onScrub: (width: number, phase: "start" | "move" | "end") => void;
+export function WidthScope({ findings, lit, value, preview, locked, onScrub }: {
+  findings: AuditFinding[]; lit: AuditFinding | null; value: number; preview: string; locked: boolean; onScrub: (width: number, phase: "start" | "move" | "end") => void;
 }) {
   const widths = sweepWidths();
   const plot = useRef<HTMLDivElement>(null);
@@ -29,7 +29,6 @@ export function WidthScope({ findings, lit, value, locked, onScrub }: {
   const clamp = (index: number) => Math.max(0, Math.min(widths.length - 1, index));
   const index = clamp(widths.findIndex((width) => width >= value) === -1 ? widths.length - 1 : widths.findIndex((width) => width >= value));
   const here = findings.filter((finding) => covers(finding, value)).length;
-  const preview = value <= 1024 ? "Mobile" : "Desktop";
 
   /** The measured width nearest the pointer, on the log scale the scope is drawn in. */
   const under = (clientX: number) => {

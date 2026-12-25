@@ -132,8 +132,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** A tile brought into view for a closer look: the camera to return to and whether the peek opened the tile. */
   const [peek, setPeek] = useState<{ profileId: string; label: string; camera: Camera; opened: boolean } | null>(null);
-  /** The width last chosen on the width scope, and the live boards the sheet keeps its layout from while a drag lasts. */
-  const [scrub, setScrub] = useState<{ width: number; frozen: Artboard[] | null } | null>(null);
+  /** The preview the width scope last resized, and the live boards the sheet keeps its layout from while a drag lasts. */
+  const [scrub, setScrub] = useState<{ id: PreviewId; frozen: Artboard[] | null } | null>(null);
   /** A "Show at" highlight waiting for its preview to load a newer document than `stale` and settle at the finding's width. */
   const [showing, setShowing] = useState<{ id: PreviewId; route: string; stale: string | null; deadline: number; selector: string | null; label: string } | null>(null);
   const [attachedFindings, setAttachedFindings] = useState<AuditFindingContext[]>([]);
@@ -1146,7 +1146,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     }
 
     const id: PreviewId = width <= 1024 ? "mobile" : "desktop";
-    setScrub((current) => ({ width, frozen: phase === "end" ? null : current?.frozen ?? PREVIEW_IDS.map((preview) => layoutRef.current.boards[preview]) }));
+    setScrub((current) => ({ id, frozen: phase === "end" ? null : current?.frozen ?? PREVIEW_IDS.map((preview) => layoutRef.current.boards[preview]) }));
     setLayout((current) => {
       const restored = unfocus(current);
       const board = restored.boards[id];
@@ -1209,6 +1209,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     });
   }
 
+  const scoped = scrub?.id ?? "mobile";
   const statusText = active?.status === "failed" ? active.statusDetail : notice;
 
   const siteView = site.mode === "setup"
@@ -1227,7 +1228,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         try { await onClose(); } catch (error) { setClosing(false); throw error; }
       }} /> : <div className="brand"><img className="brand-mark" src={logo} alt="Mauxi" /></div>}
       {(audit || forming) && <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
-        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} onScrub={scrubTo} />}
+        value={layout.boards[scoped].width} preview={LABELS[scoped]} locked={browser.locked} onScrub={scrubTo} />}
       {!panelOpen && <button type="button" className="audit-launcher" aria-expanded={false} onClick={() => setPanelOpen(true)} title="Open the responsive audit" aria-label="Responsive audit">
         <ScanSearch size={16} aria-hidden="true" /><span className="audit-launcher-label">Responsive audit</span>{audit && <span className="audit-launcher-count" aria-hidden="true">{audit.summary.bug}</span>}
       </button>}
