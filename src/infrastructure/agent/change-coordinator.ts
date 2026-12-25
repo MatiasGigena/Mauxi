@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, utimes, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { sha256 } from "../instrumentation/journal";
 import type { AgentChangeFileView, AgentChangeSetView } from "../../application/agent-contract";
@@ -52,6 +52,7 @@ interface StoredChangeSet {
   files: FileRecord[];
   baseline?: Record<string, string>;
   baselineIncomplete?: boolean;
+  baselineStartedAt?: number;
   unexpectedPaths: string[];
   coverageWarnings: string[];
   errors: string[];
@@ -96,6 +97,7 @@ const StoredChangeSetSchema = Type.Object({
   files: Type.Array(FileRecordSchema),
   baseline: Type.Optional(Type.Record(Type.String(), Type.String())),
   baselineIncomplete: Type.Optional(Type.Boolean()),
+  baselineStartedAt: Type.Optional(Type.Number()),
   unexpectedPaths: Type.Array(Type.String()),
   coverageWarnings: Type.Array(Type.String()),
   errors: Type.Array(Type.String()),
@@ -121,6 +123,7 @@ interface FileSnapshot {
   hash: string | null;
   mode?: number;
   identity?: string;
+  ctimeMs?: number;
   metadata?: LinuxFileMetadata;
 }
 
@@ -372,6 +375,10 @@ export class ChangeCoordinator {
   }
 
   private async captureBaseline(set: StoredChangeSet): Promise<void> {
+    // Stamped by the filesystem, whose coarse clock can lag Date.now(). Preparing the request has already written this file.
+    const now = new Date();
+    await utimes(this.filePath, now, now);
+    set.baselineStartedAt = (await this.files.stat(this.filePath)).ctimeMs;
     const baseline = await this.scanWorkspace();
     set.baselineIncomplete = baseline.delete("<coverage-limit>");
     set.baseline = Object.fromEntries(baseline);
@@ -586,7 +593,7 @@ export class ChangeCoordinator {
 
         if (fileIdentity(await file.stat()) !== fileIdentity(info)) throw new Error(`File changed during metadata inspection: ${resolved.relative}`);
 
-        return { path: resolved.relative, content, hash: sha256(content), mode: info.mode, identity: fileIdentity(info), metadata };
+        return { path: resolved.relative, content, hash: sha256(content), mode: info.mode, identity: fileIdentity(info), ctimeMs: info.ctimeMs, metadata };
       } finally { await file.close(); }
     });
   }
@@ -598,6 +605,14 @@ export class ChangeCoordinator {
   private assertRequestBaseline(set: StoredChangeSet, before: FileSnapshot, existing?: FileRecord): void {
     if (existing) return;
     const baseline = set.baseline ?? {};
+
+    if (before.ctimeMs !== undefined && before.path.split("/").some((part) => EXCLUDED_DIRECTORIES.has(part))) {
+      // The scan skips these folders, so the inode change time, which programs cannot set back, stands in for the missing hash.
+      if (set.baselineStartedAt === undefined || before.ctimeMs >= set.baselineStartedAt) throw new Error(`File is in a folder that request checkpoints do not scan, and it changed after this request started: ${before.path}. Start a new request to edit it.`);
+
+      return;
+    }
+
     const covered = Object.prototype.hasOwnProperty.call(baseline, before.path) && !baseline[before.path]?.startsWith("unhashed:");
 
     if (set.baselineIncomplete && !covered) throw new Error(`File was outside this request's bounded baseline: ${before.path}. Start a new request after reducing project coverage.`);

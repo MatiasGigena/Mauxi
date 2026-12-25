@@ -411,6 +411,22 @@ describe("managed change checkpoints", () => {
     expect(await readFile(file, "utf8")).toContain("user changed");
   });
 
+  it.each(["edit", "delete"])("allows %s of an untouched file in a folder the scan skips, but not of one changed since", async (operation) => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/release/page.tsx"); await mkdir(path.dirname(file)); await writeFile(file, "before");
+    const late = path.join(root, "src/release/late.tsx"); await writeFile(late, "before");
+    // Let the filesystem's coarse clock tick, so these files are older than the baseline.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const id = await begin();
+    await writeFile(late, "before, then the user");
+    const apply = (name: string) => operation === "edit" ? changes.edit(name, "before", "agent") : changes.delete(name);
+    await expect(apply("src/release/late.tsx")).rejects.toThrow(/do not scan, and it changed after this request started/);
+    expect(await readFile(late, "utf8")).toBe("before, then the user");
+    await apply("src/release/page.tsx");
+    await changes.settle(); await changes.undo(id);
+    expect(await readFile(file, "utf8")).toBe("before");
+  });
+
   it("fails closed for paths omitted by an incomplete bounded baseline", async () => {
     const { root, changes, begin } = await setup();
     const largeGenerated = path.join(root, "000-large-generated.bin"); await writeFile(largeGenerated, ""); await truncate(largeGenerated, 21 * 1024 * 1024);
