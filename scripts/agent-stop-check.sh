@@ -7,7 +7,6 @@ set -u
 input=$(cat)
 case "$input" in *'"stop_hook_active":true'*|*'"stop_hook_active": true'*) exit 0;; esac
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
-[ -z "$(git status --porcelain 2>/dev/null)" ] && exit 0
 if ! out=$(npx oxlint --quiet 2>&1); then
   printf 'npm run lint fails; fix these before finishing (`npm run lint:fix` fixes spacing), then run `npm run check`:\n%s\n' "$out" >&2
   exit 2

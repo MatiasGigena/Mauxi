@@ -33,7 +33,7 @@ Rule applied as registered: B's T2 median beats C's by 2 and is not 2 below it o
 
 ## Recurring failure, converted to a check
 
-5 of 9 T2 runs fixed the bug but left lint errors (`require-readable-spacing`, and in one run `no-module-mocking` plus unjustified casts), in every condition, including B and C, whose `AGENTS.md` names `npm run check`. Prose did not prevent it, so `.claude/settings.json` now has a Stop hook (`scripts/agent-stop-check.sh`): when the tree has changes and `oxlint` fails, the agent gets the errors back once before it may stop.
+5 of 9 T2 runs fixed the bug but left lint errors (`require-readable-spacing`, and in one run `no-module-mocking` plus unjustified casts), in every condition, including B and C, whose `AGENTS.md` names `npm run check`. Prose did not prevent it, so `.claude/settings.json` now has a Stop hook (`scripts/agent-stop-check.sh`): when `oxlint` fails, the agent gets the errors back once before it may stop.
 
 An exploratory follow-up, not pre-registered: 3 more T2 runs on condition B with the hook all passed `npm run check` (16/16 mechanical each, `results/hook-followup-mechanical.json`), against 4/9 without it. In two of the three, the transcript shows the hook blocking and the agent fixing the lint.
 
