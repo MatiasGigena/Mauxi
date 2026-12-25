@@ -111,4 +111,21 @@ describe("agent run lifecycle", () => {
     const session = host["runtime"]!.session;
     expect(await session["_getSummarizationRequestAuth"](session.model!)).not.toHaveProperty("apiKey");
   });
+
+  it("does not time out a stream that delivers data the SDK turns into no events", async () => {
+    const { send, idle } = await setup((response) => {
+      start(response);
+      let sent = 0;
+
+      const timer = setInterval(() => {
+        if (sent++ < 20) response.write(chunk({ reasoning_details: [{ type: "reasoning.encrypted", id: `r${sent}`, data: "abc" }] }));
+        else { clearInterval(timer); response.end(`${chunk({ content: "Answer" })}${chunk({}, "stop")}data: [DONE]\n\n`); }
+      }, 50);
+
+      response.on("close", () => clearInterval(timer));
+    }, 500);
+
+    await send("think for a while");
+    expect((await idle()).messages.at(-1)?.text).toBe("Answer");
+  });
 });

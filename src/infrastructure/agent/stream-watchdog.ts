@@ -41,7 +41,17 @@ export function watchStreamIdle(runtime: ModelRuntime, idleMs: number): void {
     };
 
     arm();
-    const source = inner(model, context, { ...options, signal });
+
+    const source = inner(model, context, {
+      ...options, signal,
+      // Some provider data, such as encrypted reasoning, produces no stream event.
+      onProviderStreamEvent: (data, eventModel) => {
+        arm();
+
+        return options?.onProviderStreamEvent?.(data, eventModel);
+      },
+    });
+
     // SAFETY: providers return pi-ai's AssistantMessageEventStream, whose constructor takes no arguments;
     // pi-ai is not a direct dependency, so the class is reached through the instance.
     const output = new (source.constructor as new () => Stream)();
