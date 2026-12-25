@@ -54,6 +54,18 @@ function changeCoordinator(host: PiAgentHost) {
   return changes;
 }
 
+async function fakeModelProject() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-model-")); temporary.push(root);
+  const profile = path.join(root, "profile"); await mkdir(profile);
+  const project = path.join(root, "project"); await mkdir(project);
+  await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
+    fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
+  } }));
+  const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
+
+  return { project, host };
+}
+
 describe("agent request context", () => {
   it("keeps preview identity, source fingerprints and bounded DOM in one inspectable block", () => {
     const context = selectionContext([selection()]);
@@ -123,13 +135,7 @@ describe("bundled pi host", () => {
   });
 
   it("retires a request checkpoint whose activation fails instead of leaving it prepared", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-activation-")); temporary.push(root);
-    const profile = path.join(root, "profile"); await mkdir(profile);
-    const project = path.join(root, "project"); await mkdir(project);
-    await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
-      fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
-    } }));
-    const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
+    const { host } = await fakeModelProject();
 
     try {
       await host.initialize();
@@ -148,14 +154,8 @@ describe("bundled pi host", () => {
   });
 
   it("allows undo after a prompt is rejected before its run starts", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-undo-after-reject-")); temporary.push(root);
-    const profile = path.join(root, "profile"); await mkdir(profile);
-    const project = path.join(root, "project"); await mkdir(project);
+    const { project, host } = await fakeModelProject();
     await writeFile(path.join(project, "a.txt"), "before");
-    await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
-      fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
-    } }));
-    const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
 
     try {
       await host.initialize();
