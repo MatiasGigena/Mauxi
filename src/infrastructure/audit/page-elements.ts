@@ -76,7 +76,10 @@ export function elementTools() {
         path = path.replace(/^\[project\]\//, "").replace(/^webpack-internal:\/\/\/(?:\([^)]*\)\/)?\.?\/?/, "").replace(/^file:\/\//, "").replace(/^https?:\/\/[^/]+\//, "").replace(/\?.*$/, "");
 
         // Dev-server stack lines refer to transformed code, so only the file is kept as a hint.
-        if (/\.(?:[jt]sx?|mdx?)$/.test(path)) return clip(decodeURIComponent(path), 1_024);
+        if (!/\.(?:[jt]sx?|mdx?)$/.test(path)) continue;
+
+        // webpack does not escape a literal "%" in a file name.
+        try { return clip(decodeURIComponent(path), 1_024); } catch { return clip(path, 1_024); }
       }
 
       return null;

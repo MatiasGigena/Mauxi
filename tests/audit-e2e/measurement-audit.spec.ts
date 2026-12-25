@@ -119,3 +119,16 @@ test("keyboard focus inside a transparent ancestor is reported as invisible", as
   expect(result.active).toBe("transparent-focus");
   expect(result.measured.issues).toContainEqual(expect.objectContaining({ kind: "focus-not-visible", variant: "offscreen", element: expect.objectContaining({ testId: "transparent-focus" }) }));
 });
+
+test("a source file name with a literal percent sign is kept as the source hint", async ({ page }) => {
+  await page.setContent('<button data-testid="percent">Save</button>');
+  await page.addScriptTag({ content: browserSource });
+
+  const measurement = await page.evaluate(() => {
+    Object.assign(document.querySelector("button")!, { __reactFiber$test: { _debugStack: { stack: "Error\n    at Home (webpack-internal:///(app-pages-browser)/./src/100%.tsx:12:5)" }, _debugOwner: { name: "Home" } } });
+
+    return window.auditMeasurement.measurePage({ full: false, maxElements: 6_000, targets: ["button"] }, window.auditMeasurement.elementTools());
+  });
+
+  expect(measurement.targets?.[0]?.source).toEqual({ component: "Home", file: "src/100%.tsx", line: null });
+});
