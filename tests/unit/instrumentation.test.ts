@@ -1,21 +1,24 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { applyIntegration, cleanupIntegration, createIntegrationPlan, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
 
 const execFileAsync = promisify(execFile);
+const directories: string[] = [];
+
+afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
 
 const config = `import { defineConfig } from "vite";\nexport default defineConfig(({ command }) => ({\n  plugins: [\n    // Mauxi development integration is inserted here.\n  ],\n}));\n`;
 
 async function setup() {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-instrumentation-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-instrumentation-")); directories.push(directory);
   const root = path.join(directory, "project");
   const journalDirectory = path.join(directory, "journals");
-  await import("node:fs/promises").then(({ mkdir }) => mkdir(root));
+  await mkdir(root);
   await writeFile(path.join(root, "vite.config.ts"), config);
   const bridgeEntry = path.join(directory, "bridge.ts");
   await writeFile(bridgeEntry, "globalThis.__proofBridge = true;\n");

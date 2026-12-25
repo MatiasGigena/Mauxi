@@ -13,36 +13,38 @@ import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
 
 const servers: Array<ReturnType<typeof createServer>> = [];
+const roots: string[] = [];
 const ServerAddress = Type.Object({ port: Type.Integer() });
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 async function temporaryRoot(): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), "mauxi-project-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-project-")); roots.push(root);
+
+  return root;
 }
 
 describe("static project discovery", () => {
   it("approves a local start path and rejects paths that can change the preview origin", async () => {
     const root = await temporaryRoot();
 
-    try {
-      await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
-      const manifest = { scripts: { dev: "vite" }, dependencies: { react: "19", vite: "7" }, mauxi: { startPath: "/login" } };
-      const file = path.join(root, "package.json");
-      await writeFile(file, JSON.stringify(manifest));
-      const login = (await discoverProject(root)).plans[0];
-      expect(login.startPath).toBe("/login");
-      expect(login.diagnostics.some(item => item.code === "invalid-start-path")).toBe(false);
-      await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath: "/dashboard" } }));
-      expect((await discoverProject(root)).plans[0].id).not.toBe(login.id);
+    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
+    const manifest = { scripts: { dev: "vite" }, dependencies: { react: "19", vite: "7" }, mauxi: { startPath: "/login" } };
+    const file = path.join(root, "package.json");
+    await writeFile(file, JSON.stringify(manifest));
+    const login = (await discoverProject(root)).plans[0];
+    expect(login.startPath).toBe("/login");
+    expect(login.diagnostics.some(item => item.code === "invalid-start-path")).toBe(false);
+    await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath: "/dashboard" } }));
+    expect((await discoverProject(root)).plans[0].id).not.toBe(login.id);
 
-      for (const startPath of ["https://example.com", "//example.com", "/\\example.com", "/\n/example.com", "/login?token=secret", "/login#token", 42]) {
-        await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath } }));
-        expect((await discoverProject(root)).plans[0].diagnostics).toContainEqual(expect.objectContaining({ code: "invalid-start-path", level: "error" }));
-      }
-    } finally { await rm(root, { recursive: true, force: true }); }
+    for (const startPath of ["https://example.com", "//example.com", "/\\example.com", "/\n/example.com", "/login?token=secret", "/login#token", 42]) {
+      await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath } }));
+      expect((await discoverProject(root)).plans[0].diagnostics).toContainEqual(expect.objectContaining({ code: "invalid-start-path", level: "error" }));
+    }
   });
   it("finds a supported Vite plan without evaluating its config", async () => {
     const root = await temporaryRoot();
@@ -65,27 +67,23 @@ describe("static project discovery", () => {
   it("offers only Vite development scripts, not build or preview scripts", async () => {
     const root = await temporaryRoot();
 
-    try {
-      await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
-      await writeFile(path.join(root, "package.json"), JSON.stringify({
-        scripts: { dev: "vite", build: "tsc -b && vite build", preview: "vite preview --port 4173", optimize: "vite optimize", serve: "vite serve --host 127.0.0.1" },
-        dependencies: { react: "19", vite: "7" },
-      }));
-      const result = await discoverProject(root);
-      expect(result.plans.map(plan => plan.scriptName)).toEqual(["dev", "serve"]);
-    } finally { await rm(root, { recursive: true, force: true }); }
+    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
+    await writeFile(path.join(root, "package.json"), JSON.stringify({
+      scripts: { dev: "vite", build: "tsc -b && vite build", preview: "vite preview --port 4173", optimize: "vite optimize", serve: "vite serve --host 127.0.0.1" },
+      dependencies: { react: "19", vite: "7" },
+    }));
+    const result = await discoverProject(root);
+    expect(result.plans.map(plan => plan.scriptName)).toEqual(["dev", "serve"]);
   });
 
   it("requires a new approval when next.config.mts changes", async () => {
     const root = await temporaryRoot();
 
-    try {
-      await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev" }, dependencies: { next: "16.0.0" } }));
-      await writeFile(path.join(root, "next.config.mts"), "export default {};\n");
-      const { id } = (await discoverProject(root)).plans[0];
-      await writeFile(path.join(root, "next.config.mts"), "export default { reactStrictMode: true };\n");
-      expect((await discoverProject(root)).plans[0].id).not.toBe(id);
-    } finally { await rm(root, { recursive: true, force: true }); }
+    await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev" }, dependencies: { next: "16.0.0" } }));
+    await writeFile(path.join(root, "next.config.mts"), "export default {};\n");
+    const { id } = (await discoverProject(root)).plans[0];
+    await writeFile(path.join(root, "next.config.mts"), "export default { reactStrictMode: true };\n");
+    expect((await discoverProject(root)).plans[0].id).not.toBe(id);
   });
 
   it("does not run a repository-configured FSMonitor hook during discovery", async () => {
@@ -263,7 +261,7 @@ it("keeps failed setup visible when an owned file is missing but its journal exi
     expect(journal.state).not.toBe("clean");
     await writeFile(path.join(journal.runtime!.path, "owner"), journal.runtime!.token);
     await manager.close();
-  } finally { await manager.close().catch(() => undefined); await rm(root, { recursive: true, force: true }); }
+  } finally { await manager.close().catch(() => undefined); }
 });
 
 it("waits for an in-flight setup before closing instead of cleaning up concurrently", async () => {
@@ -317,7 +315,7 @@ it("waits for an in-flight setup before closing instead of cleaning up concurren
     expect((await store.list())[0].state).toBe("clean");
     expect(await readFile(path.join(root, "vite.config.ts"), "utf8")).not.toContain("mauxi-owned:start");
     await expect(access(path.join(root, ".mauxi", "bridge.js"))).rejects.toThrow();
-  } finally { await manager.close().catch(() => undefined); await rm(root, { recursive: true, force: true }); }
+  } finally { await manager.close().catch(() => undefined); }
 });
 
 it("shares one cleanup when the project is closed and the app quits at the same time", async () => {
@@ -350,5 +348,5 @@ it("shares one cleanup when the project is closed and the app quits at the same 
     expect(writes.filter((state) => state === "clean")).toHaveLength(1);
     expect((await store.list())[0].state).toBe("clean");
     expect(await readFile(path.join(root, "vite.config.ts"), "utf8")).not.toContain("mauxi-owned:start");
-  } finally { await manager.close().catch(() => undefined); await rm(root, { recursive: true, force: true }); }
+  } finally { await manager.close().catch(() => undefined); }
 });
