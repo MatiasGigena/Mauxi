@@ -69,7 +69,7 @@ For the two previews of an approved local project, Mauxi adapts response headers
 
 ## Select elements
 
-**Select** enables hit testing without activating the page beneath it. **Up/Down** refines the DOM child/parent path; **[ / ]** cycles overlapping targets; **Enter** attaches the target; **Escape** exits. DOM ancestry and React ownership are shown separately.
+**Select** enables hit testing without activating the page beneath it. **Up/Down** moves to the DOM parent/child; **[ / ]** cycles overlapping targets; **Enter** attaches the target; **Escape** exits. DOM ancestry and React ownership are shown separately.
 
 Desktop/mobile picks accumulate as distinct removable attachments, with bounded/redacted DOM, styles, route, viewport, source hints, and clipped screenshot context. Source hints are verified against canonical project paths, an unambiguous parsed JSX match inside the selected test-ID anchor, and a file fingerprint; ambiguous or dependency-only locations are not presented as verified application source.
 
