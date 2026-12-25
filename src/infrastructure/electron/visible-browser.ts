@@ -37,7 +37,7 @@ const ConsoleScalar = Type.Union([Type.String(), Type.Number()]);
 
 type FrameTreeNode = Static<typeof FrameTree>["frameTree"];
 
-interface BoundTarget extends BrowserTarget { frameId: string; loaderId: string; context?: number; backendNodeId: number; bootstrapUrl: string }
+interface BoundTarget extends BrowserTarget { frameId: string; loaderId: string; context?: number; bootstrapUrl: string }
 
 export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
   private bound = new Map<PreviewId, BoundTarget>();
@@ -48,13 +48,13 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
   private dead = false;
   private hovered: Array<{ nodeId: number; sessionId?: string }> = [];
   constructor(private window: BrowserWindow, readonly workspaceId: string, private origin: string, private root: string, private invalidate: (reason: string) => void) {}
-  private async send(method: string, params: CdpParams = {}, sessionId?: string): Promise<void> {
+  private async send(method: string, params: CdpParams = {}, sessionId?: string) {
     if (this.dead || this.window.isDestroyed()) throw new Error("Visible browser disconnected");
-    await this.window.webContents.debugger.sendCommand(method, params, sessionId);
+
+    return this.window.webContents.debugger.sendCommand(method, params, sessionId);
   }
   private async query<T extends TSchema>(schema: T, method: string, params: CdpParams = {}, sessionId?: string): Promise<Static<T>> {
-    if (this.dead || this.window.isDestroyed()) throw new Error("Visible browser disconnected");
-    const result = await this.window.webContents.debugger.sendCommand(method, params, sessionId);
+    const result = await this.send(method, params, sessionId);
 
     if (!Value.Check(schema, result)) throw new Error(`Unexpected ${method} response`);
 
@@ -128,7 +128,7 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
         const owner = await this.query(FrameOwner, "DOM.getFrameOwner", { frameId: child.frame.id });
         const { node } = await this.query(DescribedNode, "DOM.describeNode", { backendNodeId: owner.backendNodeId });
 
-        return node.nodeName === "IFRAME" ? { owner, attrs: node.attributes ?? [] } : null;
+        return node.nodeName === "IFRAME" ? node.attributes ?? [] : null;
       } catch { return null; }
     }));
 
@@ -136,11 +136,9 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
 
     for (const [index, child] of children.entries()) {
       const frame = child.frame;
-      const described = owners[index];
+      const attrs = owners[index];
 
-      if (!described) continue;
-      const { owner, attrs } = described;
-
+      if (!attrs) continue;
       const attributes = new Map<string, string>();
 
       for (let i = 0; i < attrs.length; i += 2) attributes.set(attrs[i], attrs[i+1]);
@@ -156,7 +154,7 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
 
       if (!old || old.frameId !== frame.id || old.loaderId !== frame.loaderId || old.url !== frame.url) {
         if (old) this.invalidate("Current preview document changed");
-        this.bound.set(previewId, { workspaceId: this.workspaceId, previewId, documentId: randomUUID(), url: frame.url, frameId: frame.id, loaderId: frame.loaderId, backendNodeId: owner.backendNodeId, bootstrapUrl: attributes.get("src") ?? frame.url });
+        this.bound.set(previewId, { workspaceId: this.workspaceId, previewId, documentId: randomUUID(), url: frame.url, frameId: frame.id, loaderId: frame.loaderId, bootstrapUrl: attributes.get("src") ?? frame.url });
       }
     }
 
@@ -226,7 +224,6 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
       const route = supportedRoute(request.route!, this.origin);
 
       if (!route) throw new Error("Unsupported origin, action or callback route");
-      signal.throwIfAborted();
       const destination = new URL(route, this.origin), bootstrap = new URL(target.bootstrapUrl, this.origin);
 
       for (const key of BRIDGE_PARAMS) { const value = bootstrap.searchParams.get(key);

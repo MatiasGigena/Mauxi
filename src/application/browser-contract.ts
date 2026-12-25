@@ -1,4 +1,4 @@
-import { Type, type TSchema } from "typebox";
+import { Type } from "typebox";
 import { Check } from "typebox/schema";
 import type { PreviewId } from "./preview-contract";
 
@@ -69,27 +69,14 @@ const requestFields = {
 
 const allowedKeys = Object.keys(requestFields);
 
-const requestSchema = Type.Object(requestFields, { additionalProperties: false });
+const allowedKeysSchema = Type.Refine(Type.Object({}), (value) => Object.keys(value).every((key) => allowedKeys.includes(key)));
 
-const requestChecks: [schema: TSchema, message: string][] = [
-  [Type.Object({}), "Invalid browser request"],
-  [Type.Refine(Type.Object({}), (value) => Object.keys(value).every((key) => allowedKeys.includes(key))), "Unsupported browser capability"],
-  [Type.Object({ workspaceId: requestFields.workspaceId }), "Invalid workspaceId"],
-  [Type.Object({ documentId: requestFields.documentId }), "Invalid documentId"],
-  [Type.Object({ url: requestFields.url }), "Invalid url"],
-  [Type.Object({ previewId: requestFields.previewId }), "Invalid preview"],
-  [Type.Object({ generation: requestFields.generation, operation: requestFields.operation }), "Invalid browser operation"],
-  [Type.Object({ target: requestFields.target }), "Invalid target"],
-  [Type.Object({ text: requestFields.text }), "Invalid text"],
-  [Type.Object({ route: requestFields.route }), "Invalid route"],
-  [Type.Object({ x: requestFields.x }), "Invalid x"],
-  [Type.Object({ y: requestFields.y }), "Invalid y"],
-];
+const requestSchema = Type.Object(requestFields);
 
 const targetedOperations: BrowserOperation[] = ["click", "type", "hover", "source"];
 
 export function assertBrowserRequest(value: unknown): asserts value is BrowserRequest {
-  for (const [schema, message] of requestChecks) if (!Check(schema, value)) throw new Error(message);
+  if (!Check(allowedKeysSchema, value)) throw new Error("Unsupported browser capability");
 
   if (!Check(requestSchema, value)) throw new Error("Invalid browser request");
 
