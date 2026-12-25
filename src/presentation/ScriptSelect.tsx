@@ -17,6 +17,7 @@ export function ScriptSelect({ plans, value, disabled, open, keyboard, onChange,
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const activeFromPointer = useRef(false);
   const typeahead = useRef({ text: "", time: 0 });
   const id = useId();
   const selected = plans.find(plan => plan.id === value);
@@ -28,6 +29,7 @@ export function ScriptSelect({ plans, value, disabled, open, keyboard, onChange,
   function show(fromKeyboard: boolean, index = Math.max(0, plans.findIndex(plan => plan.id === value))) {
     if (unavailable) return;
     typeahead.current = { text: "", time: 0 };
+    activeFromPointer.current = false;
     setActive(index); onOpenChange(true, fromKeyboard);
   }
 
@@ -54,7 +56,7 @@ export function ScriptSelect({ plans, value, disabled, open, keyboard, onChange,
   useLayoutEffect(() => {
     const option = document.getElementById(activeId);
 
-    if (!expanded || !option || !list.current) return;
+    if (!expanded || activeFromPointer.current || !option || !list.current) return;
     const itemBounds = option.getBoundingClientRect();
     const listBounds = list.current.getBoundingClientRect();
 
@@ -74,6 +76,8 @@ export function ScriptSelect({ plans, value, disabled, open, keyboard, onChange,
     if (event.key === "Tab") { if (expanded) onOpenChange(false, true);
 
     return; }
+
+    activeFromPointer.current = false;
 
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault(); event.stopPropagation();
@@ -114,7 +118,7 @@ export function ScriptSelect({ plans, value, disabled, open, keyboard, onChange,
       <div ref={list} className="script-select-options" id={`${id}-list`} role="listbox" aria-labelledby={`${id}-label`}>
         {plans.map((plan, index) => <div key={plan.id} role="option" id={`${id}-option-${index}`} className="script-select-option"
           aria-selected={plan.id === value} aria-label={`${plan.commandDisplay} (${plan.appRoot})`} title={plan.appRoot} data-active={index === activeIndex}
-          onPointerMove={event => { if (event.pointerType === "mouse") setActive(index); }}
+          onPointerMove={event => { if (event.pointerType === "mouse") { activeFromPointer.current = true; setActive(index); } }}
           onMouseDown={event => event.preventDefault()} onClick={event => choose(plan.id, event.detail === 0)}>
           <code>{plan.commandDisplay}</code>{plan.id === value && <Check size={15} aria-hidden="true" />}
         </div>)}
