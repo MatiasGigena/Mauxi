@@ -1,4 +1,5 @@
 import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
+import type { ChatDelta } from "../helpers/fake-provider";
 import { BrowserTargetSchema } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
@@ -19,12 +20,6 @@ const BrowserTargetsSchema = Type.Object({ generation: Type.Number(), targets: T
 const UntrustedIpcSchema = Type.Array(Type.Object({ channel: Type.String(), rejected: Type.Boolean() }));
 
 type ChatRequest = Static<typeof ChatRequestSchema>;
-
-interface ChatDelta {
-  role?: "assistant";
-  content?: string;
-  tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }>;
-}
 
 interface PackageEvidence {
   artifact: string;

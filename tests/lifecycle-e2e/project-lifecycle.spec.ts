@@ -3,6 +3,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isPortOccupied } from "../../src/infrastructure/project/dev-process";
 
 let application: ElectronApplication;
 let page: Page;
@@ -10,13 +11,6 @@ let originalConfig = "";
 let state = "";
 const root = path.resolve(".");
 const configPath = path.resolve("fixtures/vite/vite.config.ts");
-
-async function portIsFree(): Promise<boolean> {
-  try { await fetch("http://127.0.0.1:45173", { signal: AbortSignal.timeout(500) });
-
-  return false; }
-  catch { return true; }
-}
 
 test.beforeAll(async () => {
   originalConfig = await readFile(configPath, "utf8");
@@ -66,7 +60,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   }));
 
   expect(storage.workspace).not.toBe(storage.shellDefault);
-  expect(await portIsFree()).toBe(false);
+  expect(await isPortOccupied(45173)).toBe(true);
 
   await toggleRoutes(page, true);
   await page.getByRole("button", { name: "Move Mobile artboard with arrow keys" }).focus();
@@ -85,7 +79,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await closeProject(page);
   page = await welcomeWindow;
   await expect(page.getByRole("button", { name: "Open Project" })).toBeVisible();
-  await expect.poll(portIsFree, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => isPortOccupied(45173), { timeout: 10_000 }).toBe(false);
 
   const cleaned = await readFile(configPath, "utf8");
   expect(cleaned).not.toContain("mauxi-owned:start preview-bridge");
@@ -107,5 +101,5 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   const secondWelcome = application.waitForEvent("window");
   await closeProject(page);
   page = await secondWelcome;
-  await expect.poll(portIsFree, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => isPortOccupied(45173), { timeout: 10_000 }).toBe(false);
 });
