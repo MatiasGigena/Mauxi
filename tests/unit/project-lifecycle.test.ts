@@ -2,8 +2,6 @@ import { createServer } from "node:http";
 import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
@@ -11,10 +9,10 @@ import { discoverProject, validateStartPath } from "../../src/infrastructure/pro
 import { availablePort, environmentForExecutable, isPortOccupied, waitForHttp } from "../../src/infrastructure/project/dev-process";
 import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-resolver";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
+import { listen } from "../helpers/listen";
 
 const servers: Array<ReturnType<typeof createServer>> = [];
 const roots: string[] = [];
-const ServerAddress = Type.Object({ port: Type.Integer() });
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
@@ -135,11 +133,8 @@ describe("ownership and source boundaries", () => {
     });
 
     servers.push(server);
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("Missing test port");
-    await waitForHttp(`http://127.0.0.1:${address.port}`, 4_000, () => false, ".mauxi/bridge.js");
+    const port = await listen(server);
+    await waitForHttp(`http://127.0.0.1:${port}`, 4_000, () => false, ".mauxi/bridge.js");
     expect(requests).toBe(3);
   });
   it("prepends a discovered package manager directory to the child PATH", () => {
@@ -158,20 +153,17 @@ describe("ownership and source boundaries", () => {
   it("starts on a free port beside an unrelated server and leaves that server running on close", async () => {
     const server = createServer((_request, response) => response.end("unrelated"));
     servers.push(server);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("Missing test port");
-    expect(await isPortOccupied(address.port)).toBe(true);
-    const { root, manager } = await startableProject(address.port);
+    const port = await listen(server);
+    expect(await isPortOccupied(port)).toBe(true);
+    const { root, manager } = await startableProject(port);
 
     try {
       const discovery = await manager.inspect(root);
       const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
-      expect(active.origin).not.toBe(`http://127.0.0.1:${address.port}`);
+      expect(active.origin).not.toBe(`http://127.0.0.1:${port}`);
     } finally { await manager.close(); }
 
-    expect(await fetch(`http://127.0.0.1:${address.port}`).then((response) => response.text())).toBe("unrelated");
+    expect(await fetch(`http://127.0.0.1:${port}`).then((response) => response.text())).toBe("unrelated");
     expect(await readFile(path.join(root, "vite.config.ts"), "utf8")).not.toContain("mauxi-owned:start");
   });
 

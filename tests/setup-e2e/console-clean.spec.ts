@@ -3,6 +3,7 @@
 // Live run: MAUXI_LIVE_AUTH=<pi auth.json with openai-codex> npx playwright test --config playwright.setup.config.ts console-clean
 import { closeProject } from "../helpers/workspace-controls";
 import { chunk, text, toolCall } from "../helpers/fake-provider";
+import { listen } from "../helpers/listen";
 import { _electron as electron, expect, test, type ElectronApplication, type Page, type TestInfo } from "@playwright/test";
 import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -38,7 +39,6 @@ const TOOL_PROMPT = "Use workspace_read on package.json and reply with only its 
 const COMMAND_PROMPT = "Use workspace_command to run node with the single argument --version, then reply with only its output.";
 const DENY_PROMPT = "Use workspace_command to run node with the single argument --version. If it is not executed, reply with only: skipped.";
 const ChatRequestSchema = Type.Object({ messages: Type.Array(Type.Object({ role: Type.String(), content: Type.Unknown() })) });
-const AddressSchema = Type.Object({ port: Type.Number() });
 
 type Shot = (page: Page, name: string) => Promise<void>;
 
@@ -215,8 +215,7 @@ for (const renderer of ["dev", "packaged"] as const) {
 
       return; }
 
-      await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-      const { port } = Value.Parse(AddressSchema, server.address());
+      const port = await listen(server);
       await writeFile(path.join(directory, "models.json"), JSON.stringify({ providers: { [model.provider]: {
         baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "local-placeholder", api: "openai-completions",
         models: [{ id: model.id, name: model.name, reasoning: false, input: ["text", "image"], contextWindow: 100_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],

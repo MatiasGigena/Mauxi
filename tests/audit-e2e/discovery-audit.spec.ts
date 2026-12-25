@@ -1,12 +1,10 @@
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { build } from "esbuild";
-import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import type { RouteDiscovery } from "../../src/application/audit-contract";
 import type { DiscoveryRequest } from "../../src/infrastructure/audit/route-discovery";
+import { listen } from "../helpers/listen";
 
 declare global { var auditDiscovery: (request: DiscoveryRequest) => Promise<RouteDiscovery>; }
 
@@ -25,10 +23,7 @@ test("plain and SVG page links are discovered, even when the same route also has
     else response.end("<h1>Chapter</h1>");
   });
 
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = Value.Parse(Type.Object({ port: Type.Integer() }), server.address());
-  const origin = `http://127.0.0.1:${address.port}`;
+  const origin = `http://127.0.0.1:${await listen(server)}`;
   const entry = testInfo.outputPath("discovery.mjs");
   let application: ElectronApplication | undefined;
 

@@ -1,23 +1,18 @@
 import { closeProject, startProject } from "../helpers/workspace-controls";
+import { listen } from "../helpers/listen";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
-
-const ListeningAddressSchema = Type.Object({ port: Type.Number() });
 
 test("only the two approved previews may override embedding headers", async ({}, testInfo) => {
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-frame-headers-"));
   const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-frame-profile-"));
   const foreign = createServer((_request, response) => response.end("FOREIGN DOCUMENT"));
-  await new Promise<void>(resolve => foreign.listen(0, "127.0.0.1", resolve));
-  const foreignOrigin = `http://127.0.0.1:${Value.Parse(ListeningAddressSchema, foreign.address()).port}`;
+  const foreignOrigin = `http://127.0.0.1:${await listen(foreign)}`;
   const reserve = createServer();
-  await new Promise<void>(resolve => reserve.listen(0, "127.0.0.1", resolve));
-  const { port } = Value.Parse(ListeningAddressSchema, reserve.address());
+  const port = await listen(reserve);
   await new Promise<void>(resolve => reserve.close(() => resolve()));
   const origin = `http://127.0.0.1:${port}`;
   const csp = "object-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'";

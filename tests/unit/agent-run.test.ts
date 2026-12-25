@@ -2,13 +2,12 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { ARTIFACT_LIMITS } from "../../src/infrastructure/storage/artifact-budget";
 import type { ChatDelta } from "../helpers/fake-provider";
+import { listen } from "../helpers/listen";
 
 type Reply = (response: ServerResponse, request: number, body: string) => void;
 
@@ -35,9 +34,8 @@ async function setup(reply: Reply, streamIdleMs?: number) {
     request.on("end", () => { bodies.push(body); reply(response, bodies.length, body); });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = await listen(server);
   cleanups.push(() => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }));
-  const { port } = Value.Parse(Type.Object({ port: Type.Integer() }), server.address());
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-agent-run-")); cleanups.push(() => rm(root, { recursive: true, force: true }));
   const profile = path.join(root, "profile"); await mkdir(profile);
   const project = path.join(root, "project"); await mkdir(project);

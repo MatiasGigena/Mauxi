@@ -10,10 +10,10 @@ import type { StoredSelection } from "../../src/application/selection-state";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { selectionCapture } from "../fixtures/selection";
 import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
+import { listen } from "../helpers/listen";
 
 const temporary: string[] = [];
 const servers: Server[] = [];
-const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Optional(Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) }))) });
 const PROVIDER_CREDENTIAL = /^(AWS_|ANTHROPIC_|GOOGLE_APPLICATION_CREDENTIALS$|CLOUDFLARE_)|_(API_KEY|TOKEN)$/;
 
@@ -248,15 +248,12 @@ describe("bundled pi host", () => {
     });
 
     servers.push(server);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("Fake provider did not bind");
+    const port = await listen(server);
 
     const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-agent-")); temporary.push(root);
     const profile = path.join(root, "profile"); await mkdir(profile, { recursive: true });
     await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: {
-      baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "fake-initial-secret", api: "openai-completions",
+      baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "fake-initial-secret", api: "openai-completions",
       models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     } } }));
     const host = new PiAgentHost("workspace-1", process.cwd(), profile, path.join(root, "captures"));

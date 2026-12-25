@@ -3,14 +3,11 @@ import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { BrowserControl } from "../../src/application/browser-control";
 import type { BrowserRequest, BrowserTarget } from "../../src/application/browser-contract";
 import type { ChatDelta } from "../helpers/fake-provider";
-
-const ServerAddress = Type.Object({ port: Type.Integer() });
+import { listen } from "../helpers/listen";
 
 it.each(["model-error", "stop", "disconnect"])("real SDK browser tool plumbing returns control after %s without a paid model", async scenario => {
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-browser-sdk-"));
@@ -54,11 +51,8 @@ it.each(["model-error", "stop", "disconnect"])("real SDK browser tool plumbing r
     });
   });
 
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-
-  if (!Value.Check(ServerAddress, address)) throw new Error("No server");
-  await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: { baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "fake-local-only", api: "openai-completions", models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text", "image"], contextWindow: 100_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] } } }));
+  const port = await listen(server);
+  await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "fake-local-only", api: "openai-completions", models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text", "image"], contextWindow: 100_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] } } }));
   host = new PiAgentHost("test", project, profile, path.join(root, "captures"), undefined, browser);
   let dialog = false; let finished = false; let approvalMessage = ""; let approvalOperation = "";
 

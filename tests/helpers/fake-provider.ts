@@ -6,6 +6,7 @@ import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { entryAuditSettled } from "./entry-audit";
+import { listen } from "./listen";
 import { startProject } from "./workspace-controls";
 
 export interface ChatDelta {
@@ -66,8 +67,7 @@ export async function launch(replies: (request: number) => Reply, { env, startPa
     request.on("end", () => { requests.push(body); replies(requests.length)(response, requests.length); });
   });
 
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const { port } = Value.Parse(Type.Object({ port: Type.Number() }), server.address());
+  const port = await listen(server);
   const profile = path.join(state, "config", "Mauxi", "pi-profile");
   await mkdir(profile, { recursive: true });
   await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { "recovery-local": {

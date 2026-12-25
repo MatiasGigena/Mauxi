@@ -1,13 +1,12 @@
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createServer, type Server } from "node:http";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
+import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { availablePort, waitForHttp } from "../../src/infrastructure/project/dev-process";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
+import { listen } from "../helpers/listen";
 
 async function viteProject(name: string, heading: string, config = "export default { plugins: [] };\n") {
   const parent = path.resolve("test-results");
@@ -99,18 +98,11 @@ it("starts a Vite project whose initial route redirects to a local directory ind
   }
 }, 15_000);
 
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
-  const address = Value.Parse(Type.Object({ port: Type.Integer() }), server.address());
-
-  return `http://127.0.0.1:${address.port}`;
-}
-
 it.each(["external", "credentials", "loop"])("refuses %s redirects while proving preview readiness", async kind => {
   const requests: string[] = [];
   let externalRequests = 0;
   const external = createServer((_request, response) => { externalRequests++; response.end(".mauxi/bridge.js"); });
-  const externalOrigin = await listen(external);
+  const externalOrigin = `http://127.0.0.1:${await listen(external)}`;
   let origin = "";
 
   const server = createServer((request, response) => {
@@ -124,7 +116,7 @@ it.each(["external", "credentials", "loop"])("refuses %s redirects while proving
     response.writeHead(302, { Location: location }); response.end();
   });
 
-  origin = await listen(server);
+  origin = `http://127.0.0.1:${await listen(server)}`;
   const started = Date.now();
 
   try {

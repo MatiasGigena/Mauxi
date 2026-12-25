@@ -1,5 +1,6 @@
 import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
 import type { ChatDelta } from "../helpers/fake-provider";
+import { listen } from "../helpers/listen";
 import { BrowserTargetSchema } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
@@ -138,12 +139,11 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
     });
   });
 
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = Value.Parse(Type.Object({ port: Type.Number() }), server.address());
+  const port = await listen(server);
   const profile = path.join(env.XDG_CONFIG_HOME, "Mauxi", "pi-profile");
   await mkdir(profile, { recursive: true });
   await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { "alpha-local": {
-    baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "local-placeholder", api: "openai-completions",
+    baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "local-placeholder", api: "openai-completions",
     models: [{ id: "alpha", name: "Alpha local fake", reasoning: false, input: ["text", "image"], contextWindow: 100_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
   } } }));
   let app: ElectronApplication | undefined;

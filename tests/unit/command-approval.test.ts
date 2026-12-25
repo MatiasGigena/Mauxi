@@ -8,9 +8,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "../../src/application/agent-contract";
 import { executeCommand, PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
+import { listen } from "../helpers/listen";
 
 const temporary: string[] = []; const servers: Server[] = [];
-const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) })) });
 
 afterEach(async () => {
@@ -183,10 +183,7 @@ describe("host-side command approval", () => {
       });
     });
 
-    servers.push(server); await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("No fake provider address");
+    servers.push(server); const port = await listen(server);
 
     const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-command-")); temporary.push(directory);
     const project = path.join(directory, "project"); const profile = path.join(directory, "profile");
@@ -194,7 +191,7 @@ describe("host-side command approval", () => {
     await writeFile(path.join(project, "package.json"), JSON.stringify({ scripts: { test: "node test.js" } }));
     await writeFile(path.join(project, "packages/app/package.json"), JSON.stringify({ scripts: { build: "node build.js" } }));
     await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: {
-      baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "initial", api: "openai-completions",
+      baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "initial", api: "openai-completions",
       models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     } } }));
     const host = new PiAgentHost("workspace-command", project, profile, path.join(directory, "captures"));

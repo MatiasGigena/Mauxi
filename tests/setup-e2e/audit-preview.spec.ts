@@ -3,10 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
 import { createServer } from "node:http";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
-
-const ListeningAddress = Type.Object({ port: Type.Number() });
+import { listen } from "../helpers/listen";
 
 declare global { interface Window { auditRuns?: number } }
 
@@ -50,9 +47,7 @@ for (const scenario of [
       response.end('<!doctype html><html><body><button id="target">Target</button><script type="module" src="/bridge.js"></script></body></html>');
     });
 
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const { port } = Value.Parse(ListeningAddress, server.address());
-    const origin = `http://127.0.0.1:${port}`;
+    const origin = `http://127.0.0.1:${await listen(server)}`;
 
     try {
       await mockDesktop(page);
