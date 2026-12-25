@@ -17,21 +17,13 @@
 .workspace button:active:not(:disabled), .preview-tools button:active:not(:disabled) { background: var(--btn-active); box-shadow: inset 0 0 0 1px var(--btn-active-ring); }
 .workspace button[aria-pressed=true] { background: var(--pressed-bg); color: var(--pressed-fg); box-shadow: inset 0 0 0 1px var(--pressed-ring); }
 .topbar { position: absolute; z-index: 20; inset: var(--rail) var(--column-right) auto var(--column-left); display: flex; align-items: center; justify-content: space-between; gap: var(--bar-gap); pointer-events: none; }
-/* Every top bar control is one 3rem pill on the same centre line, .75rem apart. */
-.topbar > :is(.brand, .repository-menu, .width-scope, .audit-launcher, .zoom, .canvas-fit) { height: 3rem; }
 /* Before the first audit there is no width scope to fill the bar; the other controls keep their place. */
 .topbar > :is(.brand, .repository-menu):not(:has(+ .width-scope)) { margin-right: auto; }
-.topbar > .zoom { min-height: 3rem; padding: .375rem .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--floating-shadow); pointer-events: auto; }
-.topbar > .zoom { padding-inline: .875rem 1rem; }
+.topbar > .zoom { min-height: 3rem; padding: .375rem 1rem .375rem .875rem; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: var(--floating-shadow); pointer-events: auto; }
 /* The brand is the logo alone, small; in a project it opens the project menu. */
-.brand { display: flex; flex: none; align-items: center; height: 3rem; padding: 0 .25rem; pointer-events: auto; }
-.topbar .brand-mark { width: 1.375rem; }
 /* In the top bar the logo sits in the same round 3rem pill as Fit everything in view. */
-.topbar .brand, .workspace .topbar .repository-trigger.brand { display: grid; place-items: center; width: 3rem; height: 3rem; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--floating-shadow); }
+.topbar .brand, .workspace .topbar .repository-trigger.brand { display: grid; flex: none; place-items: center; width: 3rem; height: 3rem; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--floating-shadow); pointer-events: auto; transition: opacity 120ms ease, transform 120ms cubic-bezier(.23,1,.32,1); }
 .repository-menu { position: relative; flex: none; pointer-events: auto; }
-.workspace .repository-trigger.brand { padding: 0 .25rem; border-radius: .75rem; background: transparent; transition: opacity 120ms ease, transform 120ms cubic-bezier(.23,1,.32,1); }
-.workspace .repository-trigger.brand:is(:hover, :active):not(:disabled) { background: transparent; box-shadow: none; }
-.workspace .topbar .repository-trigger.brand:is(:hover, :active):not(:disabled) { background: var(--surface); box-shadow: var(--floating-shadow); }
 @media (hover: hover) and (pointer: fine) { .workspace .repository-trigger.brand:hover:not(:disabled) { opacity: .8; } }
 .workspace .repository-trigger.brand:active:not(:disabled) { transform: scale(.94); }
 .repository-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
