@@ -1,5 +1,3 @@
-interface HoverTarget { element: Element; index: number; depth: number }
-
 export class SelectionOverlay {
   private host = document.createElement("div");
   private root: ShadowRoot;
@@ -38,7 +36,6 @@ export class SelectionOverlay {
   }
 
   private bounds(element: Element): DOMRect | null {
-    if (!element.isConnected) return null;
     const bounds = element.getBoundingClientRect();
 
     return bounds.width > 0 && bounds.height > 0 && bounds.bottom > 0 && bounds.right > 0 && bounds.top < innerHeight && bounds.left < innerWidth ? bounds : null;
@@ -48,7 +45,7 @@ export class SelectionOverlay {
     Object.assign(node.style, { left: `${bounds.left}px`, top: `${bounds.top}px`, width: `${bounds.width}px`, height: `${bounds.height}px` });
   }
 
-  render(hover: HoverTarget | null, selected: Iterable<Element>, hidden: boolean): void {
+  render(hover: Element | null, selected: Iterable<Element>, hidden: boolean): void {
     this.host.style.setProperty("visibility", hidden ? "hidden" : "visible", "important");
     const wanted = new Set([...selected].filter(element => element.isConnected));
 
@@ -76,12 +73,12 @@ export class SelectionOverlay {
       }
     }
 
-    const bounds = hover && this.bounds(hover.element);
+    const bounds = hover && this.bounds(hover);
     this.hover.hidden = this.label.hidden = !bounds;
 
     if (!hover || !bounds) return;
     this.place(this.hover, bounds);
-    this.name.textContent = hover.element.tagName.toLowerCase();
+    this.name.textContent = hover.tagName.toLowerCase();
     this.size.textContent = `${Math.round(bounds.width)} × ${Math.round(bounds.height)}`;
     this.hint.textContent = `↑↓ child or parent, [ ] overlapping, Enter to attach`;
     const labelBounds = this.label.getBoundingClientRect();
