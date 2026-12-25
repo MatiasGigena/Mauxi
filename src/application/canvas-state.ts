@@ -52,7 +52,7 @@ export function defaultCanvas(): CanvasState {
 }
 
 /** floor: the lowest zoom allowed, lower than MIN_ZOOM only to keep an overview the camera already shows. */
-export const clampZoom = (zoom: number, floor = MIN_ZOOM) => Math.max(floor, Math.min(MAX_ZOOM, zoom));
+const clampZoom = (zoom: number, floor = MIN_ZOOM) => Math.max(floor, Math.min(MAX_ZOOM, zoom));
 
 /** Below MIN_ZOOM (an audit overview), zooming never pushes the camera further out than it already is. */
 export const zoomFloor = (camera: Camera) => Math.max(OVERVIEW_MIN_ZOOM, Math.min(MIN_ZOOM, camera.zoom));
@@ -73,7 +73,7 @@ export function dragBoard(board: Artboard, delta: Point, zoom: number): Artboard
  * above and below the boards (default 24). slot: the screen px of a bar to fit above the boards; the space left over is
  * split evenly between the area's top and the bar, the bar and the boards, and the boards and the area's bottom.
  */
-export interface FitArea { width: number; height: number; x?: number; gutter?: number; gap?: number; slot?: number }
+interface FitArea { width: number; height: number; x?: number; gutter?: number; gap?: number; slot?: number }
 
 export function fitCamera(boards: Artboard[], area: FitArea, headerHeight = HEADER_HEIGHT, minZoom = FIT_MIN_ZOOM, maxZoom = MAX_ZOOM): Camera {
   const left = Math.min(...boards.map((b) => b.x));

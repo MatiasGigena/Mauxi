@@ -9,9 +9,9 @@ import { IGNORED_DIRECTORIES } from "./discovery";
 
 const MAX_FILES_VISITED = 20_000;
 
-export interface SourceLocatorHint { tag: string; testIds: string[] }
+interface SourceLocatorHint { tag: string; testIds: string[] }
 
-export interface ResolvedWorkspaceSource {
+interface ResolvedWorkspaceSource {
   filePath: string;
   fileFingerprint: string;
   lineNumber?: number;

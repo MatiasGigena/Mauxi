@@ -93,7 +93,7 @@ function fileIdentity(info: Stats): string {
   return `${info.dev}:${info.ino}:${info.mode}:${info.uid}:${info.gid}:${info.size}:${info.mtimeMs}`;
 }
 
-export interface CommandCheckpoint {
+interface CommandCheckpoint {
   changeSetId: string;
   covered: FileSnapshot[];
   workspace: Map<string, string>;

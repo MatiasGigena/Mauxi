@@ -6,7 +6,7 @@ type StreamEvent = Stream extends AsyncIterable<infer Event> ? Event : never;
 
 type AssistantMessage = Awaited<ReturnType<Stream["result"]>>;
 
-export function stallMessage(idleMs: number): string {
+function stallMessage(idleMs: number): string {
   const seconds = Math.round(idleMs / 1_000);
 
   return `The model stopped sending data for ${seconds} second${seconds === 1 ? "" : "s"} (timed out).`;

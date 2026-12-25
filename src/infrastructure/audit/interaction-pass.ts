@@ -4,7 +4,7 @@ import { INTERACTION_LIMITS, type InteractionIssue, type InteractionRequest, typ
 type Point = { x: number; y: number };
 
 /** What the pass needs from the audit window; every call goes through CDP on the offscreen page. */
-export interface InteractionDriver {
+interface InteractionDriver {
   step(request: InteractionRequest): Promise<InteractionResult>;
   press(key: "Tab" | "Escape"): Promise<void>;
   click(point: Point): Promise<void>;

@@ -14,7 +14,7 @@ const FILE_EXTENSIONS = new Set([
   "json", "webmanifest", "xml", "rss", "atom", "txt", "csv", "tsv", "md", "yaml", "yml", "toml", "log", "sql",
 ]);
 
-export type LinkVerdict = { route: string; reason: null } | { route: string | null; reason: string };
+type LinkVerdict = { route: string; reason: null } | { route: string | null; reason: string };
 
 /**
  * Normalizes one link to a project route a site audit may load, or says why it is left out.

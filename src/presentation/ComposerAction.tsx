@@ -1,7 +1,7 @@
 import { Component, createRef, type ButtonHTMLAttributes } from "react";
 import { Square } from "lucide-react";
 
-export const ACTION_LABELS = { send: "Send", followUp: "Follow up", stop: "Stop", stopping: "Stopping…" } as const;
+const ACTION_LABELS = { send: "Send", followUp: "Follow up", stop: "Stop", stopping: "Stopping…" } as const;
 
 type Action = keyof typeof ACTION_LABELS;
 

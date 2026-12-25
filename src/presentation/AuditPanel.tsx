@@ -12,7 +12,7 @@ const GROUPS: Array<{ id: FindingClassification; label: string; hint: string }> 
 const CHECKS = "Checks reflow, zoom, text spacing, target size, keyboard focus, menus, tooltips, contrast, names and labels";
 
 /** What a run is doing, for the panel. */
-export function progressText(progress: AuditProgress | null): string {
+function progressText(progress: AuditProgress | null): string {
   const profile = progress?.profile && AUDIT_PROFILES.find((item) => item.id === progress.profile);
 
   if (!progress || progress.phase === "loading") return "Loading the page…";
@@ -27,7 +27,7 @@ export function progressText(progress: AuditProgress | null): string {
 }
 
 /** Whole-run completion, across the pages of a site audit. */
-export function progressPercent(progress: AuditProgress | null): number {
+function progressPercent(progress: AuditProgress | null): number {
   const site = progress?.site;
   const fraction = progress ? progress.done / Math.max(1, progress.total) : 0;
 

@@ -16,7 +16,7 @@ interface ProjectSetupProps {
 
 type View = "overview" | "configure" | "review";
 
-export function integrationSummary(plan: LaunchPlan): string {
+function integrationSummary(plan: LaunchPlan): string {
   if (!plan.integration.supported) return "Not available for this project.";
   const modified = plan.integration.files.filter(file => file.action === "modify").length;
   const created = plan.integration.files.filter(file => file.action === "create").length;

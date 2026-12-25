@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import type { IntegrationPreview } from "../application/project-contract";
 import type { useDisclosureMotion } from "./useDisclosureMotion";
 
-export function DiffLines({ diff }: { diff: string }) {
+function DiffLines({ diff }: { diff: string }) {
   const lines = diff.split("\n");
 
   return <pre className="guided-diff"><code>{lines.map((line, index) => {

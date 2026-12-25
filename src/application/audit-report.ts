@@ -28,7 +28,7 @@ function hash(value: string): string {
 }
 
 /** Merges widths into inclusive ranges, treating neighbouring scanned widths as contiguous. */
-export function widthRanges(widths: number[], scanned: number[]): Array<[number, number]> {
+function widthRanges(widths: number[], scanned: number[]): Array<[number, number]> {
   const order = [...new Set(scanned)].sort((a, b) => a - b);
   const present = new Set(widths);
   const ranges: Array<[number, number]> = [];

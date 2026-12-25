@@ -51,7 +51,7 @@ import { findingContext, formatRanges, type AuditReport, type AuditSiteReport } 
 import { mergeRanges, SITE_ROUTE_LIMIT } from "../../application/audit-site";
 
 /** The signal cancels the run or batch this call started; an already-aborted signal starts nothing. */
-export interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
+interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
 
 /** Settles with the work, or rejects as soon as the signal aborts; the work's own cancellation runs behind it. */
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {

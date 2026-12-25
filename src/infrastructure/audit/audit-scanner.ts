@@ -55,7 +55,7 @@ function sameOrigin(value: string, origin: string): boolean {
 export class AuditClosed extends Error { name = "AbortError"; }
 
 /** snapshotScale below 1 captures snapshots at reduced resolution (site audits), keeping CSS-pixel geometry. */
-export interface AuditScanRequest { url: string; route: string; origin: string; previous: AuditReport | null; snapshotScale?: number }
+interface AuditScanRequest { url: string; route: string; origin: string; previous: AuditReport | null; snapshotScale?: number }
 
 /**
  * Loads one project route in a hidden window that shares the workspace session, then measures it across the

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { AgentEvent, AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
 import type { ActiveWorkspace, ConfirmProjectRequest, LaunchPlan, ProjectDiscovery, WorkspaceEvent } from "../../src/application/project-contract";
 
-export interface SetupTest {
+interface SetupTest {
   next: ProjectDiscovery | null;
   confirms: ConfirmProjectRequest[];
   pending: boolean;
@@ -14,7 +14,7 @@ export interface SetupTest {
   workspaceListeners: Array<(event: WorkspaceEvent) => void>;
 }
 
-export interface FakeAgent {
+interface FakeAgent {
   agentSnapshot: AgentSnapshot;
   emit: () => void;
   sent: AgentSendRequest[];

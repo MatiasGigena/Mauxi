@@ -2,7 +2,7 @@ export const CANVAS_GRID_SIZE = 320;
 export const CANVAS_TRAIL_SPEED = 140;
 export const CANVAS_TRAIL_LENGTH = 240;
 
-export interface GridEdge { x: number; y: number; length: number; angle: number; start: number }
+interface GridEdge { x: number; y: number; length: number; angle: number; start: number }
 
 export interface CanvasViewBounds { x: number; y: number; width: number; height: number }
 

@@ -5,12 +5,12 @@ import { AUDIT_PROFILES, type AuditFinding, type AuditReport, type AuditSnapshot
 import { CAPTION, clusterPins, CROP_FADE, GRID_HEAD, LANE_LABEL, layoutSheet, layoutStage, PAD, profileTag, seenOn, SHEET_HEAD, STAGE_HEAD, type Sheet, type SheetTile, type Stage } from "../application/audit-layout";
 
 /** queued: not measured yet; measuring: being measured now; captured: its snapshot arrived. */
-export type BoardState = "queued" | "measuring" | "captured";
+type BoardState = "queued" | "measuring" | "captured";
 
 interface MatrixItem { id: string; label: string; note?: string; viewport: { width: number; height: number }; snapshot: AuditSnapshot | null; state: BoardState }
 
 /** key: what expanding, cropping and peeking call the tile: its profile id on the sheet or grid, "stage:" + id on the stage. */
-export interface MatrixBoard extends SheetTile, MatrixItem { key: string }
+interface MatrixBoard extends SheetTile, MatrixItem { key: string }
 
 /** A single-route run in progress: the snapshots streamed so far and the profile being measured. */
 export interface FormingAudit { snapshots: AuditSnapshot[]; current: string | null }
@@ -19,7 +19,7 @@ export interface FormingAudit { snapshots: AuditSnapshot[]; current: string | nu
  * sheet: the surface, lane labels and tile placement under the live previews (see audit-layout.ts); in stage mode, the
  * grid beside them. stage: the focused finding's snapshots, large, below (null outside stage mode).
  */
-export interface AuditMatrix { boards: MatrixBoard[]; sheet: Sheet | null; stage: (Omit<Stage, "tiles"> & { boards: MatrixBoard[] }) | null }
+interface AuditMatrix { boards: MatrixBoard[]; sheet: Sheet | null; stage: (Omit<Stage, "tiles"> & { boards: MatrixBoard[] }) | null }
 
 /** Pins closer than this (screen px) share one label. */
 const PIN_RADIUS = 18;

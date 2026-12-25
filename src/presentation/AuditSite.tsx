@@ -5,7 +5,7 @@ import { linkVerdict, mergeRanges, SITE_ROUTE_LIMIT } from "../application/audit
 import { errorText } from "./error-text";
 
 /** off: the single-route panel; setup: choosing pages; summary: all pages; page: one page of the site audit. */
-export type SiteMode = "off" | "setup" | "summary" | "page";
+type SiteMode = "off" | "setup" | "summary" | "page";
 
 /** Site audit state: discovery, the batch summary pushed by the host, and which page's report the panel shows. */
 export function useSiteAudit(scope: AuditScope, events: { onOpen: (report: AuditReport) => void; onActivity: () => void }) {
