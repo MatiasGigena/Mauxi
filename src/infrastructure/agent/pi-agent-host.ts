@@ -794,6 +794,8 @@ export class PiAgentHost {
 
       case "agent_settled": {
         clearTimeout(this.runDeadline); this.browser?.revoke("Agent finished; you control the previews");
+        // An aborted run leaves undelivered messages in the SDK queue, and the next run would send them.
+        this.runtime!.session.clearQueue(); this.dequeuedBehavior = undefined;
         const partial = this.runState === "stopping" || this.runState === "error" || this.runHadFailure;
         const stopReason = this.runStopReason; this.runStopReason = undefined;
 
