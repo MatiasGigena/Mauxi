@@ -11,7 +11,7 @@ import { inspectDomSource } from "../project/dom-source";
 
 type CdpParams = Record<string, string | number | boolean | string[] | undefined>;
 
-const Frame = Type.Object({ id: Type.String(), url: Type.String(), loaderId: Type.String() });
+const Frame = Type.Object({ id: Type.String(), url: Type.String(), urlFragment: Type.Optional(Type.String()), loaderId: Type.String() });
 const FrameTree = Type.Object({ frameTree: Type.Object({ frame: Frame, childFrames: Type.Optional(Type.Array(Type.Object({ frame: Frame }))) }) });
 const TargetInfos = Type.Object({ targetInfos: Type.Array(Type.Object({ targetId: Type.String(), type: Type.String(), parentFrameId: Type.Optional(Type.String()) })) });
 const FrameOwner = Type.Object({ backendNodeId: Type.Number() });
@@ -135,7 +135,7 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
     const found = new Set<PreviewId>();
 
     for (const [index, child] of children.entries()) {
-      const frame = child.frame;
+      const frame = { ...child.frame, url: child.frame.url + (child.frame.urlFragment ?? "") };
       const attrs = owners[index];
 
       if (!attrs) continue;
