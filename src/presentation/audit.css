@@ -55,10 +55,11 @@
 .resolved-group li span { color: var(--text-2); }
 .resolved-group .finding-group-title { color: var(--audit-resolved); }
 
+[data-severity=serious] { --severity: var(--severity-serious); }
+[data-severity=moderate] { --severity: var(--severity-moderate); }
+[data-severity=minor] { --severity: var(--severity-minor); }
 /* A finding is a quiet, monochrome row until it is opened; the open one is the only card on the list and the only one in colour. */
-.finding-card { --severity: var(--severity-serious); position: relative; margin: .0625rem 0; padding: .625rem .625rem .6875rem; border-radius: .875rem; scroll-margin: .5rem; transition: background-color 120ms ease, box-shadow 160ms ease; }
-.finding-card[data-severity=moderate] { --severity: var(--severity-moderate); }
-.finding-card[data-severity=minor] { --severity: var(--severity-minor); }
+.finding-card { position: relative; margin: .0625rem 0; padding: .625rem .625rem .6875rem; border-radius: .875rem; scroll-margin: .5rem; transition: background-color 120ms ease, box-shadow 160ms ease; }
 .finding-card[data-selected] { margin-block: .5rem; padding: .875rem; background: var(--surface-2); box-shadow: inset 0 1px 0 var(--edge), var(--shadow-1); }
 @media (hover: hover) and (pointer: fine) { .finding-card:hover:not([data-selected]) { background: color-mix(in srgb, var(--surface-2) 70%, transparent); } }
 .workspace .finding-summary { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) auto; column-gap: .625rem; align-items: start; width: 100%; padding: 0; background: transparent; text-align: left; }
@@ -212,9 +213,7 @@
 :is(.snapshot-board, .stage-tile)[data-state=captured] img { animation: snapshot-in 420ms cubic-bezier(.23,1,.32,1); }
 @keyframes matrix-scan { from { transform: translateY(-100%); } to { transform: translateY(334%); } }
 @keyframes snapshot-in { from { opacity: 0; filter: saturate(0); } }
-.workspace .finding-marker { --severity: var(--severity-serious); position: absolute; padding: 0; border: 1.5px solid var(--ink-mid); border-radius: 5px; background: transparent; box-shadow: none; transition: opacity 160ms ease-out, border-color 160ms ease-out; }
-.workspace .finding-marker[data-severity=moderate] { --severity: var(--severity-moderate); }
-.workspace .finding-marker[data-severity=minor] { --severity: var(--severity-minor); }
+.workspace .finding-marker { position: absolute; padding: 0; border: 1.5px solid var(--ink-mid); border-radius: 5px; background: transparent; box-shadow: none; transition: opacity 160ms ease-out, border-color 160ms ease-out; }
 .workspace .finding-marker[data-classification=intentional] { border-style: dashed; }
 .workspace .finding-marker:is([data-selected], [data-spotlit]) { border: 2px solid var(--severity); background: color-mix(in srgb, var(--severity) 18%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--severity) 25%, transparent); z-index: 1; }
 .workspace .finding-marker span { position: absolute; top: -2px; left: -2px; display: grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 .25rem; border-radius: 5px 0 5px 0; background: var(--pin-bg); color: var(--pin-fg); box-shadow: 0 0 0 1.5px rgb(14 15 18 / .85); font-size: .625rem; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color 160ms ease-out; }
@@ -225,10 +224,8 @@
 :is(.snapshot-board, .stage-tile)[data-spotlight=lit] .snapshot-surface { box-shadow: 0 0 0 2px var(--accent-text); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .finding-marker:not([data-spotlit]) { opacity: .2; }
 .snapshot-rail { position: absolute; top: 0; right: 0; bottom: 0; display: none; width: 4px; background: rgb(14 15 18 / .55); pointer-events: none; }
-.snapshot-rail span { --severity: var(--severity-serious); position: absolute; right: 0; width: 4px; height: 3px; margin-top: -1px; background: var(--ink-mid); }
+.snapshot-rail span { position: absolute; right: 0; width: 4px; height: 3px; margin-top: -1px; background: var(--ink-mid); }
 .snapshot-rail span[data-spotlit] { background: var(--severity); }
-.snapshot-rail span[data-severity=moderate] { --severity: var(--severity-moderate); }
-.snapshot-rail span[data-severity=minor] { --severity: var(--severity-minor); }
 .snapshot-rail span[data-spotlit] { width: 8px; height: 5px; margin-top: -2px; box-shadow: 0 0 0 1px rgb(14 15 18 / .85); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .snapshot-rail span:not([data-spotlit]) { opacity: .3; }
 .workspace .finding-marker[data-grouped] span { opacity: 0; }
@@ -253,9 +250,7 @@
 
 /* Attached findings in chat */
 .finding-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
-.finding-chip { --severity: var(--severity-serious); display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); height: 28px; padding: 0 3px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: 11px; font-weight: 500; }
-.finding-chip[data-severity=moderate] { --severity: var(--severity-moderate); }
-.finding-chip[data-severity=minor] { --severity: var(--severity-minor); }
+.finding-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); height: 28px; padding: 0 3px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: 11px; font-weight: 500; }
 .finding-chip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--severity); }
 .finding-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace .finding-chip button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 4px; background: transparent; color: var(--text-faint); }
@@ -356,9 +351,7 @@
 .width-scope[data-spotlight] .scope-bar:not([data-lit]) { opacity: .55; }
 .width-scope[data-spotlight] .scope-bar[data-lit] { fill: var(--ink-mid); }
 .scope-axis { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--axis); }
-.scope-span { --severity: var(--severity-serious); position: absolute; bottom: -1px; height: 3px; border-radius: 2px; background: var(--severity); box-shadow: 0 0 0 3px color-mix(in srgb, var(--severity) 20%, transparent); }
-.scope-span[data-severity=moderate] { --severity: var(--severity-moderate); }
-.scope-span[data-severity=minor] { --severity: var(--severity-minor); }
+.scope-span { position: absolute; bottom: -1px; height: 3px; border-radius: 2px; background: var(--severity); box-shadow: 0 0 0 3px color-mix(in srgb, var(--severity) 20%, transparent); }
 .scope-cursor { position: absolute; top: -.25rem; bottom: -.25rem; width: 1.5px; margin-left: -.75px; border-radius: 1px; background: var(--cursor); pointer-events: none; transition: left 120ms cubic-bezier(.2,.8,.2,1); }
 .scope-cursor::after { content: ""; position: absolute; left: 50%; bottom: .25rem; width: 7px; height: 7px; border-radius: 50%; background: var(--cursor); box-shadow: 0 0 0 2px var(--surface); transform: translate(-50%, 50%); }
 /* The chosen width, read in place: it never moves, so the plot holds still. */
@@ -376,9 +369,7 @@
 /* Stage mode: the grid of every snapshot beside the previews, and the selected finding's snapshots, large, on the stage. */
 .stage-grid-title { position: absolute; display: flex; align-items: center; gap: .5rem; overflow: hidden; color: var(--text-muted); font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .stage-grid-title strong { color: var(--text); font-size: 13px; font-weight: 600; }
-.audit-stage { --severity: var(--severity-serious); position: absolute; border: 1px solid var(--sheet-border); border-radius: 1.25rem; background: var(--sheet-bg); box-shadow: inset 0 1px 0 var(--edge); animation: stage-in 260ms cubic-bezier(.2,.8,.2,1); }
-.audit-stage[data-severity=moderate] { --severity: var(--severity-moderate); }
-.audit-stage[data-severity=minor] { --severity: var(--severity-minor); }
+.audit-stage { position: absolute; border: 1px solid var(--sheet-border); border-radius: 1.25rem; background: var(--sheet-bg); box-shadow: inset 0 1px 0 var(--edge); animation: stage-in 260ms cubic-bezier(.2,.8,.2,1); }
 @keyframes stage-in { from { opacity: 0; } }
 .stage-head { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: 0 .625rem 0 1.125rem; border-bottom: 1px solid var(--sheet-border); white-space: nowrap; }
 .stage-index { display: grid; flex: none; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: .4375rem; background: var(--severity); color: var(--on-severity); font-size: .6875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
