@@ -158,7 +158,7 @@ axe-core is © Deque Systems, Inc. and licensed under the [Mozilla Public Licens
 
 The panel lists the findings in groups (**Bugs**, **Needs review**, **Missing accessibility**), each with its count. A closed finding shows only its title. Open it for its severity and WCAG criterion, what was measured, a fix direction, the element selector and the source location. The width scope in the top bar shows the widths where it was measured.
 
-- Source locations marked with a check are **host-verified**: the element has a unique literal `data-testid` found in one project file. Otherwise the file and component name are an unverified hint from the React development build.
+- Source locations marked with a check are **host-verified**: the element has a unique literal `data-testid` found in one project file. Only the first 24 findings in the report's order are looked up, within five seconds. Otherwise the file and component name are an unverified hint from the React development build.
 - Every profile has a tile on the audit sheet below the live previews with numbered markers (see below). Click a marker to select its finding, or a **Seen at** chip in the finding to bring its tile into view.
 - **Show at &lt;width&gt;** resizes the closest live preview (Mobile at 1024 px or less, Desktop otherwise) to the worst width and outlines the element in the live page for eight seconds. It is refused while the agent holds browser control.
 - **Re-run** compares with the previous report for the same route and lists what was **Resolved since last run**.
