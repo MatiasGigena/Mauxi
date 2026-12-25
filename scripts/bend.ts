@@ -13,8 +13,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import selection from "../src/application/generated/selection.mjs";
-
 const version = "2.0.39";
 const archiveSha256 = "6cf462fd8f70b094a4950ebb709a9c4ffd8f1d1189d9cedf1fd63cd5d041c7ab";
 const archive = `bend-${version}-linux-x64.tar.gz`;
@@ -97,8 +95,10 @@ function checkGenerated(): void {
   }
 }
 
-function checkDeclarations(): void {
+// The module is imported here, not at the top, so that build and proof still run when it is missing or broken.
+async function checkDeclarations(): Promise<void> {
   const declared = [...readFileSync(join(root, declarations), "utf8").matchAll(/^\s*"([\w.]+)":/gm)].map((match) => match[1]);
+  const { default: selection } = await import("../src/application/generated/selection.mjs");
   const exported = new Set(Object.keys(selection));
   const missing = declared.filter((name) => !exported.has(name));
 
@@ -119,7 +119,7 @@ if (command === "proof") {
   checkLawsLock();
   proof();
   checkGenerated();
-  checkDeclarations();
+  await checkDeclarations();
   process.stdout.write("bend: laws locked, proofs check, generated module fresh, declarations exported\n");
 } else {
   fail("usage: tsx scripts/bend.ts proof|build|check");
