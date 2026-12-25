@@ -14,7 +14,6 @@ export interface PatchRecord {
   appliedHash: string | null;
   ownedText: string;
   originalContent?: string;
-  anchor: string;
   applied: boolean;
   writeStarted?: boolean;
   cleanupBeforeHash?: string;
@@ -51,7 +50,6 @@ const PatchRecordSchema = Type.Object({
   appliedHash: Type.Union([Type.String(), Type.Null()]),
   ownedText: Type.String(),
   originalContent: Type.Optional(Type.String()),
-  anchor: Type.String(),
   applied: Type.Boolean(),
   writeStarted: Type.Optional(Type.Boolean()),
   cleanupBeforeHash: Type.Optional(Type.String()),

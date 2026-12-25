@@ -41,7 +41,6 @@ export interface IntegrationPlan {
   bridgePath: string;
   anchor: string | null;
   patch: string | null;
-  placement: "after" | "append";
   runtimeDirectory?: string;
   sessionPatches?: SessionPatch[];
   sessionRemovals?: string[];
@@ -61,7 +60,6 @@ export function createIntegrationPlan(workspaceRoot: string, framework: "vite" |
       bridgePath: path.join(root, ".mauxi", "bridge.js"),
       anchor: null,
       patch: null,
-      placement: "append",
       createdFiles: [{ path: clientPath, content: nextClientHook("./.mauxi/bridge.js") }],
     };
   }
@@ -73,7 +71,6 @@ export function createIntegrationPlan(workspaceRoot: string, framework: "vite" |
     bridgePath: path.join(root, ".mauxi", "bridge.js"),
     anchor: VITE_ANCHOR,
     patch: VITE_PATCH,
-    placement: "after",
     createdFiles: [],
   };
 }
@@ -133,7 +130,6 @@ async function prepareVitePlan(root: string): Promise<IntegrationPlan> {
     bridgePath: path.join(root, ".mauxi", "bridge.js"),
     anchor,
     patch,
-    placement: "after",
     createdFiles: [],
   };
 }
@@ -176,7 +172,6 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
       bridgePath,
       anchor: null,
       patch: nextClientHook(importPath, content.length > 0 && !content.endsWith("\n")),
-      placement: "append",
       createdFiles: [],
     };
   }
@@ -192,7 +187,6 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
     bridgePath,
     anchor: null,
     patch: null,
-    placement: "append",
     createdFiles: [{ path: clientPath, content: nextClientHook(importPath) }],
   };
 }
@@ -318,7 +312,6 @@ export async function applyIntegration(
       appliedHash: null,
       ownedText: plan.patch,
       originalContent,
-      anchor: plan.anchor ?? "<append>",
       applied: false,
       writeStarted: false,
     }] : [],
@@ -328,7 +321,7 @@ export async function applyIntegration(
 
   for (const patch of plan.sessionPatches ?? []) {
     if (await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed before session setup.");
-    journal.patches.push({ path: patch.path, originalHash: sha256(patch.before), originalContent: patch.before, appliedHash: null, ownedText: "", ownedParts: plan.sessionRemovals, anchor: "<session>", applied: false, writeStarted: false });
+    journal.patches.push({ path: patch.path, originalHash: sha256(patch.before), originalContent: patch.before, appliedHash: null, ownedText: "", ownedParts: plan.sessionRemovals, applied: false, writeStarted: false });
   }
 
   if (plan.runtimeDirectory) {
@@ -374,9 +367,9 @@ export async function applyIntegration(
 
     if (sha256(latest) !== sha256(originalContent)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
 
-    const patched = plan.placement === "append"
+    const patched = plan.anchor === null
       ? `${originalContent}${plan.patch}`
-      : originalContent.replace(plan.anchor!, () => `${plan.anchor}${plan.patch}`);
+      : originalContent.replace(plan.anchor, () => `${plan.anchor}${plan.patch}`);
 
     const record = journal.patches[0];
     record.writeStarted = true;
