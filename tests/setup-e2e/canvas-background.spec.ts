@@ -36,12 +36,10 @@ async function assertInitialRouteNearViews(page: Page) {
 
     return { x: transform.m41, y: transform.m42, length: parseFloat(edge.style.width) };
   }))).toEqual(expected);
-
-  return expected;
 }
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 }, { width: 390, height: 800 }]) {
-  test(`white grid, soft shadows and working canvas at ${viewport.width}px`, async ({ page }, testInfo) => {
+  test(`dark grid, soft shadows and working canvas at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const errors: string[] = [];
@@ -78,7 +76,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 
     expect(await canvas.boundingBox()).toEqual(original);
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Keep this draft");
     expect(await canvas.evaluate(node => node.contains(document.elementFromPoint(5, innerHeight - 5)))).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("white-canvas.png") });
+    await page.screenshot({ path: testInfo.outputPath("dark-canvas.png") });
     expect(errors).toEqual([]);
   });
 }
@@ -190,7 +188,7 @@ test("visibility, resize, reduced motion and unmount clean up correctly", async 
   expect(await page.evaluate(() => window.canvasTrailAnimations!.every(a => a.playState === "idle"))).toBe(true);
 });
 
-test("reduced-motion startup keeps the white static grid without creating animations", async ({ page }) => {
+test("reduced-motion startup keeps the static grid without creating animations", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openWorkspace(page);
   await expect(page.locator(".canvas-background")).toBeVisible();

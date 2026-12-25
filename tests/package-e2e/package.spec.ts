@@ -193,7 +193,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
 
           if (editingNext) expect(await desktop.locator("body").evaluate(() => document.cookie)).not.toContain("mauxi-next-auth");
           report[`${name}CookieLogin`] = { sharedWithinWorkspace: true, httpOnly: editingNext };
-          await page.getByRole("button", { name: /Models & providers|alpha-local ·/ }).click();
+          await page.getByRole("button", { name: "Models & providers", exact: true }).click();
           const provider = page.locator(".provider-list article").filter({ hasText: "alpha-local" });
           await provider.getByRole("button", { name: "Re-authenticate" }).click();
           await page.getByRole("button", { name: "Cancel", exact: true }).click();

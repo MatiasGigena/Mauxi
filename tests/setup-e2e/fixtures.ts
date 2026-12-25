@@ -4,7 +4,6 @@ import type { ActiveWorkspace, ConfirmProjectRequest, LaunchPlan, ProjectDiscove
 
 export interface SetupTest {
   next: ProjectDiscovery | null;
-  calls: number;
   confirms: ConfirmProjectRequest[];
   pending: boolean;
   release: null | (() => void);
@@ -59,7 +58,7 @@ export function setupTest(page: Page) {
 export async function mockDesktop(page: Page) {
   await page.context().route("http://127.0.0.1:5173/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Test preview</title><body>Test preview</body>" }));
   await page.addInitScript((initial) => {
-    const state: SetupTest = { next: initial, calls: 0, confirms: [], pending: false, release: null, confirmPending: false, confirmRelease: null, confirmError: false, agentListeners: [], workspaceListeners: [] };
+    const state: SetupTest = { next: initial, confirms: [], pending: false, release: null, confirmPending: false, confirmRelease: null, confirmError: false, agentListeners: [], workspaceListeners: [] };
     const unmocked = () => { throw new TypeError("This desktop API is not mocked"); };
 
     window.setupTest = state;
@@ -84,8 +83,6 @@ export async function mockDesktop(page: Page) {
       onAuditSite: () => () => {},
       auditCancel: async () => {},
       openProject: async () => {
-        state.calls++;
-
         if (state.pending) await new Promise<void>(resolve => { state.release = resolve; });
 
         return state.next;

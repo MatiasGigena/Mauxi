@@ -19,7 +19,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
     expect(bounds.y).toBeCloseTo(surface.y, 0);
     expect(bounds.height).toBeCloseTo(surface.height, 0);
     const board = page.getByRole("region", { name: "Desktop artboard", exact: true });
-    let boardBounds = await board.boundingBox();
     const dockBounds = (await dock.boundingBox())!;
     const bottomGap = viewport.width <= 600 || viewport.height <= 650 ? 16 : 32;
     expect(viewport.height - dockBounds.y - dockBounds.height).toBeCloseTo(bottomGap, 0);
@@ -29,7 +28,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
     await canvas.evaluate((node, deltaY) => node.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true })), -reach);
     const preview = (await page.getByTestId("desktop-preview").boundingBox())!;
     expect(preview.y + preview.height).toBeGreaterThan(dockBounds.y + dockBounds.height);
-    boardBounds = await board.boundingBox();
+    const boardBounds = await board.boundingBox();
     expect(await dock.evaluate(node => {
       const box = node.getBoundingClientRect();
 
