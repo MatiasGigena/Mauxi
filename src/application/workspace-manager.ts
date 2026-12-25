@@ -32,6 +32,11 @@ interface ActiveInternal {
   setup: Promise<void> | null;
 }
 
+function clearBridgeTimer(active: ActiveInternal): void {
+  if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
+  active.bridgeTimer = null;
+}
+
 /** The end of the server's own output, which names the cause when it fails to start. */
 function serverOutput(logs: string[]): string {
   const output = stripVTControlCharacters(logs.join("\n")).trim().slice(-2_000);
@@ -201,8 +206,7 @@ export class WorkspaceManager {
           (code, signal) => {
             if (active.closing) return;
 
-            if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
-            active.bridgeTimer = null;
+            clearBridgeTimer(active);
             active.value.status = "failed";
             active.value.statusDetail = `Development server exited ${signal ? `with ${signal}` : `with code ${code ?? "unknown"}`}.`;
             this.emit();
@@ -249,8 +253,7 @@ export class WorkspaceManager {
       try {
         active.closing = true;
 
-        if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
-        active.bridgeTimer = null;
+        clearBridgeTimer(active);
         await active.process?.stop();
         const cleanup = await cleanupIntegration(transactionIdFor(integration), this.journals);
         active.value.cleanupConflicts = cleanup.conflicts;
@@ -286,8 +289,7 @@ export class WorkspaceManager {
     if (!active.value.connectedPreviews.includes(previewId)) active.value.connectedPreviews.push(previewId);
 
     if (active.value.connectedPreviews.length === 2) {
-      if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
-      active.bridgeTimer = null;
+      clearBridgeTimer(active);
       active.value.status = "ready";
       active.value.statusDetail = "Two live previews are connected.";
     } else {
@@ -306,6 +308,14 @@ export class WorkspaceManager {
     active.value.canvas = structuredClone(canvas);
   }
 
+  private markStopping(active: ActiveInternal): void {
+    active.closing = true;
+    clearBridgeTimer(active);
+    active.value.status = "stopped";
+    active.value.statusDetail = "Stopping owned work and removing temporary integration…";
+    this.emit();
+  }
+
   close(): Promise<WorkspaceEvent> {
     this.closeTask ??= this.closeActive().finally(() => { this.closeTask = null; });
 
@@ -317,13 +327,7 @@ export class WorkspaceManager {
     const active = this.active;
 
     if (!active) return this.snapshot();
-    active.closing = true;
-
-    if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
-    active.bridgeTimer = null;
-    active.value.status = "stopped";
-    active.value.statusDetail = "Stopping owned work and removing temporary integration…";
-    this.emit();
+    this.markStopping(active);
 
     if (active.setup) await active.setup;
 
@@ -333,13 +337,7 @@ export class WorkspaceManager {
       return this.snapshot();
     }
 
-    active.closing = true;
-
-    if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
-    active.bridgeTimer = null;
-    active.value.status = "stopped";
-    active.value.statusDetail = "Stopping owned work and removing temporary integration…";
-    this.emit();
+    this.markStopping(active); // A setup that failed to clean up after itself has reset the state.
 
     try {
       await active.process?.stop();
