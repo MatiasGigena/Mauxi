@@ -12,9 +12,9 @@ const MAX_LOG_LINES = 400;
 const MAX_LINE_LENGTH = 4_000;
 const ListeningAddress = Type.Object({ port: Type.Number() });
 
-export async function isPortOccupied(port: number, host = "127.0.0.1"): Promise<boolean> {
+export async function isPortOccupied(port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = net.createConnection({ port, host });
+    const socket = net.createConnection({ port, host: "127.0.0.1" });
     const finish = (occupied: boolean) => { socket.destroy(); resolve(occupied); };
 
     socket.setTimeout(500);

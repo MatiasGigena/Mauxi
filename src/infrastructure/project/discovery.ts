@@ -19,7 +19,7 @@ import { previewIntegrationPlan } from "../instrumentation/plan";
 
 const execFileAsync = promisify(execFile);
 const MAX_MANIFEST_BYTES = 1_048_576;
-const IGNORED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
+export const IGNORED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 
 interface PackageManifest {
   name: string | null;
@@ -35,7 +35,6 @@ interface PackageManifest {
 const ManifestObject = Type.Record(Type.String(), Type.Unknown());
 const ManifestText = Type.String();
 const ManifestList = Type.Array(Type.Unknown());
-const WorkspaceObject = Type.Object({ packages: Type.Optional(Type.Unknown()) });
 
 function isText(value: unknown): value is string {
   return Check(ManifestText, value);
@@ -68,11 +67,7 @@ function textList(record: Static<typeof ManifestObject>, key: string): string[] 
 function workspacePatterns(manifest: Static<typeof ManifestObject>): string[] {
   const workspaces = manifest.workspaces;
 
-  if (isManifestList(workspaces)) return workspaces.filter(isText);
-
-  if (Check(WorkspaceObject, workspaces)) return textList(workspaces, "packages");
-
-  return [];
+  return isManifestObject(workspaces) ? textList(workspaces, "packages") : textList(manifest, "workspaces");
 }
 
 export function validateStartPath(value: string): string {
@@ -162,7 +157,7 @@ async function detectPackageManager(root: string, manifest: PackageManifest): Pr
   return "npm";
 }
 
-function isInsideRoot(root: string, candidate: string): boolean {
+export function isInsideRoot(root: string, candidate: string): boolean {
   return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
 

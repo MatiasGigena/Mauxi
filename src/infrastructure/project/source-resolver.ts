@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { astNodes } from "../babel-ast";
+import { IGNORED_DIRECTORIES, isInsideRoot } from "./discovery";
 
-const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 const MAX_FILES_VISITED = 20_000;
 
 export interface SourceLocatorHint { tag: string; testIds: string[] }
@@ -80,10 +80,9 @@ export async function resolveWorkspaceSource(
   if (columnNumber != null && (!Number.isInteger(columnNumber) || columnNumber < 0 || columnNumber > 1_000_000)) throw new Error("Invalid source column");
   const canonicalRoot = await realpath(root);
   const normalizedHint = hint.replace(/^file:\/\//, "").split(/[?#]/)[0];
-  const isInsideRoot = (candidate: string) => candidate === canonicalRoot || candidate.startsWith(`${canonicalRoot}${path.sep}`);
   // Bundlers report project files as "/src/App.tsx", which looks just like an absolute path in a project stored under /src.
   const readings = /^\/(?:src|app|pages|components)\//.test(normalizedHint) ? [normalizedHint, normalizedHint.slice(1)] : [normalizedHint];
-  const candidates = readings.map((reading) => path.resolve(canonicalRoot, reading)).filter(isInsideRoot);
+  const candidates = readings.map((reading) => path.resolve(canonicalRoot, reading)).filter((candidate) => isInsideRoot(canonicalRoot, candidate));
 
   if (path.isAbsolute(normalizedHint) && !candidates.length) return null;
 
@@ -98,7 +97,7 @@ export async function resolveWorkspaceSource(
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (visited++ >= MAX_FILES_VISITED) return;
 
-      if (SKIP.has(entry.name) || entry.isSymbolicLink()) continue;
+      if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) continue;
       const candidate = path.join(directory, entry.name);
 
       if (entry.isDirectory()) await walk(candidate);
@@ -116,7 +115,7 @@ export async function resolveWorkspaceSource(
     try {
       const canonical = await realpath(candidate);
 
-      if (!isInsideRoot(canonical)) return null;
+      if (!isInsideRoot(canonicalRoot, canonical)) return null;
       const file = await lstat(canonical);
 
       return file.isFile() && !file.isSymbolicLink() && file.size <= 2_097_152 ? canonical : null;
