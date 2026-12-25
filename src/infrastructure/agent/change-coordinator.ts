@@ -34,12 +34,10 @@ interface FileRecord {
   afterContent: string | null;
   beforeHash: string | null;
   afterHash: string | null;
-  mode?: number;
   beforeMetadata?: LinuxFileMetadata;
   installedMetadata?: LinuxFileMetadata | null;
   attribution: "managed" | "command";
   pending: boolean;
-  commandPending?: boolean;
   reviewWarning?: string;
   nonUndoable?: boolean;
 }
@@ -64,6 +62,7 @@ interface RecoveryRecord { path: string; directory: string; status: "prepared" |
 
 interface ChangeStore {
   version: 1;
+  /** Nothing reads this, but older builds refuse a store without it. */
   workspaceId: string;
   workspaceRoot: string;
   activeId?: string;
@@ -79,12 +78,10 @@ const FileRecordSchema = Type.Object({
   afterContent: NullableString,
   beforeHash: NullableString,
   afterHash: NullableString,
-  mode: Type.Optional(Type.Number()),
   beforeMetadata: Type.Optional(LinuxFileMetadataSchema),
   installedMetadata: Type.Optional(Type.Union([LinuxFileMetadataSchema, Type.Null()])),
   attribution: Type.Union([Type.Literal("managed"), Type.Literal("command")]),
   pending: Type.Boolean(),
-  commandPending: Type.Optional(Type.Boolean()),
   reviewWarning: Type.Optional(Type.String()),
   nonUndoable: Type.Optional(Type.Boolean()),
 });
@@ -120,7 +117,6 @@ interface FileSnapshot {
   path: string;
   content: string | null;
   hash: string | null;
-  mode?: number;
   identity?: string;
   ctimeMs?: number;
   metadata?: LinuxFileMetadata;
@@ -220,21 +216,17 @@ export interface ChangeFileSystem {
 const nodeFileSystem: ChangeFileSystem = { open, rename, link, writeFile, stat, exchangeLinuxFiles };
 
 export class ChangeCoordinator {
-  private store: ChangeStore;
   private tail: Promise<unknown> = Promise.resolve();
   /** Set while the file on disk lags this.store after a failed persist; the next persisted request checkpoint clears it. */
   private blockedReason?: string;
 
   private constructor(
-    readonly workspaceId: string,
     readonly root: string,
     private readonly filePath: string,
     private readonly repositoryBoundary: string,
     private readonly files: ChangeFileSystem,
-    initial?: ChangeStore,
-  ) {
-    this.store = initial ?? { version: 1, workspaceId, workspaceRoot: root, changeSets: [] };
-  }
+    private readonly store: ChangeStore,
+  ) {}
 
   static async create(workspaceId: string, workspaceRoot: string, directory: string, files: ChangeFileSystem = nodeFileSystem): Promise<ChangeCoordinator> {
     const root = await realpath(workspaceRoot);
@@ -263,18 +255,18 @@ export class ChangeCoordinator {
 
     if (inside(repositoryBoundary, storage)) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
     const filePath = path.join(storage, `${sha256(root).slice(0, 24)}.json`);
-    let initial: ChangeStore | undefined;
+    let store: ChangeStore = { version: 1, workspaceId, workspaceRoot: root, changeSets: [] };
 
     try {
       const parsed: unknown = JSON.parse(await readFile(filePath, "utf8"));
 
       if (!Value.Check(ChangeStoreSchema, parsed) || parsed.workspaceRoot !== root) throw new Error(`Stored checkpoints are malformed or belong to another project or app version. ${filePath} was left unchanged; move it aside to start without its undo history.`);
-      parsed.workspaceId = workspaceId; initial = parsed;
+      store = parsed;
     } catch (error) {
       if (!hasErrorCode(error, "ENOENT")) throw new Error(`Checkpoint recovery is unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
 
-    const coordinator = new ChangeCoordinator(workspaceId, root, filePath, repositoryBoundary, files, initial);
+    const coordinator = new ChangeCoordinator(root, filePath, repositoryBoundary, files, store);
     await coordinator.reconcileInterruptedState();
 
     return coordinator;
@@ -331,7 +323,7 @@ export class ChangeCoordinator {
       }
 
       for (const file of set.files.filter((item) => item.pending)) {
-        if (file.commandPending || file.attribution === "command") {
+        if (file.attribution === "command") {
           await this.observeCommandFile(set, file);
           set.coverageWarnings.push("Interrupted command: current covered files are a bounded partial observation, not proven command output. External and undeclared effects cannot be reconstructed or automatically undone.");
           changed = true;
@@ -593,7 +585,7 @@ export class ChangeCoordinator {
 
         if (fileIdentity(await file.stat()) !== fileIdentity(info)) throw new Error(`File changed during metadata inspection: ${resolved.relative}`);
 
-        return { path: resolved.relative, content, hash: sha256(content), mode: info.mode, identity: fileIdentity(info), ctimeMs: info.ctimeMs, metadata };
+        return { path: resolved.relative, content, hash: sha256(content), identity: fileIdentity(info), ctimeMs: info.ctimeMs, metadata };
       } finally { await file.close(); }
     });
   }
@@ -857,7 +849,7 @@ export class ChangeCoordinator {
 
       const record: FileRecord = existing ?? {
         path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content,
-        afterContent: content, beforeHash: before.hash, afterHash, mode: before.mode, beforeMetadata: before.metadata, attribution: "managed", pending: true,
+        afterContent: content, beforeHash: before.hash, afterHash, beforeMetadata: before.metadata, attribution: "managed", pending: true,
       };
 
       const restoreRecord = () => {
@@ -918,7 +910,7 @@ export class ChangeCoordinator {
       if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The delete was blocked.`);
       this.assertRequestBaseline(set, before, existing);
       const previousRecord = existing ? structuredClone(existing) : undefined;
-      const record: FileRecord = existing ?? { path: before.path, kind: "delete", beforeContent: before.content, afterContent: null, beforeHash: before.hash, afterHash: null, mode: before.mode, beforeMetadata: before.metadata, attribution: "managed", pending: true };
+      const record: FileRecord = existing ?? { path: before.path, kind: "delete", beforeContent: before.content, afterContent: null, beforeHash: before.hash, afterHash: null, beforeMetadata: before.metadata, attribution: "managed", pending: true };
 
       const restoreRecord = () => {
         if (existing && previousRecord) Object.assign(existing, previousRecord);
@@ -1063,8 +1055,8 @@ export class ChangeCoordinator {
       for (const before of covered) {
         const existing = set.files.find((item) => item.path === before.path);
 
-        if (existing) { existing.pending = true; existing.commandPending = true; existing.nonUndoable = true; existing.attribution = "command"; }
-        else set.files.push({ path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content, afterContent: before.content, beforeHash: before.hash, afterHash: before.hash, mode: before.mode, attribution: "command", pending: true, commandPending: true, nonUndoable: true });
+        if (existing) { existing.pending = true; existing.nonUndoable = true; existing.attribution = "command"; }
+        else set.files.push({ path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content, afterContent: before.content, beforeHash: before.hash, afterHash: before.hash, attribution: "command", pending: true, nonUndoable: true });
       }
 
       set.coverageWarnings.push("Commands can affect caches, databases, remote APIs, generated files, and activity outside the project; those effects are not fully undoable.");
@@ -1086,7 +1078,7 @@ export class ChangeCoordinator {
   /** Records a command's effect on one covered file. Pass `observed` to apply a read made ahead of time; the budget is always applied here, in call order. */
   private async observeCommandFile(set: StoredChangeSet, record: FileRecord, observed?: PromiseSettledResult<FileSnapshot>): Promise<void> {
     record.nonUndoable = true; record.attribution = "command";
-    record.pending = false; record.commandPending = false;
+    record.pending = false;
     delete record.reviewWarning;
 
     try {
