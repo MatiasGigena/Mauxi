@@ -197,7 +197,6 @@ export class WorkspaceManager {
             active.value.logs.push(line);
 
             if (active.value.logs.length > 400) active.value.logs.splice(0, active.value.logs.length - 400);
-            this.emit();
           },
           (code, signal) => {
             if (active.closing) return;

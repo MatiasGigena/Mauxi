@@ -53,3 +53,10 @@ it("shows the server's own output when it fails to start", async () => {
   await expect(setup).rejects.toThrow("Development server stopped before it became ready.\n\n");
   await expect(setup).rejects.toThrow("failed to load config\nError: unexpected token");
 });
+
+it("collects server output without announcing every line", async () => {
+  const { manager, setup } = await start(`for (let line = 0; line < 300; line++) console.log("line " + line);\n${SERVER}`);
+  let events = 0; manager.subscribe(() => { events++; });
+  expect((await setup).logs).toContain("line 299");
+  expect(events).toBeLessThan(10);
+});
