@@ -51,7 +51,7 @@ import { findingContext, formatRanges, type AuditReport, type AuditSiteReport } 
 import { mergeRanges, SITE_ROUTE_LIMIT } from "../../application/audit-site";
 
 /** The signal cancels the run or batch this call started; an already-aborted signal starts nothing. */
-export interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site?(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
+export interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
 
 /** Settles with the work, or rejects as soon as the signal aborts; the work's own cancellation runs behind it. */
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -132,10 +132,6 @@ function supportedThinking(model: { reasoning: boolean; thinkingLevelMap?: Parti
 
 export async function executeCommand(executable: string, args: string[], directory: FileHandle, limits = { timeoutMs: 120_000, killGraceMs: 2_000 }, signal?: AbortSignal): Promise<{ output: string; exitCode: number }> {
   signal?.throwIfAborted();
-
-  if (process.platform !== "linux") throw new Error("Managed command process groups require Linux.");
-
-  if (![limits.timeoutMs, limits.killGraceMs].every((value) => Number.isFinite(value) && value > 0)) throw new Error("Invalid command deadline.");
   const cwd = `/proc/${process.pid}/fd/${directory.fd}`;
 
   return new Promise((resolve, reject) => {
@@ -206,8 +202,6 @@ export async function executeCommand(executable: string, args: string[], directo
       else cleanup();
     });
     signal?.addEventListener("abort", onAbort, { once: true });
-
-    if (signal?.aborted) onAbort();
   });
 }
 
@@ -523,7 +517,6 @@ export class PiAgentHost {
         this.auditsRun++;
 
         if (input.routes) {
-          if (!this.audit.site) throw new Error("Site audits are unavailable in this workspace.");
           const site = await untilAborted(this.audit.site(input.routes, signal), signal);
           const pages = site.pages.map((page) => ({ route: page.route, status: page.status, summary: page.summary, bugWidths: formatRanges(mergeRanges(page.bugRanges)), resolved: page.resolved, error: page.error ?? null }));
 
@@ -877,8 +870,7 @@ export class PiAgentHost {
   }
 
   private async refreshProviderViews(): Promise<void> {
-    if (!this.modelRuntime) return;
-    this.providers = await Promise.all(this.modelRuntime.getProviders().map(async (provider) => {
+    this.providers = await Promise.all(this.modelRuntime!.getProviders().map(async (provider) => {
       let auth: Awaited<ReturnType<ModelRuntime["checkAuth"]>>;
 
       try { auth = await this.modelRuntime!.checkAuth(provider.id, { signal: AbortSignal.timeout(8_000) }); }
@@ -895,10 +887,9 @@ export class PiAgentHost {
   }
 
   private modelViews(): AgentModelView[] {
-    if (!this.modelRuntime) return [];
-    const available = new Set(this.modelRuntime.getAvailableSnapshot().map((model) => `${model.provider}/${model.id}`));
+    const available = new Set(this.modelRuntime!.getAvailableSnapshot().map((model) => `${model.provider}/${model.id}`));
 
-    return this.modelRuntime.getModels().map((model) => ({
+    return this.modelRuntime!.getModels().map((model) => ({
       key: `${model.provider}/${model.id}`,
       provider: model.provider,
       id: model.id,
@@ -910,8 +901,7 @@ export class PiAgentHost {
   }
 
   private messageViews(): AgentMessageView[] {
-    if (!this.runtime) return [];
-    const session = this.runtime.session;
+    const session = this.runtime!.session;
     const messages = [...session.messages];
     const streaming = session.state.streamingMessage;
 
@@ -1007,13 +997,7 @@ export class PiAgentHost {
         reject: (error) => { cleanup(); reject(error); },
       });
 
-      if (signal) {
-        if (signal.aborted) { this.pendingDialogs.get(id)?.reject(new Error("Dialog cancelled"));
-
-        return; }
-
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
+      signal?.addEventListener("abort", onAbort, { once: true });
 
       for (const listener of this.listeners) listener({ type: "dialog", dialog: { ...dialog, id } });
     });
