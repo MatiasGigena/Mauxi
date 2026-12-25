@@ -34,3 +34,16 @@ it("identifies a hash-routed preview by its full URL and blocks callback routes 
   expect(await blocked.browser.targets()).toEqual([]);
   expect(blocked.invalidate).toHaveBeenCalledWith(expect.stringContaining("callback route"));
 });
+
+it("reports logged errors by message and other objects only by type", async () => {
+  const { browser, debug } = setup();
+  const [target] = await browser.targets();
+  debug.emit("message", {}, "Runtime.executionContextCreated", { context: { id: 7, auxData: { frameId: "frame" } } });
+  debug.emit("message", {}, "Runtime.consoleAPICalled", { type: "error", executionContextId: 7, args: [
+    { type: "string", value: "Request failed" },
+    { type: "object", subtype: "error", description: "Error: Failed to load cart" },
+    { type: "object", description: "Cart" },
+  ] });
+  const result = await browser.execute({ ...target, generation: 1, operation: "console" }, new AbortController().signal);
+  expect(JSON.parse(result.text).entries).toEqual(["error: Request failed Error: Failed to load cart [object]"]);
+});

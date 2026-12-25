@@ -31,7 +31,7 @@ const AttachedToTarget = Type.Object({ sessionId: Type.String(), targetInfo: Typ
 const ContextCreated = Type.Object({ context: Type.Object({ id: Type.Number(), auxData: Type.Optional(Type.Object({ frameId: Type.Optional(Type.String()) })) }) });
 const ContextDestroyed = Type.Object({ executionContextId: Type.Number() });
 const FrameEvent = Type.Object({ frame: Type.Optional(Type.Object({ id: Type.String() })), frameId: Type.Optional(Type.String()), url: Type.Optional(Type.String()) });
-const ConsoleCalled = Type.Object({ type: Type.String(), executionContextId: Type.Number(), args: Type.Optional(Type.Array(Type.Object({ type: Type.String(), value: Type.Optional(Type.Unknown()) }))) });
+const ConsoleCalled = Type.Object({ type: Type.String(), executionContextId: Type.Number(), args: Type.Optional(Type.Array(Type.Object({ type: Type.String(), subtype: Type.Optional(Type.String()), value: Type.Optional(Type.Unknown()), description: Type.Optional(Type.String()) }))) });
 const ExceptionThrown = Type.Object({ exceptionDetails: Type.Object({ executionContextId: Type.Optional(Type.Number()), text: Type.Optional(Type.String()), exception: ExceptionDescription }) });
 const ConsoleScalar = Type.Union([Type.String(), Type.Number()]);
 
@@ -86,7 +86,12 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
         }
 
         if (method === "Runtime.consoleAPICalled" && Value.Check(ConsoleCalled, params)) {
-          const values = (params.args ?? []).map(arg => Value.Check(ConsoleScalar, arg.value) ? String(arg.value) : `[${arg.type}]`);
+          const values = (params.args ?? []).map(arg => {
+            if (Value.Check(ConsoleScalar, arg.value)) return String(arg.value);
+
+            return arg.subtype === "error" && arg.description ? arg.description : `[${arg.type}]`;
+          });
+
           this.record(`${sessionId ?? ""}:${params.executionContextId}`, `${params.type}: ${values.join(" ")}`);
         }
 
