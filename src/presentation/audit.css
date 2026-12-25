@@ -1,5 +1,3 @@
-.workspace { --audit-panel-width: 24rem; }
-
 .workspace :is(.width-scope, .audit-launcher, .audit-run, .audit-site, .audit-empty button, .finding-actions button, .finding-seen button, .finding-marker, .snapshot-offer button, .snapshot-crop button, .peek-bar button, .site-cancel, .site-back, .site-page-open, .site-add button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Findings panel */
@@ -50,7 +48,7 @@
 .finding-group ul { margin: 0; padding: 0 .5rem; list-style: none; }
 .finding-group li { display: flex; flex-direction: column; gap: .2rem; padding: .55rem 0; border-top: 1px solid var(--border-subtle); color: var(--text-2); font-size: .75rem; line-height: 1.45; }
 .finding-group li > span { color: var(--text-faint); }
-.resolved-group li { flex-direction: row; align-items: center; gap: .5rem; color: var(--audit-resolved); }
+.resolved-group li { flex-direction: row; align-items: center; gap: .5rem; color: var(--audit-resolved); cursor: default; }
 .resolved-group li span { color: var(--text-2); }
 .resolved-group .finding-group-title { color: var(--audit-resolved); }
 
@@ -114,7 +112,6 @@
 
 :is(.snapshot-board, .stage-tile) { border-radius: 0; transition: opacity 160ms ease-out; }
 .workspace :is(.snapshot-board, .stage-tile) .snapshot-header { align-items: center; gap: .375rem; padding: 0 1px 6px; border: 0; border-radius: 0; background: transparent; cursor: default; }
-.snapshot-surface { border-radius: 8px; }
 .snapshot-surface::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid var(--tile-edge); border-radius: inherit; pointer-events: none; transition: border-color 120ms ease; }
 @media (hover: hover) and (pointer: fine) { :is(.snapshot-board, .stage-tile):not([data-state]):hover .snapshot-surface::after { border-color: var(--text-muted); } }
 .snapshot-title { display: flex; align-items: baseline; gap: .35rem; min-width: 0; overflow: hidden; }
@@ -129,7 +126,6 @@
 .resolved-marker::before { content: "✓"; position: absolute; top: -2px; left: -2px; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: 4px 0 4px 0; background: var(--audit-resolved); color: var(--on-severity); box-shadow: 0 0 0 1.5px rgb(14 15 18 / .85); font-size: .625rem; font-weight: 700; }
 .resolved-marker[data-spotlit] { border-style: solid; border-width: 2px; background: color-mix(in srgb, var(--audit-resolved) 16%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--audit-resolved) 25%, transparent); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .resolved-marker:not([data-spotlit]) { opacity: .2; }
-.resolved-group li { cursor: default; }
 /*
  * The snapshots offer: the canvas opens on the two live previews, and once the entry audit is done this card says the
  * snapshots are ready. Seen once per opened project, so it may carry a little delight: it waits a beat after the report
@@ -187,18 +183,16 @@
 .snapshot-tag { display: none; flex: none; }
 .snapshot-note { margin-left: .5rem; }
 .snapshot-detail { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-:is(.snapshot-board, .stage-tile) .snapshot-count { flex: none; margin-left: auto; }
 /* How many findings a viewport has: a neutral count, or a green check when it is clean. */
-.snapshot-count { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .25rem; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.snapshot-count { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .25rem; margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .snapshot-count-unit { color: var(--text-muted); font-weight: 500; }
 .snapshot-count[data-clean] { padding: 0 6px 0 4px; background: var(--ok-bg); color: var(--audit-resolved); }
 .snapshot-count[data-clean] .snapshot-count-unit { color: inherit; }
-.snapshot-surface { position: relative; overflow: hidden; background: var(--surface-2); }
+.snapshot-surface { position: relative; overflow: hidden; border-radius: 8px; background: var(--surface-2); }
 .snapshot-surface img { display: block; user-select: none; }
 .snapshot-fold { position: absolute; left: 0; right: 0; border-top: 1px dashed rgb(24 27 34 / .5); box-shadow: 0 -1px 0 rgb(255 255 255 / .35); pointer-events: none; }
 .snapshot-fold span { position: absolute; right: 6px; top: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(24 27 34 / .72); color: #fff; font-size: 9px; font-weight: 500; line-height: 1.4; }
-:is(.snapshot-board, .stage-tile) .snapshot-state { margin-left: auto; }
-.snapshot-state { display: inline-flex; flex: none; align-items: center; gap: .3rem; height: 18px; padding: 0 7px; border-radius: 999px; background: transparent; color: var(--text-faint); font-size: 10px; font-weight: 500; line-height: 1; }
+.snapshot-state { display: inline-flex; flex: none; align-items: center; gap: .3rem; margin-left: auto; height: 18px; padding: 0 7px; border-radius: 999px; background: transparent; color: var(--text-faint); font-size: 10px; font-weight: 500; line-height: 1; }
 .snapshot-state[data-state=measuring] { background: color-mix(in srgb, var(--audit-teal) 12%, var(--surface)); color: var(--audit-teal); }
 .snapshot-state[data-state=captured] { padding: 0 2px; color: var(--audit-resolved); }
 .snapshot-placeholder { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background-color: var(--surface); background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 14px 14px; background-position: 6px 6px; }
@@ -221,8 +215,7 @@
 :is(.snapshot-board, .stage-tile)[data-spotlight] .finding-marker:not([data-spotlit]) { opacity: .2; }
 .snapshot-rail { position: absolute; top: 0; right: 0; bottom: 0; display: none; width: 4px; background: rgb(14 15 18 / .55); pointer-events: none; }
 .snapshot-rail span { position: absolute; right: 0; width: 4px; height: 3px; margin-top: -1px; background: var(--ink-mid); }
-.snapshot-rail span[data-spotlit] { background: var(--severity); }
-.snapshot-rail span[data-spotlit] { width: 8px; height: 5px; margin-top: -2px; box-shadow: 0 0 0 1px rgb(14 15 18 / .85); }
+.snapshot-rail span[data-spotlit] { width: 8px; height: 5px; margin-top: -2px; background: var(--severity); box-shadow: 0 0 0 1px rgb(14 15 18 / .85); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .snapshot-rail span:not([data-spotlit]) { opacity: .3; }
 .workspace .finding-marker[data-grouped] span { opacity: 0; }
 .workspace .finding-marker[data-group] span { white-space: nowrap; }
@@ -230,8 +223,7 @@
 .snapshot-crop { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; pointer-events: none; }
 /* A short fade into the sheet says the page goes on, without dimming what the tile shows. */
 .snapshot-crop:not([data-open])::before { content: ""; position: absolute; inset: auto 0 0; height: 22px; background: linear-gradient(transparent, color-mix(in srgb, var(--sheet-bg) 88%, transparent)); }
-.snapshot-crop button { position: relative; }
-.workspace .snapshot-crop button { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; padding: .15rem .6rem .15rem .45rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 10px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-1); pointer-events: auto; transition: opacity 120ms ease, border-color 120ms ease; }
+.workspace .snapshot-crop button { position: relative; display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; padding: .15rem .6rem .15rem .45rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 10px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-1); pointer-events: auto; transition: opacity 120ms ease, border-color 120ms ease; }
 /* "Full page" waits for the pointer; a count of markers hidden below the crop is always shown. */
 @media (hover: hover) and (pointer: fine) { :is(.snapshot-board, .stage-tile):not(:hover):not(:focus-within) .snapshot-crop:not([data-below], [data-open]) button { opacity: 0; } }
 @media (hover: hover) and (pointer: fine) { .workspace .snapshot-crop button:hover { border-color: var(--text-muted); } }
@@ -317,8 +309,7 @@
   :is(.snapshot-board, .stage-tile) .snapshot-count { position: absolute; z-index: 4; top: 18px; right: -5px; min-width: 15px; height: 15px; margin: 0; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--sheet-bg); font-size: 9px; }
   :is(.snapshot-board, .stage-tile) .snapshot-count:not([data-clean]) { background: var(--pin-bg); color: var(--pin-fg); }
   :is(.snapshot-board, .stage-tile) .snapshot-count[data-clean] { padding: 0 2px; }
-  :is(.snapshot-board, .stage-tile) .snapshot-state { order: -1; align-self: flex-end; width: 6px; height: 6px; margin: 0 0 4px; padding: 0; border-radius: 50%; font-size: 0; }
-  :is(.snapshot-board, .stage-tile) .snapshot-state { background: var(--text-faint); }
+  :is(.snapshot-board, .stage-tile) .snapshot-state { order: -1; align-self: flex-end; width: 6px; height: 6px; margin: 0 0 4px; padding: 0; border-radius: 50%; background: var(--text-faint); font-size: 0; }
   :is(.snapshot-board, .stage-tile) .snapshot-state[data-state=measuring] { background: var(--audit-teal); }
   :is(.snapshot-board, .stage-tile) .snapshot-state svg { display: none; }
   .snapshot-rail { display: block; }

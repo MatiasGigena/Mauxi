@@ -6,7 +6,7 @@
  * Workspace.tsx (canvasColumn) reads --rail, --column-max and --audit-panel-width to fit the camera into the column.
  */
 .workspace {
-  --rail: 1.25rem; --rail-end: var(--rail); --column-max: 70rem; --bar-gap: 1rem; --below-bar: calc(var(--rail) + 3rem + .75rem);
+  --rail: 1.25rem; --rail-end: var(--rail); --column-max: 70rem; --audit-panel-width: 24rem; --bar-gap: 1rem; --below-bar: calc(var(--rail) + 3rem + .75rem);
   --column-left: calc(var(--rail) + max(0px, (100% - var(--rail) - var(--rail-end) - var(--column-max)) / 2));
   --column-right: calc(var(--rail-end) + max(0px, (100% - var(--rail) - var(--rail-end) - var(--column-max)) / 2));
   --column-centre: calc(var(--column-left) + (100% - var(--column-left) - var(--column-right)) / 2);
@@ -255,7 +255,7 @@
 .chat-settings > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .chat-settings > header > strong, .chat-settings .section-heading > strong { font-size: 12px; font-weight: 500; }
 .chat-settings > header button { padding: 3px 8px; background: transparent; font-size: 18px; }
-.thinking-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.thinking-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 11px; }
 .chat-settings .script-control.model-select { max-width: none; }
 .model-select .script-select-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .model-select-content { position: relative; display: grid; }
@@ -269,10 +269,8 @@
 .model-select .model-option { min-width: 0; text-align: left; }
 .model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .model-option strong, .provider-list article > div > strong { font-size: 12px; font-weight: 500; line-height: 1.5; }
-.model-capability { color: var(--text-muted); font-size: 11px; font-weight: 400; }
-.model-capability { flex: none; }
+.model-capability { flex: none; color: var(--text-muted); font-size: 11px; font-weight: 400; }
 .settings-hint { margin: 0; color: var(--text-muted); font-size: 11px; }
-.thinking-options { margin-top: 10px; font-size: 11px; }
 .thinking-options > span { margin-right: 3px; color: var(--text-muted); }
 .provider-list { margin-top: 12px; padding-top: 8px; }
 .provider-entries { max-height: 216px; padding-right: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
@@ -316,9 +314,8 @@
 .agent-dialog-inline .login-option { display: grid; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; max-width: 100%; column-gap: 8px; row-gap: 4px; }
 .dialog-options .login-option > span { overflow-wrap: anywhere; }
 .login-option > small { grid-column: 1 / -1; color: var(--text-muted); font-size: 10px; font-weight: 400; }
-.workspace .login-option[aria-pressed=true] { background: transparent; color: var(--settings-accent); box-shadow: none; }
+.workspace :is(.login-option, .thinking-option)[aria-pressed=true] { background: transparent; color: var(--settings-accent); box-shadow: none; }
 .login-option[aria-pressed=true] > span::after, .thinking-option[aria-pressed=true] > span::after { transform: scaleX(1); }
-.workspace .thinking-option[aria-pressed=true] { background: transparent; color: var(--settings-accent); box-shadow: none; }
 .dialog-options:has(:focus-visible) .login-option, .dialog-options:has(:focus-visible) .login-option > span::after { transition: none; }
 .agent-dialog-inline .confirmation-actions { gap: 18px; margin-top: 12px; padding-top: 0; }
 .workspace :is(.composer, .confirmation-actions) .primary { font-weight: 700; }
