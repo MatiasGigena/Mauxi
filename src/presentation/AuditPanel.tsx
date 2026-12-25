@@ -11,7 +11,7 @@ const GROUPS: Array<{ id: FindingClassification; label: string; hint: string }> 
 
 const CHECKS = "Checks reflow, zoom, text spacing, target size, keyboard focus, menus, tooltips, contrast, names and labels";
 
-/** What a run is doing, for the panel and the canvas matrix title. */
+/** What a run is doing, for the panel. */
 export function progressText(progress: AuditProgress | null): string {
   const profile = progress?.profile && AUDIT_PROFILES.find((item) => item.id === progress.profile);
 
@@ -182,7 +182,7 @@ export function AuditPanel({ report, progress, running, error, selected, attache
         <button type="button" className="finding-group-title" title="Keyboard, menu and tooltip checks that could not finish" aria-expanded={showInteractions} onClick={() => setShowInteractions((open) => !open)}><Keyboard size={14} aria-hidden="true" />Interaction checks<span>{skipped.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
         {showInteractions && <ul aria-label="Interaction notes">{skipped.map((note) => <li key={note}>{note}</li>)}</ul>}
       </section>}
-      {report.scrollers.length > 0 && <section className="finding-group scroller-group" aria-label="Allowed scrolling areas">
+      {report.scrollers.length > 0 && <section className="finding-group" aria-label="Allowed scrolling areas">
         <button type="button" className="finding-group-title" title="Kept scrolling on purpose" aria-expanded={showScrollers} onClick={() => setShowScrollers((open) => !open)}>Allowed scrolling areas<span>{report.scrollers.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
         {showScrollers && <ul>{report.scrollers.map((scroller) => <li key={scroller.key}><code>{scroller.element.selector}</code><span>{scroller.signals.join(", ")}</span></li>)}</ul>}
       </section>}

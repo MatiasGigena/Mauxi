@@ -12,8 +12,6 @@ import type { AgentDialogResponse, AgentEvent, AgentLoginRequest, AgentModelRequ
 import type { BrowserOwner, BrowserRequest, BrowserResult, BrowserState, BrowserTarget } from "../application/browser-contract";
 import type { AuditProgress, AuditReport, AuditScope, AuditSiteReport, RouteDiscovery } from "../application/audit-contract";
 
-export {};
-
 interface BrowserTestTargets { state: BrowserState; targets: BrowserTarget[] }
 
 type UnsupportedBrowserRequest = Omit<BrowserRequest, "operation"> & { operation: string; expression?: string };

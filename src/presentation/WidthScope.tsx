@@ -6,7 +6,7 @@ const MAX = 1920;
 const MAJORS = [320, 480, 768, 1024, 1280, 1920];
 
 /** Where a width sits on the scope, 0 to 1. Log scale: the phone widths, where most failures live, get room. */
-export function scopePosition(width: number): number {
+function scopePosition(width: number): number {
   return Math.log(Math.min(MAX, Math.max(MIN, width)) / MIN) / Math.log(MAX / MIN);
 }
 
@@ -83,7 +83,7 @@ export function WidthScope({ findings, lit, value, preview, locked, onScrub }: {
         {widths.map((width, at) => {
           const height = 8 + counts[at] / peak * 92;
 
-          return <rect key={width} className="scope-bar" data-width={width} data-count={counts[at]} data-lit={lit && covers(lit, width) || undefined}
+          return <rect key={width} className="scope-bar" data-width={width} data-lit={lit && covers(lit, width) || undefined}
             x={scopePosition(width) * 1000 - 2} width={4} y={100 - height} height={height} />;
         })}
       </svg>

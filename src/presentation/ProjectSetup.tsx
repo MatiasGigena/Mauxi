@@ -70,7 +70,7 @@ export function ProjectSetup({ discovery, plan, busy, onSelectPlan, onChooseProj
 
   function toggle(target: View, event: MouseEvent<HTMLButtonElement>) { transition(view === target ? "overview" : target, event.detail === 0); }
 
-  return <div ref={root} className="project-setup" data-view={view} data-expanded={configuring} onKeyDown={event => {
+  return <div ref={root} className="project-setup" data-view={view} onKeyDown={event => {
     if (event.key === "Escape" && view !== "overview") {
       event.preventDefault(); event.stopPropagation();
       (configuring ? configureTrigger : reviewTrigger).current?.focus({ preventScroll: true });

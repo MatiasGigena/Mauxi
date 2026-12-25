@@ -112,7 +112,7 @@ export function PreviewTools({ id, opener, board, ready, linked, onToggleLinked,
         </div>
       </fieldset>
       <div className="confirmation-actions">
-        <button className="primary viewport-apply" type="submit" disabled={!dimensionsChanged}><span>Apply viewport</span></button>
+        <button className="primary" type="submit" disabled={!dimensionsChanged}><span>Apply viewport</span></button>
       </div>
     </form>
   </section>;

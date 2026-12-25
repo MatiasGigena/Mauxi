@@ -128,7 +128,7 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
     </>;
 
     return <section key={key} className={`artboard ${onStage ? "stage-tile" : "snapshot-board"}`} data-profile-id={id} data-state={forming ? state : undefined}
-      data-spotlight={!onStage && lit ? seenOn(lit, id) ? "lit" : "dimmed" : undefined} data-cropped={cropped || undefined} data-peek={peek === key || undefined} data-resolved={ghosts.length || undefined} aria-busy={forming && state !== "captured" || undefined}
+      data-spotlight={!onStage && lit ? seenOn(lit, id) ? "lit" : "dimmed" : undefined} data-cropped={cropped || undefined} data-peek={peek === key || undefined} aria-busy={forming && state !== "captured" || undefined}
       aria-label={forming ? `${label} viewport, ${status.toLowerCase()}` : onStage ? `${label} on the stage, ${count} ${count === 1 ? "finding" : "findings"}` : `${label} snapshot, ${count} ${count === 1 ? "finding" : "findings"}`}
       style={{ left: camera.x + x * zoom, top: top(y, inset - CAPTION), width: width * zoom, "--i": order }}>
       <header className="artboard-header snapshot-header" style={{ height: CAPTION }}>

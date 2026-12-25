@@ -195,7 +195,7 @@ function ModelSelect({ agent, busy, onSelect, children }: {
       aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined}
       aria-label="Model" aria-activedescendant={open && options.length ? `${id}-option-${activeIndex}` : undefined}
       onKeyDown={keys} onClick={event => setExpanded(!open, event.detail === 0)}>
-      <span id={`${id}-value`} title={selected && `${selected.name} (${providerName(selected.provider)})`}>{selected ? selected.name : "Choose a model"}</span><ChevronDown size={15} aria-hidden="true" />
+      <span title={selected && `${selected.name} (${providerName(selected.provider)})`}>{selected ? selected.name : "Choose a model"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
     <div className="model-select-content">
     {open && <div className="script-select-popup">
