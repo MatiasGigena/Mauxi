@@ -47,3 +47,11 @@ it("reports logged errors by message and other objects only by type", async () =
   const result = await browser.execute({ ...target, generation: 1, operation: "console" }, new AbortController().signal);
   expect(JSON.parse(result.text).entries).toEqual(["error: Request failed Error: Failed to load cart [object]"]);
 });
+
+it("connects again after a failed initialization without listening twice", async () => {
+  const { browser, debug } = setup();
+  debug.sendCommand.mockRejectedValueOnce(new Error("Target busy"));
+  await expect(browser.targets()).rejects.toThrow("Target busy");
+  expect(await browser.targets()).toHaveLength(1);
+  expect(debug.listenerCount("message")).toBe(1);
+});
