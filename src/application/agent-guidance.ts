@@ -2,7 +2,6 @@ import { AUDIT_PROFILES } from "./audit-contract";
 
 export const WORKING_MESSAGES = ["Measuring...", "Reflowing...", "Checking breakpoints...", "Inspecting layout...", "Resizing...", "Auditing..."] as const;
 export const REQUEST_PREFIX = "[Mauxi request]\n";
-const GUIDANCE_MARKER = "\n\n<mauxi_guidance>";
 
 const MATRIX = AUDIT_PROFILES.map((profile) => `${profile.label} ${profile.width}x${profile.height}`).join(", ");
 
@@ -17,7 +16,7 @@ Before changes inspect existing behavior and define observable success (for exam
 
 export function visibleUserText(text: string): string {
   if (text.startsWith(REQUEST_PREFIX)) text = text.slice(REQUEST_PREFIX.length);
-  const end = [text.indexOf(GUIDANCE_MARKER), text.indexOf("\n\n<audit_findings>"), text.indexOf("\n\n<selected_context>")].filter((index) => index >= 0);
+  const end = [text.indexOf("\n\n<audit_findings>"), text.indexOf("\n\n<selected_context>")].filter((index) => index >= 0);
 
   return end.length ? text.slice(0, Math.min(...end)) : text;
 }
