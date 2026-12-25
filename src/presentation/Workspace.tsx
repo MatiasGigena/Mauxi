@@ -669,7 +669,6 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     setTools(null); setSelecting(null); setActivePreview(id);
 
     if (active && selecting) void browser.owner("human");
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const frame = frames.current[id];
 
     if (!frame || !window.mauxi || !fullyVisible(id)) { setNotice("Fit the whole preview on screen, then capture it.");
