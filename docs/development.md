@@ -27,7 +27,7 @@ Run suites sequentially: they share fixture files and local ports.
 | `npm run test:session-e2e` | Disposable Vite/Next Webpack/Turbopack imports, occupied ports, private caches, preservation of source/config/types and abrupt-owner recovery |
 | `npm run test:lifecycle-e2e` | Project close/reopen, layout persistence, and integration cleanup |
 | `npm run test:setup-e2e` | Approved setup UI, nested diff disclosures, diagnostics, motion/accessibility, and native Electron picker IPC (OS dialog result stubbed; real temporary-project discovery) |
-| `npm run test:turbopack-e2e` | Next.js Turbopack preview bridge without changing `next.config` (`next-turbopack`), and the same Next audit lab suite under Turbopack (`audit-lab`); artifacts in `test-results/turbopack/` |
+| `npm run test:turbopack-e2e` | The Next audit lab suite under Turbopack (`audit-lab`), which needs the preview bridge, with `next.config` left unchanged; artifacts in `test-results/turbopack/` |
 | `npm run test:release-gates` | Moved-hook recovery conflicts, owned descendant cleanup, and bounded newline-free logs |
 | `npm run dist:linux && npm run test:package-e2e` | Actual AppImage, external Node/npm without pi on PATH, Chromium sandbox enabled, local fake provider, dual capture pixels, cookie/IPC boundaries, selected editing/visible checks/undo and reopen isolation for Vite and Next |
 | `MAUXI_LIVE_PLAN=/private/plan.json npm run test:live-acceptance` | Opt-in only; uses a real provider. Drives the AppImage through live-model agent tasks on real projects, then close/reopen/restart cleanup. It must be adapted for the audit tasks before the audit run. Plan format and audit run requirements: [real-project run](real-project-acceptance.md) |
