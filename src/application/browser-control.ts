@@ -57,8 +57,8 @@ export class BrowserControl implements BrowserPort {
   async run(input: BrowserRequest, external?: AbortSignal): Promise<BrowserResult> {
     assertBrowserRequest(input);
     const r = structuredClone(input);
-    const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(60_000), ...(external ? [external] : [])]);
-    this.check(r, signal);
+    const control = AbortSignal.any([this.controller.signal, ...(external ? [external] : [])]);
+    this.check(r, control);
 
     if (this.value.remaining <= 0) { this.revoke("Verification budget reached; start a new request to continue"); throw new Error("Verification budget reached (24 calls per run)"); }
 
@@ -67,7 +67,9 @@ export class BrowserControl implements BrowserPort {
     this.value.remaining--; this.publish();
 
     const result = this.tail.then(async () => {
-      this.check(r, signal);
+      this.check(r, control);
+      const timeout = AbortSignal.timeout(60_000);
+      const signal = AbortSignal.any([control, timeout]);
 
       try {
         const validate = async () => {
@@ -91,7 +93,11 @@ export class BrowserControl implements BrowserPort {
         this.check(r, signal);
 
         return await this.adapter.execute(r, signal, approvedTarget);
-      } catch (error) { this.revoke(`Control returned: ${error instanceof Error ? error.message : String(error)}`); throw error; }
+      } catch (cause) {
+        const error = timeout.aborted ? new Error("Browser action timed out after 60 seconds", { cause }) : cause;
+        this.revoke(`Control returned: ${error instanceof Error ? error.message : String(error)}`);
+        throw error;
+      }
       finally {
         if (this.value.owner === "agent") this.value.activity = "Agent controls both previews";
         this.publish();

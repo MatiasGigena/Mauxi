@@ -94,6 +94,35 @@ describe("visible browser host ownership", () => {
     expect(control.state().owner).toBe("human");
     control.resetBudget(); expect(control.state().remaining).toBe(24);
   });
+  it("gives each queued action its own time for approval and names the limit", async () => {
+    const timeouts: AbortController[] = [];
+
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      timeouts.push(controller);
+
+      return controller.signal;
+    });
+
+    const approvals = [deferred<boolean>(), deferred<boolean>()];
+
+    const { control, request } = setup((_request, signal) => new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("Dialog cancelled")));
+      void approvals[timeouts.length - 1].promise.then(resolve);
+    }));
+
+    try {
+      const first = control.run(request("click")); const second = control.run(request("click"));
+      await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
+      expect(timeouts).toHaveLength(1);
+      approvals[0].resolve(true); await first;
+      const rejected = expect(second).rejects.toThrow(/timed out after 60 seconds/);
+      await vi.waitFor(() => expect(timeouts).toHaveLength(2));
+      await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
+      timeouts[1].abort(); await rejected;
+      expect(control.state()).toMatchObject({ owner: "human", activity: "Control returned: Browser action timed out after 60 seconds" });
+    } finally { timeout.mockRestore(); }
+  });
   it("rejects evaluation, extra authority flags, oversize and forged page permission messages", () => {
     const { request } = setup();
 
