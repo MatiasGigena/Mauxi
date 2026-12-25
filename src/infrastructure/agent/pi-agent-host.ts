@@ -160,7 +160,7 @@ export async function executeCommand(executable: string, args: string[], directo
 
     const finish = (error?: Error) => {
       if (finished) return; finished = true;
-      clearTimeout(timer); clearTimeout(hardDeadline); clearTimeout(cleanupTimer);
+      clearTimeout(timer); clearTimeout(cleanupTimer);
       signal?.removeEventListener("abort", onAbort);
       child.stdout.destroy(); child.stderr.destroy();
       let start = 0;
@@ -186,7 +186,6 @@ export async function executeCommand(executable: string, args: string[], directo
 
     child.stdout.on("data", append); child.stderr.on("data", append);
     const timer = setTimeout(() => { timedOut = true; cleanup(); }, limits.timeoutMs);
-    const hardDeadline = setTimeout(() => { timedOut = true; signalGroup("SIGKILL"); finish(); }, limits.timeoutMs + limits.killGraceMs);
     child.once("error", (error) => { signalGroup("SIGKILL"); finish(error); });
     child.once("exit", (code, signal) => {
       if (finished) return;
