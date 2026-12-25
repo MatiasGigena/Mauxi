@@ -25,7 +25,6 @@ export function confine(window: BrowserWindow, origin: string, requested: string
 
   contents.setAudioMuted(true);
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  contents.on("will-navigate", (event) => check(event, event.url, event.isMainFrame));
   contents.on("will-redirect", (event) => check(event, event.url, event.isMainFrame));
   contents.on("will-frame-navigate", (event) => { if (event.isMainFrame) check(event, event.url, true); });
   contents.on("will-prevent-unload", (event) => event.preventDefault());

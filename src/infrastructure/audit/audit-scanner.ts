@@ -134,24 +134,20 @@ export class AuditScanner {
     // While the interaction pass clicks and presses keys, every navigation of the audit window is blocked and counted.
     const interaction = { active: false, blocked: 0 };
 
-    const guard = (event: Electron.Event, target: string) => {
-      if (allowed(target) && !interaction.active) return;
+    const guard = (event: Electron.Event) => {
+      if (!interaction.active) return;
       event.preventDefault();
-
-      if (interaction.active) interaction.blocked++;
+      interaction.blocked++;
     };
 
-    contents.on("will-navigate", guard);
     contents.on("will-redirect", guard);
-    contents.on("will-frame-navigate", (event) => { if (event.isMainFrame) guard(event, event.url); });
+    contents.on("will-frame-navigate", (event) => { if (event.isMainFrame) guard(event); });
     const debug = contents.debugger;
     let reloaded = false;
     debug.attach("1.3");
 
     const query = async <T extends TSchema>(schema: T, method: string, params: CdpParams = {}): Promise<Static<T>> => {
       signal.throwIfAborted();
-
-      if (window.isDestroyed()) throw new Error("The audit window closed.");
       const result = await debug.sendCommand(method, params);
 
       if (!Value.Check(schema, result)) throw new Error(`Unexpected ${method} response.`);
@@ -192,10 +188,8 @@ export class AuditScanner {
     };
 
     progress("loading", 0);
-    const loaded = window.loadURL(request.url);
-    const aborted = new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
 
-    try { await Promise.race([loaded, aborted]); }
+    try { await window.loadURL(request.url); }
     catch (error) {
       signal.throwIfAborted();
 
@@ -324,8 +318,6 @@ export class AuditScanner {
 
     if (!allowed(contents.getURL())) throw new Error("The audited page left the approved project origin.");
     progress("done", total);
-
-    if (axeContext !== null && !axe.profiles.length) axe.note ??= "General checks (axe-core) did not run at any profile.";
 
     return buildReport({ url: request.url, route: request.route, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, samples, snapshots, previous: request.previous, interactions, axe });
   }
