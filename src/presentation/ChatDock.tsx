@@ -57,14 +57,13 @@ function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, activ
   const [error, setError] = useState("");
   const answering = useRef(false);
   useEffect(() => { if (!active) setValue(""); }, [active]);
-  const blocking = dialog.kind === "text" || dialog.kind === "secret" || dialog.kind === "manual_code" || dialog.kind === "select" || dialog.kind === "approval" || ((dialog.kind === "info" || dialog.kind === "progress") && !!dialog.cancellable);
 
   async function answer(cancelled: boolean, responseValue = value) {
     if (!active || answering.current) return;
     answering.current = true; setPending(true); setError("");
 
     try {
-      if (blocking && window.mauxi) await window.mauxi.agentDialogResponse({ workspaceId, dialogId: dialog.id, value: cancelled ? undefined : responseValue, cancelled });
+      if (window.mauxi) await window.mauxi.agentDialogResponse({ workspaceId, dialogId: dialog.id, value: cancelled ? undefined : responseValue, cancelled });
       setValue("");
       onClose();
     } catch (reason) { setError(errorText(reason)); }
@@ -76,7 +75,7 @@ function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, activ
 
   return <div className={inline ? "agent-dialog-inline" : `agent-dialog-backdrop ${browserApproval ? "browser-approval" : ""}`} role="presentation">
     <section ref={focusRef} className={`agent-dialog${dialog.kind === "approval" ? " action-modal permission-dialog" : ""}`} tabIndex={-1} role="dialog" aria-modal={!inline && !browserApproval} aria-labelledby={`dialog-${dialog.id}`}>
-      <header><h2 id={`dialog-${dialog.id}`}>{dialog.title}</h2>{dialog.kind === "approval" ? <button type="button" className="action-modal-close" aria-label="Deny and close" disabled={pending} onClick={() => void answer(true)}><X size={18} aria-hidden="true" /></button> : !blocking && <button aria-label="Close" onClick={onClose}>×</button>}</header>
+      <header><h2 id={`dialog-${dialog.id}`}>{dialog.title}</h2>{dialog.kind === "approval" && <button type="button" className="action-modal-close" aria-label="Deny and close" disabled={pending} onClick={() => void answer(true)}><X size={18} aria-hidden="true" /></button>}</header>
       {!(inline && dialog.kind === "select" && (providerLogin || dialog.message.trim() === `Sign in to ${dialog.title}:`)) && <p>{dialog.message}</p>}
       {(error || dialog.warning) && <p className="send-error" role="alert">{error || dialog.warning}</p>}
       {dialog.kind === "select" && <div className="dialog-options" role="group" aria-label={dialog.message}>{dialog.options.map((option) => <button type="button" className={inline ? "settings-action login-option" : undefined} key={option.id} disabled={pending} onClick={() => setValue(option.id)} aria-pressed={value === option.id}>
@@ -85,7 +84,7 @@ function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, activ
       {(dialog.kind === "text" || dialog.kind === "secret" || dialog.kind === "manual_code") && <input aria-label={dialog.message} readOnly={pending} type={dialog.kind === "secret" ? "password" : "text"} autoComplete="off" placeholder={dialog.placeholder} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && value) { event.preventDefault(); void answer(false); } }} />}
       {dialog.kind === "approval" && <section className="approval-detail"><strong>Exact operation</strong><pre tabIndex={0} aria-label="Exact operation">{dialog.operation}</pre><ul className="approval-warnings">{dialog.warnings.map((warning) => <li key={warning}><TriangleAlert size={15} aria-hidden="true" /><span>{warning}</span></li>)}</ul></section>}
       {"links" in dialog && dialog.links?.map((link) => <button className={inline ? "settings-action" : "auth-link"} key={link.url} onClick={() => { setError(""); void window.mauxi?.openAuthUrl(link.url).catch(() => setError("Could not open your default browser. Check your system browser settings and try again.")); }}><span>{link.label ?? "Open in browser"}</span>{inline && <ArrowUpRight size={12} aria-hidden="true" />}</button>)}
-      {dialog.kind === "approval" ? <footer className="confirmation-actions"><button type="button" className="action-modal-secondary" disabled={pending} onClick={() => void answer(true)}>Deny</button><button type="button" className="primary" disabled={pending} onClick={() => void answer(false, "approve")}><span>Approve once</span></button></footer> : blocking && <footer className={inline ? "confirmation-actions" : undefined}><button className={inline ? "change-project" : undefined} disabled={pending} onClick={() => void answer(true)}>Cancel</button>{dialog.kind !== "info" && dialog.kind !== "progress" && <button className="primary" disabled={!value || pending} onClick={() => void answer(false)}><span>{pending ? "Continuing…" : "Continue"}</span></button>}</footer>}
+      {dialog.kind === "approval" ? <footer className="confirmation-actions"><button type="button" className="action-modal-secondary" disabled={pending} onClick={() => void answer(true)}>Deny</button><button type="button" className="primary" disabled={pending} onClick={() => void answer(false, "approve")}><span>Approve once</span></button></footer> : <footer className={inline ? "confirmation-actions" : undefined}><button className={inline ? "change-project" : undefined} disabled={pending} onClick={() => void answer(true)}>Cancel</button>{dialog.kind !== "info" && dialog.kind !== "progress" && <button className="primary" disabled={!value || pending} onClick={() => void answer(false)}><span>{pending ? "Continuing…" : "Continue"}</span></button>}</footer>}
     </section>
   </div>;
 }
