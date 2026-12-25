@@ -1,12 +1,9 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { auditReport, byTestId, launchAudit, only, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
+import { auditReport, byTestId, FIXED, LAB_CSS, launchAudit, only, PLANTED, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
 import { AUDIT_PROFILES, type AuditFinding } from "../../src/application/audit-contract";
 
-const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
-const PLANTED = "width: 600px; /* planted: fixed width */";
-const FIXED = "max-width: 600px; flex-wrap: wrap;";
 const LAB = path.resolve("fixtures/vite/src/audit-lab/AuditLab.tsx");
 const MAIN = "      <main>\n";
 

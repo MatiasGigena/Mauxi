@@ -1,13 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { sweepWidths } from "../../src/application/audit-contract";
-import { showSnapshots, stable } from "../helpers/entry-audit";
+import { FIXED, LAB_CSS, PLANTED, showSnapshots, stable } from "../helpers/entry-audit";
 import { launch, text } from "../helpers/fake-provider";
-
-const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
-const PLANTED = "width: 600px; /* planted: fixed width */";
-const FIXED = "max-width: 600px; flex-wrap: wrap;";
 
 /** The camera zoom on every animation frame for ms milliseconds. */
 function recordZoom(page: Page, ms: number) {

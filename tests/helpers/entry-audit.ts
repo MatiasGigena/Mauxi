@@ -3,6 +3,11 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
 
+/** The Vite audit lab's stylesheet, the overflow planted in both labs' CSS and its fix. */
+export const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
+export const PLANTED = "width: 600px; /* planted: fixed width */";
+export const FIXED = "max-width: 600px; flex-wrap: wrap;";
+
 declare global { interface Window { lastAuditReport?: AuditReport | null } }
 
 /** Polls until two readings in a row match, such as while the camera flies, and returns the last one. */

@@ -1,12 +1,10 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { auditReport, byTestId, launchAudit, only, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
+import { auditReport, byTestId, FIXED, launchAudit, only, PLANTED, rerunAudit, saveReport, showSnapshots } from "../helpers/entry-audit";
 import { AUDIT_PROFILES } from "../../src/application/audit-contract";
 
 const LAB_CSS = path.resolve("fixtures/next/app/audit-lab/audit-lab.module.css");
-const PLANTED = "width: 600px; /* planted: fixed width */";
-const FIXED = "max-width: 600px; flex-wrap: wrap;";
 const PLANTED_IDS = ["pricing-table", "tracking-link", "feature-grid", "promo-card", "lab-header", "icon-search", "icon-account", "icon-cart", "filter-row", "partner-rail"];
 
 /** The Next.js App Router audit lab, shared by the Webpack (audit suite) and Turbopack (turbopack suite) runs. */

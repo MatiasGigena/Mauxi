@@ -1,13 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { FIXED, LAB_CSS, PLANTED } from "../helpers/entry-audit";
 import { lastToolResult, launch, text, toolCall } from "../helpers/fake-provider";
-
-const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
-const PLANTED = "width: 600px; /* planted: fixed width */";
-const FIXED = "max-width: 600px; flex-wrap: wrap;";
 
 const Titles = Type.Array(Type.Object({ title: Type.String() }));
 const AuditResult = Type.Object({ route: Type.String(), findings: Titles, resolved: Titles });
