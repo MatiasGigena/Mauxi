@@ -45,13 +45,9 @@ for (const width of [320, 768, 1440]) {
     await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(header).toHaveCSS("border-width", "0px");
     await expect(header).toHaveCSS("box-shadow", "none");
-
-    for (const island of [header.locator(".zoom")]) {
-      await expect(island).toHaveCSS("background-color", "rgb(25, 26, 31)");
-      await expect(island).toHaveCSS("border-color", "rgb(45, 46, 53)");
-      await expect(island).toHaveCSS("border-radius", "999px");
-    }
-
+    await expect(header.locator(".zoom")).toHaveCSS("background-color", "rgb(25, 26, 31)");
+    await expect(header.locator(".zoom")).toHaveCSS("border-color", "rgb(45, 46, 53)");
+    await expect(header.locator(".zoom")).toHaveCSS("border-radius", "999px");
     await expect(header.locator("input")).toHaveCSS("accent-color", "rgb(47, 168, 168)");
     const headerBounds = (await header.boundingBox())!;
     const backgroundBounds = (await page.locator(".canvas-background").boundingBox())!;
@@ -92,10 +88,7 @@ test("pills and chat share the same subtle shadow; live previews' closed frames 
   await openWorkspace(page);
   const shadow = await page.locator(".zoom").evaluate(node => getComputedStyle(node).boxShadow);
   expect(shadow).not.toBe("none");
-
-  for (const selector of [".chat-surface"]) {
-    await expect(page.locator(selector)).toHaveCSS("box-shadow", shadow);
-  }
+  await expect(page.locator(".chat-surface")).toHaveCSS("box-shadow", shadow);
 
   // The frame (::after) wraps header, page and the rounded chin below the page.
   for (const selector of ['[data-preview-id="desktop"]', '[data-preview-id="mobile"]']) {

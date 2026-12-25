@@ -71,9 +71,8 @@ it.each([
   expect(dev.agentRules).toBe(expected);
 });
 
-it.each([
-  'export default async function config() { return { reactStrictMode: true }; }\n',
-])("restores ESM export syntax while preserving new source edits: %s", async config => {
+it("restores ESM export syntax while preserving new source edits", async () => {
+  const config = "export default async function config() { return { reactStrictMode: true }; }\n";
   const { root, store, bridge } = await setup();
   await rm(path.join(root, "next.config.js"));
   await writeFile(path.join(root, "next.config.mjs"), config);
