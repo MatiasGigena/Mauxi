@@ -6,11 +6,9 @@ playwright-report/
 test-results/
 evidence/
 fixtures/*/.next/
-fixtures/*/dist/
 fixtures/*/.mauxi/
 .mauxi-proof-state/
 .mauxi-turbopack-state/
-.mauxi-package-smoke-state/
 *.log
 eval/results/raw/
 eval/results/scorecard.json
