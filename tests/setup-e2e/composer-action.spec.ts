@@ -142,6 +142,7 @@ test("sending switches directly to Stop and only new typing switches to Follow u
   await page.evaluate(() => window.composerActionTest!.releaseSend!());
   await expect(action).toBeEnabled();
   await expect(action).toHaveAccessibleName("Follow up");
+  await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Submitted draft");
   await expect(editor).toHaveValue("Next draft\nKeep this line");
   await page.evaluate(() => { window.composerActionTest!.sendMode = "accept"; });
   await editor.press("Enter");

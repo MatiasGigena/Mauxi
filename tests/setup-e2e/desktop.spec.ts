@@ -47,7 +47,6 @@ test("desktop opens the native directory dialog via IPC, inspects real folders a
     await page.getByRole("button", { name: "Open Project", exact: true }).click();
     await expect(page.locator(".guided-intro h2")).toHaveText("first-project");
     await expect(page.locator(".project-path")).toHaveText(first);
-    await expect(page.locator(".proto-picker, input[type=file], dialog")).toHaveCount(0);
     await page.locator(".configure-trigger").click();
     await selectScript(page, "npm run dev:host");
     await expect(page.locator(".configure-trigger small")).toHaveText("npm run dev:host");

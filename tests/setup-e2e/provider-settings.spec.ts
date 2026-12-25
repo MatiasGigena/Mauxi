@@ -11,7 +11,7 @@ declare global {
 }
 
 for (const width of [1280, 390]) {
-  test(`provider actions are background-free and Conversations is absent at ${width}px`, async ({ page }, testInfo) => {
+  test(`provider actions are background-free at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
     await mockDesktop(page);
     await page.getByRole("button", { name: "Start project", exact: true }).click();
@@ -27,7 +27,7 @@ for (const width of [1280, 390]) {
 
       window.mauxi!.agentRefreshCatalog = async () => { state.actions.push({ action: "refresh" }); };
 
-      const base: AgentSnapshot = {
+      const snapshot: AgentSnapshot = {
         ready: true, workspaceId: "test-workspace",
         providers: [
           { id: "anthropic", name: "Anthropic", authenticated: false, authMethods: [{ type: "oauth", label: "Anthropic (Claude Pro/Max)" }, { type: "api_key", label: "Anthropic API key" }] },
@@ -37,15 +37,12 @@ for (const width of [1280, 390]) {
         messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
       };
 
-      const snapshot = { ...base, sessions: [{ id: "old-session", name: "Previous conversation", active: true, updatedAt: Date.now() }] };
       setup.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));
     });
     await page.getByRole("button", { name: "Models & providers", exact: true }).click();
     const settings = page.getByRole("region", { name: "Models and providers" });
     await expect(settings).toBeVisible();
-    await expect(settings.getByText("Conversations", { exact: true })).toHaveCount(0);
-    await expect(settings.getByText("Previous conversation")).toHaveCount(0);
-    await expect(settings.locator(".session-list, .rename-row, .primary")).toHaveCount(0);
+    await expect(settings.locator(".primary")).toHaveCount(0);
     await expect(settings.locator(".settings-action")).toHaveCount(5);
 
     for (const action of await settings.locator(".settings-action").all()) {

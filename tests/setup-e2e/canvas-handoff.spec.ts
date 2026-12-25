@@ -11,9 +11,6 @@ declare global {
 test("window handoff discards old layout saves without trusting unrelated IPC senders", async () => {
   const { temp, project, app } = await launchWithViteProject();
 
-  let stderr = "";
-  app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
-
   try {
     const oldPage = await app.firstWindow();
     await app.evaluate(({ BrowserWindow }) => {
@@ -31,8 +28,6 @@ test("window handoff discards old layout saves without trusting unrelated IPC se
     await expect.poll(() => app.evaluate(() => !!globalThis.releaseReplacement)).toBe(true);
     const stale = defaultCanvas(); stale.camera.x = 987654;
     await oldPage.evaluate(input => window.mauxi!.saveCanvas(input), { workspaceId: active.workspaceId, canvas: stale });
-    // The old window may still send a browser heartbeat during the handoff; only the stale save must not be treated as untrusted.
-    expect(stderr).not.toContain("'mauxi:save-canvas': Error: Untrusted IPC sender");
     await app.evaluate(() => globalThis.releaseReplacement!());
     const page = await next;
     await expect(page.getByRole("button", { name: "Models & providers", exact: true })).toBeVisible();

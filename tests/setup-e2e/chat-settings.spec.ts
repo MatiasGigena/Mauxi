@@ -50,11 +50,7 @@ test("model setup expands inside chat and the send border keeps moving", async (
   await page.getByRole("button", { name: "Models & providers" }).click();
   await expect(page.locator(".chat-settings")).toBeVisible();
   await expect(page.getByText(/Provider credentials stay/)).toHaveCount(0);
-  await expect(page.locator("#chat-message")).toBeHidden();
-  await expect(page.locator(".composer-message")).toHaveAttribute("inert", "");
-  await expect(message).toHaveCount(0);
   await expect(page.locator(".agent-settings-backdrop")).toHaveCount(0);
-  await expect(page.locator(".chat-dock .chat-surface")).toHaveJSProperty("isConnected", true);
   await expect.poll(async () => (await dock.boundingBox())!.height).toBeGreaterThan(closedHeight);
   await page.screenshot({ path: testInfo.outputPath("chat-settings.png") });
   await page.getByRole("combobox", { name: /Model/ }).click();

@@ -5,8 +5,7 @@ import { mockDesktop } from "./fixtures";
 interface ChatExchangeTest {
   agentSnapshot: AgentSnapshot;
   emit: () => void;
-  sendMode: "accept" | "reject" | "throw" | "delayed" | "queued";
-  releaseSend?: () => void;
+  sendMode: "accept" | "reject" | "queued";
   growthAnimations: Array<Parameters<Element["animate"]>>;
   minimizeAnimations: Array<{ className: string; duration: EffectTiming["duration"] }>;
   exchangeNode: Element | null;
@@ -40,10 +39,6 @@ async function start(page: Page) {
     state.emit();
     window.mauxi!.agentSend = async request => {
       if (state.sendMode === "reject") return { accepted: false };
-
-      if (state.sendMode === "throw") throw new Error("Send failed");
-
-      if (state.sendMode === "delayed") await new Promise<void>(resolve => { state.releaseSend = resolve; });
 
       if (state.sendMode !== "queued") {
         state.agentSnapshot.messages = [...state.agentSnapshot.messages, { id: `user-${state.agentSnapshot.messages.length}`, role: "user", text: request.text }];
@@ -84,7 +79,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const initial = (await dock.boundingBox())!;
     await page.evaluate(() => {
       const state = window.chatExchangeTest!;
-      state.growthAnimations = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
         if (this.classList.contains("chat-surface")) state.growthAnimations.push(args);
@@ -159,7 +153,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Now change the footer");
     await expect(page.getByText("Make the hero simpler", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Completed first output", { exact: true })).toHaveCount(0);
-    expect(await page.evaluate(() => window.chatExchangeTest!.agentSnapshot.messages.some(message => message.text === "Make the hero simpler"))).toBe(true);
     await output(page, "Footer updated", false);
     await expect(page.getByRole("log", { name: "Agent response" })).toContainText("Footer updated");
     await settled(page);
@@ -193,19 +186,6 @@ test("queued and rejected sends don't show a previous turn as the new response",
   });
   await output(page, "Queued response", false);
   await expect(page.getByRole("log")).toContainText("Queued response");
-});
-
-test("sending preserves text typed while acceptance is pending", async ({ page }) => {
-  await start(page);
-  await page.evaluate(() => { window.chatExchangeTest!.sendMode = "delayed"; });
-  const editor = page.getByRole("textbox", { name: "Message", exact: true });
-  await editor.fill("Submitted draft");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => !!window.chatExchangeTest!.releaseSend)).toBe(true);
-  await editor.fill("Next draft\nKeep this line");
-  await page.evaluate(() => window.chatExchangeTest!.releaseSend!());
-  await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Submitted draft");
-  await expect(editor).toHaveValue("Next draft\nKeep this line");
 });
 
 test("streaming follows output until the user scrolls up, and resumes at the bottom", async ({ page }) => {
@@ -273,7 +253,6 @@ for (const { viewport, reducedMotion } of [
     await settled(page);
     await page.evaluate(() => {
       const state = window.chatExchangeTest!;
-      state.minimizeAnimations = [];
       state.exchangeNode = document.querySelector(".chat-exchange");
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
