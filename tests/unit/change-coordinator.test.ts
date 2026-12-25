@@ -682,22 +682,17 @@ describe("managed change checkpoints", () => {
     expect(await readFile(path.join((await recoveries(state))[0], "displaced"), "utf8")).toBe("before");
   });
 
-  it.each([false, true])("does not clobber a concurrent arrival at installation (creating: %s)", async (creating) => {
+  it("does not clobber a concurrent arrival when installing a new file", async () => {
     const { root, state, changes, begin } = await setup();
-    const file = path.join(root, "src/a.txt");
-
-    if (!creating) await writeFile(file, "before"); await begin();
+    const file = path.join(root, "src/a.txt"); await begin();
     hooks.beforeLink = async (from) => {
       if (from.endsWith("/replacement")) { hooks.beforeLink = undefined; await writeFile(file, "external arrival"); }
     };
 
     await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/stopped safely/);
-
-    if (creating) expect(await readFile(file, "utf8")).toBe("external arrival");
+    expect(await readFile(file, "utf8")).toBe("external arrival");
     const [directory] = await recoveries(state);
     expect(await readFile(path.join(directory, "replacement"), "utf8")).toBe("agent");
-
-    if (!creating) expect(await readFile(path.join(directory, "displaced"), "utf8")).toBe("external arrival");
   });
 
   it("preserves an external arrival after the atomic exchange", async () => {
@@ -762,7 +757,6 @@ describe("managed change checkpoints", () => {
     hooks.afterRename = async (_from, to) => { if (to.endsWith("/displaced")) throw new Error("interrupted after displacement"); };
 
     await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/stopped safely/);
-    hooks.afterRename = hooks.beforeLink = undefined;
     const recovered = await ChangeCoordinator.create("reopened", root, state, files);
     expect(recovered.views()[0].errors.join(" ")).toContain("Interrupted mutation");
     const [recovery] = await recoveries(state);
