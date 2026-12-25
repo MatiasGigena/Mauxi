@@ -1,7 +1,8 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { BrowserRequest } from "../../src/application/browser-contract";
+import type { ConfirmProjectRequest } from "../../src/application/project-contract";
 
 export const BrowserTargetSchema = Type.Object({ workspaceId: Type.String(), previewId: Type.Union([Type.Literal("desktop"), Type.Literal("mobile")]), documentId: Type.String(), url: Type.String() });
 
@@ -18,6 +19,20 @@ export async function browserIdentities(page: Page) {
 
 export async function runBrowser(page: Page, request: BrowserRequest) {
   return Value.Parse(BrowserResultSchema, await page.evaluate(r => window.mauxi!.browserTest(r), request));
+}
+
+/** Starts the first plan under `root` whose app folder ends with `appRoot`, without the setup UI, and returns the workspace window. */
+export async function startProject(app: ElectronApplication, root: string, appRoot = "", startPath?: string): Promise<Page> {
+  const page = await app.firstWindow();
+  const discovery = await page.evaluate(selected => window.mauxi!.inspectProjectPath(selected), root);
+  const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith(appRoot))!;
+  const next = app.waitForEvent("window");
+  const confirm: ConfirmProjectRequest = { discoveryId: discovery.discoveryId, planId: plan.id };
+
+  if (startPath) confirm.startPath = startPath;
+  await page.evaluate(request => window.mauxi!.confirmProject(request), confirm);
+
+  return next;
 }
 
 export async function closeProject(page: Page) {

@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import type { ConfirmProjectRequest } from "../../src/application/project-contract";
 import { entryAuditSettled } from "./entry-audit";
+import { startProject } from "./workspace-controls";
 
 export interface ChatDelta {
   role?: "assistant";
@@ -77,15 +77,7 @@ export async function launch(replies: (request: number) => Reply, { env, startPa
   await writeFile(path.join(profile, "model-preference.json"), JSON.stringify({ defaultProvider: "recovery-local", defaultModel: "recovery" }));
 
   const app = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, ...env, MAUXI_TEST_MODE: "1", MAUXI_RENDERER_URL: `http://127.0.0.1:44173/${manualAudit ? "?audit=manual" : ""}`, MAUXI_STATE_DIR: path.join(state, "recovery"), XDG_CONFIG_HOME: path.join(state, "config") } });
-  let page = await app.firstWindow();
-  const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
-  const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
-  const next = app.waitForEvent("window");
-  const confirm: ConfirmProjectRequest = { discoveryId: discovery.discoveryId, planId: plan.id };
-
-  if (startPath) confirm.startPath = startPath;
-  await page.evaluate(request => window.mauxi!.confirmProject(request), confirm);
-  page = await next;
+  const page = await startProject(app, path.resolve("."), "/fixtures/vite", startPath);
   await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
   await expect.poll(async () => (await page.evaluate(() => window.mauxi!.agentBootstrap())).selectedModel).toBe("recovery-local/recovery");
 

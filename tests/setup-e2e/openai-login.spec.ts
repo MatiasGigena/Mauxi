@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { rm } from "node:fs/promises";
+import { startProject } from "../helpers/workspace-controls";
 import { launchWithViteProject } from "./vite-project";
 
 type OpenAiLoginTest = { urls: string[]; failBrowser: boolean; tokenRequests: number };
@@ -33,11 +34,7 @@ test("OpenAI browser login works through the real SDK, IPC and desktop UI", asyn
         throw new Error("External network disabled in login test");
       };
     });
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), project);
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
-    page = await next;
+    const page = await startProject(app, project);
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.getByRole("button", { name: "Models & providers", exact: true }).click();

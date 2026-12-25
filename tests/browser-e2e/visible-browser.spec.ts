@@ -1,4 +1,4 @@
-import { browserIdentities, closeProject, runBrowser as run, toggleRoutes } from "../helpers/workspace-controls";
+import { browserIdentities, closeProject, runBrowser as run, startProject, toggleRoutes } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -26,12 +26,7 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
   let stderr = ""; app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
 
   try {
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
-    const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id });
-    page = await next;
+    let page = await startProject(app, path.resolve("."), "/fixtures/vite");
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
     const desktop = page.frameLocator('[data-testid="desktop-preview"]');
     const mobile = page.frameLocator('[data-testid="mobile-preview"]');

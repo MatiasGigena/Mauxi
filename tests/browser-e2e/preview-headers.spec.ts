@@ -1,4 +1,4 @@
-import { closeProject } from "../helpers/workspace-controls";
+import { closeProject, startProject } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -49,11 +49,7 @@ test("only the two approved previews may override embedding headers", async ({},
   let stderr = ""; app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
 
   try {
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), root);
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
-    page = await next;
+    let page = await startProject(app, root);
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
     const active = (await page.evaluate(() => window.mauxi!.getBootstrap())).active!;
     const desktop = page.frames().find(frame => frame.url().includes("mauxiPreview=desktop"))!;
