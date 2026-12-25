@@ -1,7 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { AgentLoginRequest, AgentSnapshot } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
-
+import { mockDesktop, setupTest } from "./fixtures";
 
 type ProviderAction = ({ action: "login" } & AgentLoginRequest) | { action: "logout"; workspaceId: string; providerId: string } | { action: "refresh" };
 
@@ -9,14 +8,6 @@ type ProviderSettingsTest = { actions: ProviderAction[]; finishLogin?: () => voi
 
 declare global {
   interface Window { providerSettingsTest?: ProviderSettingsTest }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 for (const width of [1280, 390]) {

@@ -1,16 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { AgentModelView, AgentSnapshot } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
+import { mockDesktop, setupTest } from "./fixtures";
 import { writeFile } from "node:fs/promises";
-
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
 
 for (const width of [1500]) {
   test(`onboarding-style model select searches, navigates and hides providers at ${width}px`, async ({ page }, testInfo) => {

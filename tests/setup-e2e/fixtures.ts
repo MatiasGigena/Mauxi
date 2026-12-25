@@ -48,6 +48,14 @@ export async function selectScript(page: Page, command: string) {
   await page.getByRole("option").filter({ has: page.getByText(command, { exact: true }) }).click();
 }
 
+export function setupTest(page: Page) {
+  return page.evaluateHandle(() => {
+    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
+
+    return window.setupTest;
+  });
+}
+
 export async function mockDesktop(page: Page) {
   await page.context().route("http://127.0.0.1:5173/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Test preview</title><body>Test preview</body>" }));
   await page.addInitScript((initial) => {

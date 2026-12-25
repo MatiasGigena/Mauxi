@@ -4,8 +4,7 @@ import { readFile } from "node:fs/promises";
 import type { AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
 import type { BrowserState } from "../../src/application/browser-contract";
 import type { BridgeToShellMessage } from "../../src/application/preview-contract";
-import { mockDesktop } from "./fixtures";
-
+import { mockDesktop, setupTest } from "./fixtures";
 
 type CaptureChrome = { hover: boolean; markers: boolean };
 
@@ -27,14 +26,6 @@ declare global {
     inspectCaptureChrome?: (id: string) => Promise<CaptureChrome>;
     selectionOverlayActions?: number;
   }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 const preview = (page: Page, id = "desktop") => page.frameLocator(`[data-testid="${id}-preview"]`);

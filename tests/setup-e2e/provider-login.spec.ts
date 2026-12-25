@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AgentDialogResponse, AgentEvent, AgentSnapshot } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
-
+import { mockDesktop, setupTest } from "./fixtures";
 
 type ComposerMotion = { key: string; frames: Keyframe[] | PropertyIndexedKeyframes | null; options?: number | KeyframeAnimationOptions };
 
@@ -18,14 +17,6 @@ type ProviderLoginTest = {
 
 declare global {
   interface Window { providerLoginTest?: ProviderLoginTest }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 async function openProviders(page: Page) {

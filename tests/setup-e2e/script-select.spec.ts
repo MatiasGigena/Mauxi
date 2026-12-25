@@ -1,14 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discovery, mockDesktop } from "./fixtures";
-
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
+import { discovery, mockDesktop, setupTest } from "./fixtures";
 
 async function openConfiguration(page: Page) {
   await mockDesktop(page);

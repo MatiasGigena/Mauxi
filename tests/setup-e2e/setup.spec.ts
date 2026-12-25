@@ -1,14 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discovery, mockDesktop, selectScript } from "./fixtures";
-
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
+import { discovery, mockDesktop, selectScript, setupTest } from "./fixtures";
 
 const settle = async (page: Page) => {
   await page.waitForFunction(() => !document.querySelector(".project-setup")!.getAnimations({ subtree: true }).some(animation => animation.effect!.getTiming().iterations !== Infinity && animation.playState === "running"));

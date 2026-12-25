@@ -1,20 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AgentDialogResponse } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
-
+import { mockDesktop, setupTest } from "./fixtures";
 
 type PermissionDialogTest = { responses: AgentDialogResponse[]; fail: boolean; pending: boolean; releaseResponse?: () => void };
 
 declare global {
   interface Window { permissionDialogTest?: PermissionDialogTest }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 const operation = JSON.stringify({ executable: "mkdir", args: ["-p", "src/app/header-variants"], cwd: "/projects/rondo", purpose: "Create an isolated route for the header variants." }, null, 2);
