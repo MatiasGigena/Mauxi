@@ -2,47 +2,9 @@ import { ARTIFACT_LIMITS, assertArtifactCapacity } from "../storage/artifact-bud
 import { createHash } from "node:crypto";
 import { mkdir, open, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { hasErrorCode } from "../error-code";
-
-export type TransactionState = "planned" | "applying" | "applied" | "cleaning" | "clean" | "conflicted";
-
-export interface PatchRecord {
-  path: string;
-  originalHash: string;
-  appliedHash: string | null;
-  ownedText: string;
-  originalContent?: string;
-  applied: boolean;
-  writeStarted?: boolean;
-  cleanupBeforeHash?: string;
-  cleanupAfterHash?: string;
-  cleaned?: boolean;
-  ownedParts?: string[];
-}
-
-export interface ArtifactRecord {
-  path: string;
-  hash: string;
-  created: boolean;
-  written?: boolean;
-}
-
-export interface InstrumentationJournal {
-  version: 1;
-  transactionId: string;
-  workspaceRoot: string;
-  framework: "vite" | "next";
-  state: TransactionState;
-  createdAt: string;
-  updatedAt: string;
-  patches: PatchRecord[];
-  artifacts: ArtifactRecord[];
-  conflicts: string[];
-  runtime?: { path: string; token: string; created: boolean; cleaned?: boolean };
-  generatedTypes?: { path: string; before: string | null; cleanupBefore?: string; cleanupAfter?: string; cleaned?: boolean };
-}
 
 const PatchRecordSchema = Type.Object({
   path: Type.String(),
@@ -78,6 +40,8 @@ const JournalSchema = Type.Object({
     cleaned: Type.Optional(Type.Boolean()),
   })),
 });
+
+export type InstrumentationJournal = Static<typeof JournalSchema>;
 
 async function readJournal(file: string): Promise<InstrumentationJournal> {
   const value: unknown = JSON.parse(await readFile(file, "utf8"));

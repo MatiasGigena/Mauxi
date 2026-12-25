@@ -6,7 +6,7 @@ import path from "node:path";
 import { sha256 } from "../instrumentation/journal";
 import type { AgentChangeFileView, AgentChangeSetView } from "../../application/agent-contract";
 import { exchangeLinuxFiles, inspectLinuxMetadata, inspectLinuxPath, LinuxFileMetadataSchema, METADATA_LIMITATION, type DesiredMetadata, type LinuxFileMetadata } from "./linux-file-metadata";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { hasErrorCode } from "../error-code";
 import { isInsideRoot } from "../inside-root";
@@ -23,52 +23,6 @@ const vaultTails = new Map<string, Promise<unknown>>();
 class MutationNotStartedError extends Error {}
 
 const EXCLUDED_DIRECTORIES = new Set([".git", ".mauxi", "node_modules", ".next", "dist", "dist-electron", "build", "release", "coverage", ".cache", "playwright-report", "test-results"]);
-
-type ChangeState = "prepared" | "active" | "settled" | "failed" | "undoing" | "undone" | "conflicted";
-
-type ChangeKind = "create" | "modify" | "delete";
-
-interface FileRecord {
-  path: string;
-  kind: ChangeKind;
-  beforeContent: string | null;
-  afterContent: string | null;
-  beforeHash: string | null;
-  afterHash: string | null;
-  beforeMetadata?: LinuxFileMetadata;
-  installedMetadata?: LinuxFileMetadata | null;
-  attribution: "managed" | "command";
-  pending: boolean;
-  reviewWarning?: string;
-  nonUndoable?: boolean;
-}
-
-interface StoredChangeSet {
-  id: string;
-  label: string;
-  state: ChangeState;
-  createdAt: string;
-  updatedAt: string;
-  files: FileRecord[];
-  baseline?: Record<string, string>;
-  baselineIncomplete?: boolean;
-  baselineStartedAt?: number;
-  unexpectedPaths: string[];
-  coverageWarnings: string[];
-  errors: string[];
-  recoveries?: RecoveryRecord[];
-}
-
-interface RecoveryRecord { path: string; directory: string; status: "prepared" | "retained" }
-
-interface ChangeStore {
-  version: 1;
-  /** Nothing reads this, but older builds refuse a store without it. */
-  workspaceId: string;
-  workspaceRoot: string;
-  activeId?: string;
-  changeSets: StoredChangeSet[];
-}
 
 const NullableString = Type.Union([Type.String(), Type.Null()]);
 
@@ -87,6 +41,14 @@ const FileRecordSchema = Type.Object({
   nonUndoable: Type.Optional(Type.Boolean()),
 });
 
+type FileRecord = Static<typeof FileRecordSchema>;
+
+type ChangeKind = FileRecord["kind"];
+
+const RecoveryRecordSchema = Type.Object({ path: Type.String(), directory: Type.String(), status: Type.Union([Type.Literal("prepared"), Type.Literal("retained")]) });
+
+type RecoveryRecord = Static<typeof RecoveryRecordSchema>;
+
 const StoredChangeSetSchema = Type.Object({
   id: Type.String(),
   label: Type.String(),
@@ -100,17 +62,21 @@ const StoredChangeSetSchema = Type.Object({
   unexpectedPaths: Type.Array(Type.String()),
   coverageWarnings: Type.Array(Type.String()),
   errors: Type.Array(Type.String()),
-  recoveries: Type.Optional(Type.Array(Type.Object({ path: Type.String(), directory: Type.String(), status: Type.Union([Type.Literal("prepared"), Type.Literal("retained")]) }))),
+  recoveries: Type.Optional(Type.Array(RecoveryRecordSchema)),
 });
+
+type StoredChangeSet = Static<typeof StoredChangeSetSchema>;
 
 const ChangeStoreSchema = Type.Object({
   version: Type.Literal(1),
+  /** Nothing reads this, but older builds refuse a store without it. */
   workspaceId: Type.String(),
   workspaceRoot: Type.String(),
   activeId: Type.Optional(Type.String()),
   changeSets: Type.Array(StoredChangeSetSchema),
 });
 
+type ChangeStore = Static<typeof ChangeStoreSchema>;
 
 interface ProjectPath { absolute: string; relative: string }
 

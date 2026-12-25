@@ -52,8 +52,6 @@ const PageMeasurementSchema = Type.Object({
 
 export type AuditRect = Static<typeof RectSchema>;
 
-export type AuditSourceHint = Static<typeof SourceHintSchema>;
-
 export type AuditElement = Static<typeof AuditElementSchema>;
 
 export type PageIssue = Static<typeof PageIssueSchema>;
@@ -114,28 +112,23 @@ export function sweepWidths(): number[] {
   return [...widths, 1600, 1920];
 }
 
-export type FindingKind =
-  | "page-overflow"
-  | "clipped-by-page"
-  | "scroller-review"
-  | "scroller-a11y"
-  | "content-clipped"
-  | "text-truncated"
-  | "text-spacing-clipped"
-  | "target-size"
-  | "sticky-obstruction"
-  | "zoom-blocked"
-  | "viewport-meta"
-  | "focus-obscured"
-  | "focus-not-visible"
-  | "disclosure-overflow"
-  | "hover-content"
-  | "axe";
+const FindingKindSchema = Type.Union([
+  Type.Literal("page-overflow"), Type.Literal("clipped-by-page"), Type.Literal("scroller-review"), Type.Literal("scroller-a11y"), Type.Literal("content-clipped"), Type.Literal("text-truncated"),
+  Type.Literal("text-spacing-clipped"), Type.Literal("target-size"), Type.Literal("sticky-obstruction"), Type.Literal("zoom-blocked"), Type.Literal("viewport-meta"),
+  Type.Literal("focus-obscured"), Type.Literal("focus-not-visible"), Type.Literal("disclosure-overflow"), Type.Literal("hover-content"),
+  Type.Literal("axe"),
+]);
 
-export type FindingSeverity = "serious" | "moderate" | "minor";
+export type FindingKind = Static<typeof FindingKindSchema>;
+
+const FindingSeveritySchema = Type.Union([Type.Literal("serious"), Type.Literal("moderate"), Type.Literal("minor")]);
+
+export type FindingSeverity = Static<typeof FindingSeveritySchema>;
+
+const FindingClassificationSchema = Type.Union([Type.Literal("bug"), Type.Literal("review"), Type.Literal("intentional")]);
 
 /** bug: fix it; review: likely a bug, a person decides; intentional: deliberate pattern with an accessibility gap. */
-export type FindingClassification = "bug" | "review" | "intentional";
+export type FindingClassification = Static<typeof FindingClassificationSchema>;
 
 export interface FindingCriterion { id: string; name: string }
 
@@ -208,40 +201,22 @@ export interface AuditProgress { phase: "loading" | "sweep" | "profiles" | "inte
 export interface AuditSiteStep { index: number; total: number; route: string }
 
 /** The compact form attached to agent requests: no images or marker geometry. */
-export interface AuditFindingContext {
-  id: string;
-  kind: FindingKind;
-  title: string;
-  detail: string;
-  fixHint: string;
-  criterion: string | null;
-  severity: FindingSeverity;
-  classification: FindingClassification;
-  ranges: Array<[number, number]>;
-  worstWidth: number;
-  route: string;
-  element: { selector: string; tag: string; label: string; testId: string | null; source: AuditSourceHint | null } | null;
-}
-
 const FindingContextSchema = Type.Object({
   id: text(128),
-  kind: Type.Union([
-    Type.Literal("page-overflow"), Type.Literal("clipped-by-page"), Type.Literal("scroller-review"), Type.Literal("scroller-a11y"), Type.Literal("content-clipped"), Type.Literal("text-truncated"),
-    Type.Literal("text-spacing-clipped"), Type.Literal("target-size"), Type.Literal("sticky-obstruction"), Type.Literal("zoom-blocked"), Type.Literal("viewport-meta"),
-    Type.Literal("focus-obscured"), Type.Literal("focus-not-visible"), Type.Literal("disclosure-overflow"), Type.Literal("hover-content"),
-    Type.Literal("axe"),
-  ]),
+  kind: FindingKindSchema,
   title: text(512),
   detail: text(2_048),
   fixHint: text(2_048),
   criterion: nullableText(128),
-  severity: Type.Union([Type.Literal("serious"), Type.Literal("moderate"), Type.Literal("minor")]),
-  classification: Type.Union([Type.Literal("bug"), Type.Literal("review"), Type.Literal("intentional")]),
+  severity: FindingSeveritySchema,
+  classification: FindingClassificationSchema,
   ranges: Type.Array(Type.Tuple([finite, finite]), { maxItems: 64 }),
   worstWidth: finite,
   route: text(4_096),
   element: Type.Union([Type.Null(), Type.Object({ selector: text(1_024), tag: text(64), label: text(160), testId: nullableText(512), source: Type.Union([Type.Null(), SourceHintSchema]) })]),
 });
+
+export type AuditFindingContext = Static<typeof FindingContextSchema>;
 
 export const FindingContextListSchema = Type.Array(FindingContextSchema, { maxItems: 12 });
 
