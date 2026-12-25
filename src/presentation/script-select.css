@@ -21,5 +21,4 @@
 @media (prefers-reduced-motion: reduce) {
   .select-details[data-selector-open] { transform: none; }
   :is(.project-setup, .chat-settings) .script-select-trigger:active:not(:disabled) { transform: none; }
-  :is(.project-setup, .chat-settings) .script-select-popup { animation: none; }
 }

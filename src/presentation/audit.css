@@ -136,7 +136,7 @@
  * The snapshots offer: the canvas opens on the two live previews, and once the entry audit is done this card says the
  * snapshots are ready. Seen once per opened project, so it may carry a little delight: it waits a beat after the report
  * so the panel settles first, then drops in from under the top bar (origin there) with a short blur, and its thumbnails
- * fan out behind it. It leaves faster than it came (asymmetric), and reduced motion keeps only the fades.
+ * fan out behind it. It leaves faster than it came (asymmetric).
  */
 /* height: Workspace.tsx OFFER_SLOT; the fit keeps this much room for it between the top bar and the previews. */
 .snapshot-offer { --offer-ease: cubic-bezier(.23,1,.32,1); position: absolute; z-index: 20; top: var(--below-bar); left: var(--column-centre); display: flex; align-items: center; gap: .75rem; box-sizing: border-box; height: 3.125rem; max-width: calc(100% - var(--column-left) - var(--column-right)); padding: .375rem .375rem .375rem .5rem; border: 1px solid var(--border); border-radius: 1.125rem; background: var(--surface); box-shadow: inset 0 1px 0 var(--edge), var(--floating-shadow); color: var(--text-2); font-size: .75rem; white-space: nowrap; transform: translateX(-50%); transform-origin: 50% 0; user-select: none; -webkit-user-select: none; animation: offer-in 360ms var(--offer-ease) 420ms both; }
@@ -168,7 +168,7 @@
 
 /*
  * The snapshots arrive: the sheet rises into place while the camera pulls back, and its tiles follow in profile order,
- * 24 ms apart (capped so the last starts within half a second). Transform and opacity only; reduced motion fades.
+ * 24 ms apart (capped so the last starts within half a second). Transform and opacity only.
  */
 .canvas[data-sheet-entering] :is(.audit-sheet, .stage-grid-title, .audit-stage, .sheet-lane-label) { animation: sheet-rise 420ms cubic-bezier(.23,1,.32,1) both; }
 .canvas[data-sheet-entering] .sheet-lane-label { animation-delay: 120ms; }
@@ -310,14 +310,8 @@
   .workspace[data-audit-panel] .topbar, .workspace[data-audit-panel] .canvas-surface > .chat-dock { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spin { animation-duration: 2.4s; } .finding-chevron, .finding-body, .audit-progress-bar span, :is(.snapshot-board, .stage-tile), .workspace .finding-marker, .scope-bar, .resolved-marker { transition: none; }
-  :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder::after, :is(.snapshot-board, .stage-tile)[data-state=captured] img { animation: none; }
-  .snapshot-offer { animation-name: offer-fade; animation-duration: 200ms; } .snapshot-offer[data-leaving] { animation-name: offer-fade-out; }
-  .snapshot-offer-fan img { animation: none; } .workspace .snapshot-offer button, .workspace .snapshot-offer-show svg { transition: background-color 140ms ease, color 140ms ease; }
   .workspace .snapshot-offer button:active:not(:disabled) { transform: none; }
 }
-@keyframes offer-fade { from { opacity: 0; } }
-@keyframes offer-fade-out { to { opacity: 0; } }
 /* Density follows the tile's on-screen width: full pins from 17.5rem, hairlines with small pins below, a page rail under 7.5rem. */
 @container artboard (width < 17.5rem) {
   .snapshot-detail, .snapshot-count-unit { display: none; }
@@ -401,7 +395,6 @@
 .stage-empty { margin: 1.25rem 1.125rem; color: var(--text-muted); font-size: .75rem; }
 .stage-tile .snapshot-surface { box-shadow: var(--shadow-1); }
 .workspace .stage-tile .finding-marker:not([data-spotlit], [data-selected], :focus-visible) { opacity: .28; }
-@media (prefers-reduced-motion: reduce) { .audit-stage { animation: none; } }
 .sheet-lane-label[data-gutter] { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; padding: 6px 0 0; line-height: 1.2; white-space: normal; }
 .sheet-lane-label[data-gutter] [data-part] { flex: none; max-width: 100%; }
 .sheet-lane-label[data-gutter] [data-part=range] { font-size: 10px; }

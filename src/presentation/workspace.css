@@ -62,8 +62,7 @@
 .workspace .agent-control .take-back:active:not(:disabled) { box-shadow: none; transform: scale(.97); }
 .workspace .agent-control .take-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .agent-control .take-back:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-text) 22%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .canvas-notices > * { animation-name: notice-fade; } .workspace .agent-control .take-back:active:not(:disabled) { transform: none; } }
-@keyframes notice-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .workspace .agent-control .take-back:active:not(:disabled) { transform: none; } }
 .workspace-notice { max-width: 100%; padding: .5rem .875rem; border: 1px solid var(--border); border-radius: .875rem; background: var(--surface); box-shadow: var(--floating-shadow); color: var(--text-2); font-size: .75rem; line-height: 1.5; overflow-wrap: anywhere; }
 .canvas-surface { flex: 1; min-height: 0; position: relative; isolation: isolate; display: flex; flex-direction: column; background: var(--surface); }
 .canvas { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; isolation: isolate; touch-action: none; }
@@ -99,7 +98,6 @@
   .workspace .artboard-header button:hover:not(:disabled) { color: var(--board-action-accent); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workspace .artboard-header button { transition: none; }
   .workspace .artboard-actions button:active:not(:disabled):not(:focus-visible) { transform: none; }
 }
 @container artboard (width < 17rem) {
@@ -184,9 +182,6 @@
 .composer .send-action-state[data-active=true] { position: relative; opacity: 1; transform: none; transition-duration: 160ms; }
 .composer .send-action-state svg { flex: none; }
 .composer .send-action[data-instant=true] .send-action-state { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .composer .send-action-state { transform: none; transition: none; }
-}
 @media (max-width: 600px) {
   .canvas-surface > .chat-dock { bottom: 16px; }
   .chat-dock { width: calc(100% - 32px); border-radius: 16px; }
