@@ -7,7 +7,7 @@ const target: BrowserTarget = { workspaceId: "workspace", previewId: "desktop", 
 const actionTarget: BrowserActionTarget = { tag: "button", text: "Delete fixture record", label: "Delete fixture record", role: "button", testId: "delete-record", type: "button", bounds: { x: 20, y: 30, width: 100, height: 40 } };
 
 function setup(approve: (request: BrowserRequest, signal: AbortSignal, target?: BrowserActionTarget) => Promise<boolean> = async () => true) {
-  const adapter: VisibleBrowserAdapter = { targets: vi.fn(async () => [target]), describeTarget: vi.fn(async () => structuredClone(actionTarget)), execute: vi.fn(async () => ({ text: "actual observation" })) };
+  const adapter: VisibleBrowserAdapter = { targets: vi.fn(async () => [target]), describeTarget: vi.fn(async () => structuredClone(actionTarget)), execute: vi.fn(async () => ({ text: "actual observation" })), release: vi.fn(async () => undefined) };
   const control = new BrowserControl("workspace", adapter, vi.fn(approve));
   control.grant();
 
@@ -21,6 +21,8 @@ function setup(approve: (request: BrowserRequest, signal: AbortSignal, target?: 
 
   return { adapter, control, request };
 }
+
+async function released(control: BrowserControl) { await vi.waitFor(() => expect(control.state().releasing).toBe(false)); }
 
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; });
 
@@ -50,9 +52,11 @@ describe("visible browser host ownership", () => {
     expect(control.state()).toMatchObject({ owner: "human", releasing: true });
     expect(() => control.grant()).toThrow(/busy/);
     await expect(control.run(old)).rejects.toThrow();
+    expect(adapter.release).not.toHaveBeenCalled();
     pending.resolve({ text: "already dispatched capture" }); await a; await rejected;
     expect(adapter.execute).toHaveBeenCalledTimes(1);
-    expect(control.state().releasing).toBe(false);
+    await released(control);
+    expect(adapter.release).toHaveBeenCalledTimes(1);
     control.grant(); await expect(control.run(old)).rejects.toThrow(/stale/);
   });
   it("fails closed before approval if the original target cannot be described", async () => {
@@ -69,7 +73,7 @@ describe("visible browser host ownership", () => {
     await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
     control.revoke("disconnected"); approval.resolve(true);
     await expect(pending).rejects.toThrow(); expect(adapter.execute).not.toHaveBeenCalled();
-    control.grant(); vi.mocked(adapter.targets).mockResolvedValue([{ ...target, documentId: "new" }]);
+    await released(control); control.grant(); vi.mocked(adapter.targets).mockResolvedValue([{ ...target, documentId: "new" }]);
     await expect(control.run(request())).rejects.toThrow(/Stale/);
   });
   it("does not execute an approval whose exact document changed while the user considered it", async () => {
@@ -85,7 +89,7 @@ describe("visible browser host ownership", () => {
     const { control, request } = setup();
 
     for (let n = 0; n < 24; n++) await control.run(request());
-    control.revoke("done"); control.grant();
+    control.revoke("done"); await released(control); control.grant();
     await expect(control.run(request())).rejects.toThrow(/budget/);
     expect(control.state().owner).toBe("human");
     control.resetBudget(); expect(control.state().remaining).toBe(24);

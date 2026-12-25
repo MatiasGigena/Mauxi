@@ -4,7 +4,7 @@ export interface VisibleBrowserAdapter {
   targets(): Promise<BrowserTarget[]>;
   describeTarget(request: BrowserRequest, signal: AbortSignal): Promise<BrowserActionTarget>;
   execute(request: BrowserRequest, signal: AbortSignal, approvedTarget?: BrowserActionTarget): Promise<BrowserResult>;
-  release?(): Promise<void>;
+  release(): Promise<void>;
 }
 
 type Approval = (request: BrowserRequest, signal: AbortSignal, target?: BrowserActionTarget) => Promise<boolean>;
@@ -13,7 +13,6 @@ export class BrowserControl implements BrowserPort {
   private value: BrowserState;
   private controller = new AbortController();
   private tail: Promise<unknown> = Promise.resolve();
-  private active = 0;
   private releasing = 0;
   private captures = 0;
   private listeners = new Set<(state: BrowserState) => void>();
@@ -42,14 +41,12 @@ export class BrowserControl implements BrowserPort {
   revoke(reason: string) {
     this.controller.abort(new Error(reason));
     this.value.generation++; this.value.owner = "human";
-    this.value.releasing = this.active > 0 || !!this.adapter.release; this.value.activity = reason; this.publish();
+    this.value.releasing = true; this.value.activity = reason; this.publish();
 
-    if (this.adapter.release) {
-      const revision = ++this.releasing;
-      void this.tail.then(() => this.adapter.release!()).catch(() => undefined).finally(() => {
-        if (revision === this.releasing) { this.value.releasing = this.active > 0; this.publish(); }
-      });
-    }
+    const revision = ++this.releasing;
+    void this.tail.then(() => this.adapter.release()).catch(() => undefined).finally(() => {
+      if (revision === this.releasing) { this.value.releasing = false; this.publish(); }
+    });
   }
   resetBudget() { this.captures = 0; this.value.remaining = 24; this.publish(); }
   private check(r: BrowserRequest, signal: AbortSignal) {
@@ -70,7 +67,7 @@ export class BrowserControl implements BrowserPort {
     this.value.remaining--; this.publish();
 
     const result = this.tail.then(async () => {
-      this.check(r, signal); this.active++;
+      this.check(r, signal);
 
       try {
         const validate = async () => {
@@ -95,11 +92,10 @@ export class BrowserControl implements BrowserPort {
 
         return await this.adapter.execute(r, signal, approvedTarget);
       } catch (error) { this.revoke(`Control returned: ${error instanceof Error ? error.message : String(error)}`); throw error; }
-      finally { this.active--;
-
-      if (!this.adapter.release) this.value.releasing = this.active > 0 && this.value.owner !== "agent";
-
-      if (this.value.owner === "agent") this.value.activity = "Agent controls both previews"; this.publish(); }
+      finally {
+        if (this.value.owner === "agent") this.value.activity = "Agent controls both previews";
+        this.publish();
+      }
     });
 
     this.tail = result.catch(() => undefined);

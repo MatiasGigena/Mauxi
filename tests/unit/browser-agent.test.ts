@@ -27,6 +27,7 @@ it.each(["model-error", "stop", "disconnect"])("real SDK browser tool plumbing r
 
       return { text: "" };
     },
+    release: async () => undefined,
   }, (request, signal, target) => host.approveBrowserAction(request, signal, target));
 
   const server = createServer((request, response) => {
