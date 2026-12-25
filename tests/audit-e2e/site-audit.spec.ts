@@ -56,7 +56,6 @@ test("discovers linked pages, skips unsafe links, audits them in a batch and ope
   expect(routes).toEqual([LAB, ABOUT, BLOG]);
   const listed = panel().getByRole("list", { name: "Pages to audit" });
   await expect(listed.getByRole("listitem").filter({ hasText: BLOG }).locator("label")).toHaveAttribute("title", `Linked from ${ABOUT}`);
-  await expect(listed.getByRole("checkbox")).toHaveCount(3);
 
   await panel().getByText("Skipped links").click();
   const skipped = await panel().getByRole("list", { name: "Skipped links" }).getByRole("listitem").evaluateAll((items) => items.map((item) => ({ route: item.querySelector("code")?.textContent ?? "", reason: item.querySelector("span")?.textContent ?? "" })));

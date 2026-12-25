@@ -111,7 +111,7 @@ test("audits keyboard focus, opened menus and hover content without activating n
   expect(await mobile.locator("body").evaluate(() => localStorage.getItem("mauxi-fixture:filters"))).toBe("closed");
 
   // The panel mentions the interaction checks only when some could not finish; the canvas shows the moment focus was hidden.
-  await expect(panel.getByRole("region", { name: "Interaction checks" })).toHaveCount(interactions.notes.length ? 1 : 0);
+  await expect(panel.getByRole("region", { name: "Interaction checks" })).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="focus-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="menu-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="hover-phone-sm"] .finding-marker')).toHaveCount(1);

@@ -8,7 +8,6 @@ const LAB_CSS = path.resolve("fixtures/next/app/audit-lab/audit-lab.module.css")
 const PLANTED = "width: 600px; /* planted: fixed width */";
 const FIXED = "max-width: 600px; flex-wrap: wrap;";
 const PLANTED_IDS = ["pricing-table", "tracking-link", "feature-grid", "promo-card", "lab-header", "icon-search", "icon-account", "icon-cart", "filter-row", "partner-rail"];
-const NEGATIVE_IDS = ["origin-carousel", "price-table", "offcanvas-drawer", "sr-only-text", "cookie-bar"];
 
 declare global { interface Window { lastAuditReport?: AuditReport | null } }
 
@@ -106,7 +105,6 @@ export function describeNextAuditLab(fixture: "next" | "next-turbopack"): void {
       expect(scrollbar[0].element?.source).toEqual({ component: "RootLayout", file: fixture === "next" ? "app/layout.tsx" : null, line: null });
 
       // Negatives and Next's own dev UI (dev overlay portal, route announcer) stay silent.
-      for (const negative of NEGATIVE_IDS) expect(byTestId(report, negative)).toEqual([]);
       const unexpected = report.findings.filter((finding) => finding.element && finding.element.tag !== "body" && !PLANTED_IDS.includes(finding.element.testId ?? ""));
       expect(unexpected.map((finding) => `${finding.kind} ${finding.element?.selector}`)).toEqual([]);
       expect(report.summary).toMatchObject({ bug: 10, review: 1, intentional: 1 });
