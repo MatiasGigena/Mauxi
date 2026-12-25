@@ -18,9 +18,6 @@ it("accepts exactly one overlapping confirmation and cleans the successful serve
   const root = path.join(base, "project");
   const journals = new JournalStore(path.join(base, "journals"));
   const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge.js"));
-  const states: unknown[] = [];
-  manager.subscribe(state => states.push(state));
-  let results: unknown;
 
   try {
     await mkdir(root);
@@ -33,7 +30,7 @@ it("accepts exactly one overlapping confirmation and cleans the successful serve
     const discovery = await manager.inspect(root);
     const request = { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const };
     const settled = await Promise.allSettled([manager.confirm(request), manager.confirm(request)]);
-    results = settled.map(result => result.status === "fulfilled" ? result : { status: result.status, reason: String(result.reason) });
+    const results = settled.map(result => result.status === "fulfilled" ? result : { status: result.status, reason: String(result.reason) });
     const successes = settled.filter(result => result.status === "fulfilled");
     expect(successes, JSON.stringify(results)).toHaveLength(1);
     const active = manager.snapshot().active;
@@ -47,7 +44,6 @@ it("accepts exactly one overlapping confirmation and cleans the successful serve
   } finally {
     await manager.close().catch(() => undefined);
     await manager.initialize();
-    await writeFile(path.join(evidence, "concurrent-confirmation.json"), JSON.stringify({ results, states, journals: await journals.list() }, null, 2));
     await rm(base, { recursive: true, force: true });
   }
 }, 30_000);
@@ -59,7 +55,6 @@ it("closes a project when close arrives during confirmation validation", async (
   const root = path.join(base, "project");
   const journals = new JournalStore(path.join(base, "journals"));
   const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge.js"));
-  let observed = manager.snapshot();
 
   try {
     await mkdir(root);
@@ -73,14 +68,12 @@ it("closes a project when close arrives during confirmation validation", async (
     const confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" });
     const closing = manager.close();
     const [confirmed] = await Promise.all([confirmation, closing]);
-    observed = manager.snapshot();
     expect(manager.snapshot().active).toBeNull();
     expect((await journals.list()).every(journal => journal.state === "clean")).toBe(true);
     await expect(fetch(confirmed.origin, { signal: AbortSignal.timeout(1000) })).rejects.toThrow();
   } finally {
     await manager.close().catch(() => undefined);
     await manager.initialize();
-    await writeFile(path.join(evidence, "early-close.json"), JSON.stringify({ state: observed, journals: await journals.list() }, null, 2));
     await rm(base, { recursive: true, force: true });
   }
 }, 30_000);
@@ -94,7 +87,6 @@ it("starts a Vite project whose initial route redirects to a local directory ind
   const root = path.join(base, "project");
   const journals = new JournalStore(path.join(base, "journals"));
   const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge-entry.js"));
-  let observed = { state: manager.snapshot(), finalUrl: "", html: "" };
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let confirmation: ReturnType<typeof manager.confirm> | undefined;
 
@@ -112,7 +104,6 @@ it("starts a Vite project whose initial route redirects to a local directory ind
     const active = await Promise.race([confirmation, new Promise<never>((_resolve, reject) => { timeout = setTimeout(() => reject(new Error("Local redirect did not become ready within five seconds")), 5_000); })]);
     const response = await fetch(`${active.origin}/login`);
     const html = await response.text();
-    observed = { state: manager.snapshot(), finalUrl: response.url, html };
     expect(response.url).toBe(`${active.origin}/login/`);
     expect(html).toContain("directory login");
     expect(active.status).toBe("connecting-previews");
@@ -121,7 +112,6 @@ it("starts a Vite project whose initial route redirects to a local directory ind
     await manager.close().catch(() => undefined);
     await confirmation?.catch(() => undefined);
     await manager.initialize();
-    await writeFile(path.join(evidence, "redirect-readiness.json"), JSON.stringify(observed, null, 2));
     await rm(base, { recursive: true, force: true });
   }
 }, 15_000);
@@ -134,8 +124,6 @@ async function listen(server: Server): Promise<string> {
 }
 
 it.each(["external", "credentials", "loop"])("refuses %s redirects while proving preview readiness", async kind => {
-  const evidence = path.resolve("test-results/bug-hunt/lifecycle");
-  await mkdir(evidence, { recursive: true });
   const requests: string[] = [];
   let externalRequests = 0;
   const external = createServer((_request, response) => { externalRequests++; response.end(".mauxi/bridge.js"); });
@@ -164,6 +152,5 @@ it.each(["external", "credentials", "loop"])("refuses %s redirects while proving
     expect(Date.now() - started).toBeLessThan(2_000);
   } finally {
     await Promise.all([new Promise<void>(resolve => server.close(() => resolve())), new Promise<void>(resolve => external.close(() => resolve()))]);
-    await writeFile(path.join(evidence, `redirect-${kind}.json`), JSON.stringify({ requests, externalRequests, elapsedMs: Date.now() - started }, null, 2));
   }
 });
