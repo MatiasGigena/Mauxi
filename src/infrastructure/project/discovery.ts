@@ -310,7 +310,7 @@ async function configurationFingerprint(appRoot: string, projectRoot: string, ma
   const frameworkFiles = framework === "vite"
     ? ["vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"]
     : [
-      "next.config.ts", "next.config.mjs", "next.config.js",
+      "next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js",
       "instrumentation-client.ts", "instrumentation-client.js", "instrumentation-client.tsx", "instrumentation-client.jsx",
       "src/instrumentation-client.ts", "src/instrumentation-client.js", "src/instrumentation-client.tsx", "src/instrumentation-client.jsx",
     ];

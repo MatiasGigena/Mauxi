@@ -70,7 +70,7 @@ export async function addSessionIntegration(plan: IntegrationPlan): Promise<Inte
     return plan;
   }
 
-  const names = ["next.config.ts", "next.config.mjs", "next.config.js"];
+  const names = ["next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js"];
 
   const present = await Promise.all(names.map((name) => lstat(path.join(plan.workspaceRoot, name)).then(() => true, (error) => {
     if (!(hasErrorCode(error, "ENOENT"))) throw error;

@@ -76,6 +76,18 @@ describe("static project discovery", () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
+  it("requires a new approval when next.config.mts changes", async () => {
+    const root = await temporaryRoot();
+
+    try {
+      await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: "next dev" }, dependencies: { next: "16.0.0" } }));
+      await writeFile(path.join(root, "next.config.mts"), "export default {};\n");
+      const { id } = (await discoverProject(root)).plans[0];
+      await writeFile(path.join(root, "next.config.mts"), "export default { reactStrictMode: true };\n");
+      expect((await discoverProject(root)).plans[0].id).not.toBe(id);
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+
   it("does not run a repository-configured FSMonitor hook during discovery", async () => {
     const root = await temporaryRoot();
     await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: "vite" }, dependencies: { react: "19", vite: "7" } }));

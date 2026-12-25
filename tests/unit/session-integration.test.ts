@@ -87,6 +87,20 @@ it.each([
   expect(await readFile(path.join(root, "next.config.mjs"), "utf8")).toBe(config + "// user work\n");
 });
 
+it("wraps a next.config.mts instead of adding a config that Next would load before it", async () => {
+  const { root, store, bridge } = await setup();
+  await rm(path.join(root, "next.config.js"));
+  const file = path.join(root, "next.config.mts");
+  const config = 'import type { NextConfig } from "next";\nexport default { basePath: "/docs" } satisfies NextConfig;\n';
+  await writeFile(file, config);
+  const plan = await prepareIntegrationPlan(root, "next", true);
+  const journal = await applyIntegration(plan, store, bridge);
+  await expect(readFile(path.join(root, "next.config.mjs"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(file, "utf8")).toContain("__mauxiSession(");
+  expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
+  expect(await readFile(file, "utf8")).toBe(config);
+});
+
 it("preserves a modified wrapper and reports a repeatable cleanup conflict", async () => {
   const { root, store, plan, bridge } = await setup();
   const journal = await applyIntegration(plan, store, bridge);
