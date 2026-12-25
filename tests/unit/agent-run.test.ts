@@ -71,4 +71,16 @@ describe("agent run lifecycle", () => {
     expect(bodies.slice(1).join("\n")).toContain("unrelated request");
     expect(bodies.slice(1).join("\n")).not.toMatch(/cancelled (steering|follow-up)/);
   });
+
+  it("keeps counting turns when the SDK retries within one request", async () => {
+    const { bodies, send, idle } = await setup((response, request, body) => {
+      if (request === 10) response.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Service unavailable" } }));
+      else if (request > 45) answer(response, request, body);
+      else start(response).end(`${chunk({ role: "assistant", tool_calls: [{ index: 0, id: `call-${request}`, type: "function", function: { name: "workspace_list", arguments: "{}" } }] })}${chunk({}, "tool_calls")}data: [DONE]\n\n`);
+    });
+
+    await send("loop");
+    expect((await idle()).status).toContain("40-turn limit");
+    expect(bodies.length).toBeLessThanOrEqual(41);
+  });
 });

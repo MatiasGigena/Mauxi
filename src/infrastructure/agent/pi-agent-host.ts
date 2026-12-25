@@ -771,10 +771,15 @@ export class PiAgentHost {
   private onSessionEvent(event: AgentSessionEvent): void {
     switch (event.type) {
       case "agent_start":
-        this.runState = "working"; this.status = this.workingMessage(); this.auditsRun = 0; this.lastError = undefined; this.runHadFailure = false;
-        this.runTurns = 0; this.browser?.resetBudget(); clearTimeout(this.runDeadline);
+        this.runState = "working"; this.status = this.workingMessage(); this.lastError = undefined; this.runHadFailure = false;
         this.runStopReason = undefined; this.pendingModelFailure = undefined;
-        this.runDeadline = setTimeout(() => this.stopForBudget(`the request reached its ${RUN_DEADLINE_MS / 60_000}-minute limit`), RUN_DEADLINE_MS);
+
+        // The SDK starts the agent again after a retry or compaction; the request keeps its limits until it settles.
+        if (!this.runDeadline) {
+          this.runTurns = 0; this.auditsRun = 0; this.browser?.resetBudget();
+          this.runDeadline = setTimeout(() => this.stopForBudget(`the request reached its ${RUN_DEADLINE_MS / 60_000}-minute limit`), RUN_DEADLINE_MS);
+        }
+
         break;
       case "turn_start":
         if (++this.runTurns > RUN_TURN_LIMIT) this.stopForBudget(`the request reached its ${RUN_TURN_LIMIT}-turn limit`);
@@ -793,7 +798,7 @@ export class PiAgentHost {
       }
 
       case "agent_settled": {
-        clearTimeout(this.runDeadline); this.browser?.revoke("Agent finished; you control the previews");
+        clearTimeout(this.runDeadline); this.runDeadline = undefined; this.browser?.revoke("Agent finished; you control the previews");
         // An aborted run leaves undelivered messages in the SDK queue, and the next run would send them.
         this.runtime!.session.clearQueue(); this.dequeuedBehavior = undefined;
         const partial = this.runState === "stopping" || this.runState === "error" || this.runHadFailure;
