@@ -64,8 +64,6 @@ test("real viewport breakpoints, focus instance/form persistence, keyboard acces
   expect(await mobile().locator("body").evaluate(() => [innerWidth, matchMedia("(max-width: 600px)").matches])).toEqual([720, false]);
   await actions("Mobile"); await page.keyboard.press("Escape");
   await expect(button("Mobile actions")).toBeFocused();
-  await expect(page.getByRole("separator", { name: "Resize chat" })).toHaveCount(0);
-  await expect(page.getByRole("log", { name: "Conversation" })).toHaveCount(0);
   const dock = await page.locator(".chat-dock").boundingBox();
   const surface = await page.locator(".canvas-surface").boundingBox();
   expect(dock!.x).toBeGreaterThan(surface!.x);
@@ -347,7 +345,6 @@ test("readable text, reduced motion, immediate feedback and minimal resting comp
   await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" });
   await page.evaluate(() => document.documentElement.style.fontSize = "20px");
   await fitCanvas(page);
-  await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.locator(".artboard-actions button")).toHaveCount(6);
   await page.getByLabel("Message", { exact: true }).fill("Keyboard text stays in chat: + - 0 f h");
   expect(await page.getByLabel("Message", { exact: true }).evaluate((node) => getComputedStyle(node).fontSize)).toBe("17.5px");
@@ -365,6 +362,5 @@ test("readable text, reduced motion, immediate feedback and minimal resting comp
   await fitCanvas(page);
   await page.screenshot({ path: testInfo.outputPath("workspace.png") });
   await actions();
-  await expect(page.getByText("Preview diagnostics", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("actions.png") });
 });

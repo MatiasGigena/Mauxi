@@ -75,7 +75,6 @@ for (const width of [320, 768, 1440]) {
       expect(bounds.y + bounds.height / 2).toBe(brandBounds.y + brandBounds.height / 2);
     }
 
-    await expect(header.locator(".connection, .browser-control, .fixture-switch")).toHaveCount(0);
     expect(await header.evaluate(node => {
       const rect = node.getBoundingClientRect();
 

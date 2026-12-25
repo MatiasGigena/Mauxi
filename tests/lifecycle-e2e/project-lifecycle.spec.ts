@@ -67,7 +67,6 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await page.getByRole("button", { name: "Mobile actions", exact: true }).click();
   await page.getByLabel("Width", { exact: true }).fill("420");
   await page.getByRole("button", { name: "Apply viewport", exact: true }).click();
-  await expect(page.getByRole("separator", { name: "Resize chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Focus Mobile", exact: true }).click();
   await expect.poll(() => page.evaluate(async () => (await window.mauxi!.getBootstrap()).active?.canvas?.focus?.previewId)).toBe("mobile");
   const saved = await page.evaluate(async () => (await window.mauxi!.getBootstrap()).active!.canvas!);

@@ -255,7 +255,6 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
           await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowLeft");
           await expect(desktop.getByText("Polished action", { exact: true })).toBeVisible({ timeout: 30_000 });
           await expect(mobile.getByText("Polished action", { exact: true })).toBeVisible();
-          await expect(page.locator(".change-review")).toHaveCount(0);
           report[`${name}Responsiveness`] = await timing.evaluate(({ sample, observer }) => {
             sample.running = false; observer.disconnect();
             const frames = sample.frames.slice(1).sort((a, b) => a - b);

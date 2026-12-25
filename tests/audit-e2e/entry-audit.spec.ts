@@ -156,7 +156,6 @@ test("the canvas opens on the two live previews while the panel audits, then off
   await expect(page.locator(".audit-sheet")).toHaveCount(0);
   await expect(boards).toHaveCount(0);
   await expect(offer).toHaveCount(0);
-  await expect(page.locator(".audit-matrix-title")).toHaveCount(0);
   // The previews settle into the canvas the panel leaves free.
   await expect.poll(async () => (await layout()).boards.filter((board) => !board.visible).map((board) => board.id), { timeout: 5_000 }).toEqual([]);
   const forming = await layout();

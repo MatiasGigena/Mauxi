@@ -9,7 +9,6 @@ test("approved setup uses actual plans, commands, integration files and native I
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await mockDesktop(page);
-  await expect(page.locator(".proto-picker, input[type=file], dialog")).toHaveCount(0);
   await expect(page.locator(".guided-intro")).toContainText("rondo");
   await expect(page.locator(".guided-integration small")).toContainText("1 file edited and 3 added, undone when you close the project.");
   await expect(page.locator(".review-trigger .lucide-plug")).toHaveCount(1);

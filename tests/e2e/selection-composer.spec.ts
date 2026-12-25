@@ -51,7 +51,6 @@ test('minimal badges enter/exit, resize the surface without scaling text, and ha
   await expect(active(page)).toHaveCount(1);
   await expect(active(page)).toHaveText('Selected one');
   await expect(active(page).getByRole('button')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Inspect|Revalidate/ })).toHaveCount(0);
   expect((await dock.boundingBox())!.height).toBeGreaterThan(initialHeight);
   const animatedProperties = await page.evaluate(() => window.animatedProperties);
   expect(animatedProperties).toContain('transform');

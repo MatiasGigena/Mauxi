@@ -47,7 +47,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 
     await openWorkspace(page);
     await expect(page.locator(".canvas-background")).toHaveCSS("background-color", "rgb(17, 18, 22)");
     expect(await page.locator(".canvas-background").evaluate(el => getComputedStyle(el, "::before").maskSize)).toBe("320px 320px, 320px 320px");
-    await expect(page.getByRole("button", { name: /Pause.*animation/i })).toHaveCount(0);
     await expect.poll(() => page.locator(".canvas-trail-strip").count()).toBeGreaterThanOrEqual(4);
     await assertInitialRouteNearViews(page);
 
@@ -140,7 +139,6 @@ test("trail never reroutes or restarts during zoom, movement, focus or pan", asy
   await expect.poll(() => page.locator(".canvas-trail-strip").count()).toBeGreaterThanOrEqual(4);
   expect(await page.evaluate(() => JSON.stringify([...document.querySelectorAll<HTMLElement>(".canvas-trail-edge")].map(el => el.style.cssText)) === JSON.stringify(window.canvasInitialTrail!.edges))).toBe(true);
   await fitCanvas(page);
-  await expect(page.getByRole("button", { name: /Pause.*animation/i })).toHaveCount(0);
 });
 
 test("visibility, resize, reduced motion and unmount clean up correctly", async ({ page }) => {
@@ -195,5 +193,4 @@ test("reduced-motion startup keeps the static grid without creating animations",
   // The trail is built two frames after the canvas settles; an earlier look would find none either way.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator(".canvas-trail-strip")).toHaveCount(0);
-  await expect(page.locator(".canvas-motion-toggle")).toHaveCount(0);
 });

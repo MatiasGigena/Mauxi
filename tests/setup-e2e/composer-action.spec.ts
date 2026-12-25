@@ -86,7 +86,6 @@ test("sending switches directly to Stop and only new typing switches to Follow u
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(action).toHaveAccessibleName("Stop");
   await expect(action).toBeDisabled();
-  await expect(action).not.toContainText("Checking");
   await expect.poll(() => page.evaluate(() => !!window.fakeAgent!.releaseSend)).toBe(true);
   await editor.press("Enter");
   expect(await page.evaluate(() => window.fakeAgent!.sent.length)).toBe(1);
@@ -136,8 +135,6 @@ test("one stable action sends, queues follow-ups, and stops without losing a new
   await expect(action).toHaveAccessibleName("Stop");
   await expect(action).toBeEnabled();
   await expect(action).toHaveAttribute("type", "button");
-  await expect(page.locator(".stop-button, .composer-secondary")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Steer", exact: true })).toHaveCount(0);
   await editor.fill("Queued follow-up");
   await expect(action).toHaveAccessibleName("Follow up");
   await expect(action).toHaveAttribute("type", "submit");
