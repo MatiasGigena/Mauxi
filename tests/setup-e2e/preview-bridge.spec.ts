@@ -48,3 +48,22 @@ test("an element picked inside a rich-text editor carries none of its text", asy
   expect(selection.capture.element.tag).toBe("p");
   expect(JSON.stringify(selection)).not.toContain("private draft");
 });
+
+test("cycling overlaps over a same-origin iframe never leaves the picked document", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const frame = await openBridge(page, `<main style="padding:20px"><iframe src="/inner" style="display:block;border:0;width:400px;height:200px"></iframe></main>`);
+  await startPicker(page);
+  await frame.locator("body").evaluate(() => window.focus());
+  await page.mouse.move(60, 60); await page.mouse.move(100, 80);
+  await expect(frame.locator("[data-mauxi-picker-label] strong")).toHaveText("iframe");
+
+  for (const tag of ["main", "iframe"]) {
+    await page.keyboard.press("]");
+    await expect(frame.locator("[data-mauxi-picker-label] strong")).toHaveText(tag);
+  }
+
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await latest(page, "selection"))?.capture.element.tag).toBe("iframe");
+  expect(errors).toEqual([]);
+});

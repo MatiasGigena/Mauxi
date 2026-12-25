@@ -188,7 +188,8 @@ function simpleSelector(element: Element): string {
 }
 
 function selectable(candidate: Element): boolean {
-  return !candidate.closest("[data-mauxi-overlay]") && isElementGrabbable(candidate);
+  // React Grab also looks inside same-origin iframes, whose elements this bridge cannot outline or describe.
+  return candidate.ownerDocument === document && !candidate.closest("[data-mauxi-overlay]") && isElementGrabbable(candidate);
 }
 
 function elementAt(x: number, y: number): Element | null {
