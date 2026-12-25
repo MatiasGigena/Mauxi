@@ -288,7 +288,18 @@ function cancelAudits(reason?: Error): void {
   auditScanner.cancel(reason);
 }
 
-function resetAudits(): void { auditEpoch++; cancelAudits(new AuditClosed("Workspace closed")); auditReports.clear(); siteReports.clear(); auditTarget = null; }
+function resetAudits(): void {
+  auditEpoch++;
+  cancelAudits(new AuditClosed("Workspace closed"));
+  // The cancelled runs may no longer publish their own end, and this window stays open when cleanup fails.
+  sendToRenderer("mauxi:audit-state", false);
+
+  for (const report of siteReports.values()) if (report.state === "running") {
+    sendToRenderer("mauxi:audit-site", { ...report, state: "cancelled", pages: report.pages.map((page) => page.status === "running" || page.status === "pending" ? { ...page, status: "skipped" } : page) });
+  }
+
+  auditReports.clear(); siteReports.clear(); auditTarget = null;
+}
 
 function cleanupCaptureCache(): void {
   try { captures.cleanup(); }
