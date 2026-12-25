@@ -6,6 +6,7 @@ import { Type } from "typebox";
 import { Check } from "typebox/schema";
 import type { LaunchPlan } from "../../application/project-contract";
 import { hasErrorCode } from "../error-code";
+import { signalGroup } from "../process-group";
 
 const MAX_LOG_LINES = 400;
 const MAX_LINE_LENGTH = 4_000;
@@ -97,21 +98,12 @@ export class OwnedDevProcess {
 
     if (!pid) return;
 
-    const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
-      try { process.kill(-pid, signal);
-
-      return true; }
-      catch (error) { if (!hasErrorCode(error, "ESRCH")) throw error;
-
-      return false; }
-    };
-
-    if (signalGroup("SIGTERM")) {
+    if (signalGroup(pid, "SIGTERM")) {
       const deadline = Date.now() + timeoutMs;
 
-      while (Date.now() < deadline && signalGroup(0)) await new Promise(resolve => setTimeout(resolve, 25));
+      while (Date.now() < deadline && signalGroup(pid, 0)) await new Promise(resolve => setTimeout(resolve, 25));
 
-      if (signalGroup(0)) signalGroup("SIGKILL");
+      if (signalGroup(pid, 0)) signalGroup(pid, "SIGKILL");
     }
 
     this.groupId = null;

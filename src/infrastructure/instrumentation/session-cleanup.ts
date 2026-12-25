@@ -7,6 +7,7 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { MAX_PROJECT_FILE_BYTES, readProjectFile } from "./project-file";
 import { hasErrorCode } from "../error-code";
+import { signalGroup } from "../process-group";
 
 const ProcessReceiptSchema = Type.Object({ pid: Type.Integer({ minimum: 2 }), start: Type.String() });
 const ExpectedTypesSchema = Type.Tuple([Type.String(), Type.String()]);
@@ -91,19 +92,12 @@ export async function stopSessionProcess(journal: InstrumentationJournal): Promi
     return;
   }
 
-  const signal = (value: NodeJS.Signals | 0) => {
-    try { process.kill(-pid, value);
-
-    return true; }
-    catch (error) { if (hasErrorCode(error, "ESRCH")) return false; throw error; }
-  };
-
-  if (!signal("SIGTERM")) return;
+  if (!signalGroup(pid, "SIGTERM")) return;
   const deadline = Date.now() + 5_000;
 
   while (Date.now() < deadline && await liveGroup(pid)) await new Promise(resolve => setTimeout(resolve, 25));
 
-  if (await liveGroup(pid)) signal("SIGKILL");
+  if (await liveGroup(pid)) signalGroup(pid, "SIGKILL");
   const killedDeadline = Date.now() + 2_000;
 
   while (Date.now() < killedDeadline && await liveGroup(pid)) await new Promise(resolve => setTimeout(resolve, 25));
