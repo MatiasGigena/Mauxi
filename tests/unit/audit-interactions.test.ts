@@ -29,7 +29,7 @@ function pass(stop: InteractionResult | Error) {
   }, [profile], new AbortController().signal, () => {});
 }
 
-const report = (interactions: InteractionRun, previous: ReturnType<typeof buildReport> | null = null) => buildReport({ url: "http://127.0.0.1/", route: "/", startedAt: "", durationMs: 0, samples: [], snapshots: [], interactions, previous });
+const report = (interactions: InteractionRun, previous: ReturnType<typeof buildReport> | null = null) => buildReport({ url: "http://127.0.0.1/", route: "/", durationMs: 0, samples: [], snapshots: [], interactions, previous });
 
 it("resolves a fixed interaction finding on a page with a deliberately skipped trigger", async () => {
   const before = report(await pass(unmarked));

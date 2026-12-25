@@ -81,7 +81,7 @@ async function interactions(page: Page, html: string): Promise<InteractionRun> {
   }, [{ id: "phone", label: "Phone", width: 360, height: 640 }], new AbortController().signal, () => {});
 }
 
-const reportOf = (values: AuditSample[]) => buildReport({ url: "http://127.0.0.1/measurement", route: "/measurement", startedAt: new Date().toISOString(), durationMs: 0, samples: values, snapshots: [] });
+const reportOf = (values: AuditSample[]) => buildReport({ url: "http://127.0.0.1/measurement", route: "/measurement", durationMs: 0, samples: values, snapshots: [] });
 
 test("one clipped text container has one finding while keeping every measured width", async ({ page }, testInfo) => {
   const values = await samples(page, '<html lang="en"><head><title>Clipped text</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}p{overflow:hidden;white-space:nowrap;font:20px sans-serif;width:100%}</style></head><body><main><p data-testid="clip">This is a sentence with enough content to overflow the narrow screen but fit the desktop screen easily.</p></main></body></html>');

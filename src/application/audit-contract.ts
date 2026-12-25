@@ -173,10 +173,9 @@ export interface AuditSnapshot {
 export interface AuditReport {
   url: string;
   route: string;
-  startedAt: string;
   durationMs: number;
   widthsScanned: number;
-  profiles: Array<AuditProfile & { issueCount: number }>;
+  profiles: AuditProfile[];
   snapshots: AuditSnapshot[];
   findings: AuditFinding[];
   scrollers: AuditScroller[];
@@ -266,11 +265,10 @@ export interface AuditSitePage {
   /** Width ranges of the page's bugs, unmerged. */
   bugRanges: Array<[number, number]>;
   resolved: number;
-  durationMs: number;
   error?: string;
 }
 
-export interface AuditSiteReport { id: string; startedAt: string; durationMs: number; state: "running" | "done" | "cancelled"; pages: AuditSitePage[] }
+export interface AuditSiteReport { state: "running" | "done" | "cancelled"; pages: AuditSitePage[] }
 
 /** Which workspace an audit request targets: the active one, or a proof fixture. */
 export interface AuditScope { workspaceId?: string; fixture?: "vite" | "next" | "next-turbopack" }

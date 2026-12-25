@@ -57,5 +57,5 @@ export function mergeRanges(ranges: Array<[number, number]>): Array<[number, num
 export function sitePage(report: AuditReport): AuditSitePage {
   const bugRanges = report.findings.flatMap((finding) => finding.classification === "bug" ? finding.ranges : []).slice(0, 64);
 
-  return { route: report.route, status: "done", summary: report.summary, bugRanges, resolved: report.resolved.length, durationMs: report.durationMs };
+  return { route: report.route, status: "done", summary: report.summary, bugRanges, resolved: report.resolved.length };
 }

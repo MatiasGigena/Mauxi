@@ -81,7 +81,6 @@ function worstOf({ sample, issue }: Occurrence): AuditFinding["worst"] {
 export function buildReport(input: {
   url: string;
   route: string;
-  startedAt: string;
   durationMs: number;
   samples: AuditSample[];
   snapshots: AuditSnapshot[];
@@ -343,10 +342,10 @@ export function buildReport(input: {
   const count = (predicate: (finding: AuditFinding) => boolean) => findings.filter(predicate).length;
   // Interaction snapshots are only kept as boards when a finding marks something on them.
   const markedBoards = new Set(findings.flatMap((finding) => finding.markers.map((marker) => marker.profileId)));
-  const profileList = [...new Map(samples.flatMap((sample) => sample.profile ? [[sample.profile.id, { ...sample.profile, issueCount: count((finding) => finding.profiles.includes(sample.profile!.id)) }] as const] : [])).values()];
+  const profileList = [...new Map(samples.flatMap((sample) => sample.profile ? [[sample.profile.id, sample.profile] as const] : [])).values()];
 
   return {
-    url: input.url, route: input.route, startedAt: input.startedAt, durationMs: input.durationMs, widthsScanned: scanned.length,
+    url: input.url, route: input.route, durationMs: input.durationMs, widthsScanned: scanned.length,
     profiles: profileList, snapshots: [...input.snapshots, ...(interactions?.snapshots ?? []).filter((snapshot) => markedBoards.has(snapshot.profileId))], findings, scrollers, resolved, unverified, axe: input.axe,
     summary: {
       bug: count((finding) => finding.classification === "bug"), review: count((finding) => finding.classification === "review"), intentional: count((finding) => finding.classification === "intentional"),

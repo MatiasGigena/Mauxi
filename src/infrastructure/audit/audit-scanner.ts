@@ -311,6 +311,6 @@ export class AuditScanner {
     if (!allowed(contents.getURL())) throw new Error("The audited page left the approved project origin.");
     progress("done", total);
 
-    return buildReport({ url: request.url, route: request.route, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, samples, snapshots, previous: request.previous, interactions, axe });
+    return buildReport({ url: request.url, route: request.route, durationMs: Date.now() - started, samples, snapshots, previous: request.previous, interactions, axe });
   }
 }

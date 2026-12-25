@@ -224,8 +224,7 @@ async function runSiteAudit(base: AuditBase, requested: string[], signal?: Abort
   const epoch = auditEpoch;
   const send = () => { if (epoch === auditEpoch) sendToRenderer("mauxi:audit-site", report); };
   const stop = () => { run.cancelled = true; };
-  const started = Date.now();
-  const report: AuditSiteReport = { id: crypto.randomUUID(), startedAt: new Date(started).toISOString(), durationMs: 0, state: "running", pages: routes.map((route) => ({ route, status: "pending", summary: null, bugRanges: [], resolved: 0, durationMs: 0 })) };
+  const report: AuditSiteReport = { state: "running", pages: routes.map((route) => ({ route, status: "pending", summary: null, bugRanges: [], resolved: 0 })) };
   siteRun = run;
   signal?.addEventListener("abort", stop, { once: true });
   siteReports.set(base.workspaceId, report);
@@ -242,13 +241,11 @@ async function runSiteAudit(base: AuditBase, requested: string[], signal?: Abort
       try { report.pages[index] = sitePage(await runAudit({ ...base, route }, true, signal)); }
       catch (error) { report.pages[index] = { ...report.pages[index], status: run.cancelled ? "skipped" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 600) }; }
 
-      report.durationMs = Date.now() - started;
       send();
     }
   } finally {
     siteRun = null; siteStep = null; signal?.removeEventListener("abort", stop);
     report.state = run.cancelled ? "cancelled" : "done";
-    report.durationMs = Date.now() - started;
     send();
   }
 

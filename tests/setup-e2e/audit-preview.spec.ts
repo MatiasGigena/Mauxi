@@ -11,7 +11,7 @@ const ListeningAddress = Type.Object({ port: Type.Number() });
 declare global { interface Window { auditRuns?: number } }
 
 const report: AuditReport = {
-  url: "http://127.0.0.1:5173/expected", route: "/expected", startedAt: "2026-10-19T00:00:00.000Z", durationMs: 1,
+  url: "http://127.0.0.1:5173/expected", route: "/expected", durationMs: 1,
   widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [],
   summary: { bug: 1, review: 0, intentional: 0, serious: 0, moderate: 1, minor: 0 },
   findings: [{ id: "finding", kind: "target-size", title: "Small target", detail: "A small target", fixHint: "Enlarge it", criterion: null,

@@ -14,7 +14,7 @@ const finding: AuditFinding = {
 };
 
 const report: AuditReport = {
-  url: "http://127.0.0.1:5173/", route: "/", startedAt: "2026-01-01T00:00:00.000Z", durationMs: 1, widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [],
+  url: "http://127.0.0.1:5173/", route: "/", durationMs: 1, widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [],
   summary: { bug: 0, review: 1, intentional: 0, serious: 0, moderate: 1, minor: 0 }, findings: [finding],
 };
 

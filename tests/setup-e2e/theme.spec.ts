@@ -4,7 +4,7 @@ import type { AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
 
 const report: AuditReport = {
-  url: "http://127.0.0.1:5173/", route: "/", startedAt: "2026-11-13T00:00:00.000Z", durationMs: 1,
+  url: "http://127.0.0.1:5173/", route: "/", durationMs: 1,
   widthsScanned: 78, profiles: [], snapshots: [], scrollers: [], resolved: [],
   summary: { bug: 1, review: 1, intentional: 0, serious: 1, moderate: 1, minor: 0 },
   findings: [
