@@ -48,7 +48,7 @@ const TYPICAL_ZOOM = 0.2;
 interface SheetItem { id: string; width: number; height: number; content: number }
 
 /** scale: canvas units per CSS px of the snapshot; inset: screen px between the tile's canvas top and its body (Artboard.inset). */
-export interface SheetTile extends Artboard { id: string; lane: LaneId; scale: number; full: number; cropped: boolean; inset: number }
+export interface SheetTile extends Artboard { id: string; scale: number; cropped: boolean; inset: number }
 
 /** A lane label above one line of tiles (in stage mode's grid, beside it: gutter); continued lines carry no label. */
 interface SheetLane { id: LaneId; label: string | null; x: number; y: number; width: number; inset: number; gutter?: boolean }
@@ -154,7 +154,7 @@ export function layoutSheet(items: SheetItem[], live: Artboard[], expanded: Read
 
       for (const at of unit.items) {
         const tile = sized[at];
-        tiles[at] = { id: tile.item.id, lane: tile.lane, x, y, width: tile.width, height: tile.height, scale: tile.scale, full: tile.full, cropped: tile.full > tile.height + 0.5, inset };
+        tiles[at] = { id: tile.item.id, x, y, width: tile.width, height: tile.height, scale: tile.scale, cropped: tile.full > tile.height + 0.5, inset };
         x += tile.width + TILE_GAP;
       }
 
@@ -226,7 +226,7 @@ export function layoutStage(items: SheetItem[], live: Artboard[], focus: string[
         const scale = GRID_TILE.width / item.width;
         const full = item.content * scale;
         const shown = expanded.has(item.id) ? full : Math.min(full, GRID_TILE.crop);
-        tiles[index] = { id: item.id, lane: lane.id, x, y, width: GRID_TILE.width, height: shown, scale, full, cropped: full > shown + 0.5, inset };
+        tiles[index] = { id: item.id, x, y, width: GRID_TILE.width, height: shown, scale, cropped: full > shown + 0.5, inset };
         x += GRID_TILE.width + TILE_GAP;
         height = Math.max(height, shown);
       }
@@ -260,7 +260,7 @@ export function layoutStage(items: SheetItem[], live: Artboard[], focus: string[
       const scale = tile.width / item.width;
       const full = item.content * scale;
       const shown = expanded.has(`stage:${item.id}`) ? full : Math.min(full, tile.crop);
-      stageTiles.push({ id: item.id, lane: laneOf(item.id, item.width), x, y: rowY, width: tile.width, height: shown, scale, full, cropped: full > shown + 0.5, inset });
+      stageTiles.push({ id: item.id, x, y: rowY, width: tile.width, height: shown, scale, cropped: full > shown + 0.5, inset });
       x += tile.width + TILE_GAP * 2;
       height = Math.max(height, shown);
     }

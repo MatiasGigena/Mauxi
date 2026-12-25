@@ -234,7 +234,7 @@ async function runSiteAudit(base: AuditBase, requested: string[], signal?: Abort
     for (const [index, route] of routes.entries()) {
       if (run.cancelled) { report.pages[index].status = "skipped"; continue; }
 
-      siteStep = { index, total: routes.length, route };
+      siteStep = { index, total: routes.length };
       report.pages[index].status = "running";
       send();
 
