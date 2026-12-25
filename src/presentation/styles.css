@@ -47,10 +47,6 @@
   --danger-bg: #3a201b;
   --warn-text: #e8c07c;
   --warn-bg: #352a17;
-  --info-text: #a5bfee;
-  --info-bg: #1c2638;
-  --teal-text: #74d3cd;
-  --teal-bg: #15302f;
   --ok: #55c486;
   --ok-text: #7ad6a0;
   --ok-bg: #173022;
@@ -124,10 +120,6 @@
   --danger-bg: #fbeeea;
   --warn-text: #855f22;
   --warn-bg: #fff6e4;
-  --info-text: #3f6094;
-  --info-bg: #edf3ff;
-  --teal-text: #216d6b;
-  --teal-bg: #eaf5f4;
   --ok: #287b49;
   --ok-text: #31764d;
   --ok-bg: #eaf5ee;
@@ -204,7 +196,7 @@ button { border: 0; color: inherit; cursor: pointer; } button:active:not(:disabl
 @media (pointer: coarse) { .theme-toggle { width: 44px; height: 44px; } }
 .primary { padding: 9px 15px; border-radius: 9px; background: #5f54d4; color: white; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(95,84,212,.23); }.primary:disabled, button:disabled { opacity: .48; cursor: default; transform: none; }
 .confirmation-actions > button { padding: 8px 11px; border-radius: 8px; background: var(--btn); font-size: 11px; font-weight: 650; }
-.diagnostic { margin: 0; padding: 9px 11px; border-radius: 9px; font-size: 11px; line-height: 1.4; }.diagnostic.error { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--danger-bg); color: var(--danger-text); }.diagnostic.warning { background: var(--warn-bg); color: var(--warn-text); }.diagnostic.info { background: var(--info-bg); color: var(--info-text); }.launch-setup .diagnostic.info { background: var(--teal-bg); color: var(--teal-text); }
+.diagnostic { margin: 0; padding: 9px 11px; border-radius: 9px; font-size: 11px; line-height: 1.4; }.diagnostic.error { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--danger-bg); color: var(--danger-text); }.diagnostic.warning { background: var(--warn-bg); color: var(--warn-text); }
 .confirmation-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; }
 .recovery-warning { margin-bottom: 16px; padding: 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); font-size: 11px; }.recovery-warning p { margin: 5px 0 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -15,7 +15,7 @@ export type WorkspaceStatus =
   | "stopped";
 
 export interface ProjectDiagnostic {
-  level: "info" | "warning" | "error";
+  level: "warning" | "error";
   code: string;
   message: string;
 }
