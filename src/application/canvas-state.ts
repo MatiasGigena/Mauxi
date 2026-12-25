@@ -112,12 +112,6 @@ export function unfocus(state: CanvasState): CanvasState {
   return { ...state, camera: state.focus.camera, boards: { desktop: restore("desktop"), mobile: restore("mobile") }, focus: null };
 }
 
-export function fitBoards(state: CanvasState, ids: readonly PreviewId[], area: FitArea, headerHeight = HEADER_HEIGHT): CanvasState {
-  const next = unfocus(state);
-
-  return { ...next, camera: fitCamera(ids.map((id) => next.boards[id]), area, headerHeight) };
-}
-
 const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
 
 const pointFields = { x: numberIn(-1e6, 1e6), y: numberIn(-1e6, 1e6) };
