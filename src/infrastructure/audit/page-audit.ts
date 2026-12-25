@@ -1,4 +1,4 @@
-import type { MeasureOptions, PageMeasurement } from "../../application/audit-contract";
+import type { AuditElement, AuditRect, MeasureOptions, PageIssue, PageMeasurement } from "../../application/audit-contract";
 
 /**
  * Measures responsive accessibility problems in the current document at its current viewport.
@@ -7,12 +7,6 @@ import type { MeasureOptions, PageMeasurement } from "../../application/audit-co
  * self-contained: no imports, no module-level values, no helpers declared outside this function.
  */
 export function measurePage(options: MeasureOptions): PageMeasurement {
-  type Rect = { x: number; y: number; width: number; height: number };
-
-  type Element_ = PageMeasurement["issues"][number]["element"];
-
-  type Issue = PageMeasurement["issues"][number];
-
   const doc = document.documentElement;
   const body = document.body;
   const viewportWidth = doc.clientWidth || innerWidth;
@@ -24,7 +18,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
   const pageClipsX = clipValues.includes(htmlStyle.overflowX) || clipValues.includes(bodyStyle.overflowX);
   const scrollWidth = Math.max(scrolling.scrollWidth, body?.scrollWidth ?? 0);
   const pageOverflowPx = pageClipsX ? 0 : Math.max(0, scrollWidth - viewportWidth);
-  const issues: Issue[] = [];
+  const issues: PageIssue[] = [];
   const clip = (value: string, limit: number) => value.length <= limit ? value : value.slice(0, limit - 1) + "…";
   const round = (value: number) => Math.round(value * 10) / 10;
 
@@ -34,7 +28,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
   const maximumScale = Number(metaPairs.get("maximum-scale"));
   const zoomBlocked = ["no", "0"].includes(metaPairs.get("user-scalable") ?? "") || (Number.isFinite(maximumScale) && metaPairs.has("maximum-scale") && maximumScale < 2);
 
-  const docRect = (element: Element): Rect => {
+  const docRect = (element: Element): AuditRect => {
     const rect = element.getBoundingClientRect();
 
     return { x: round(rect.x + scrollX), y: round(rect.y + scrollY), width: round(rect.width), height: round(rect.height) };
@@ -97,7 +91,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
    * React development builds keep the JSX call stack and the owner (the component that wrote the JSX) on each fiber; use them
    * as an unverified source hint. Server Component owners (Next.js App Router) are plain objects with a name and a stack.
    */
-  const sourceOf = (element: Element): Element_["source"] => {
+  const sourceOf = (element: Element): AuditElement["source"] => {
     interface Named { name?: string; displayName?: string }
 
     interface DebugNode { type?: (Named & { render?: Named }) | string | null; name?: unknown; _debugStack?: { stack?: string }; debugStack?: { stack?: string }; _debugOwner?: DebugNode | null; owner?: DebugNode | null }
@@ -147,7 +141,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     return component ? { component, file: null, line: null } : null;
   };
 
-  const describe = (element: Element, withSource = true): Element_ => ({
+  const describe = (element: Element, withSource = true): AuditElement => ({
     selector: selectorOf(element),
     tag: element.tagName.toLowerCase().slice(0, 64),
     label: labelOf(element),
@@ -156,7 +150,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     rect: docRect(element),
   });
 
-  const push = (issue: Issue) => { if (issues.length < 160) issues.push(issue); };
+  const push = (issue: PageIssue) => { if (issues.length < 160) issues.push(issue); };
 
   const viewportMeta = { present: !!meta, content: metaContent, deviceWidth: metaPairs.get("width") === "device-width", zoomBlocked };
 
@@ -341,7 +335,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
 
     // 4. Target size minimum (WCAG 2.5.8): 24×24 CSS px, or enough spacing around smaller targets.
     const interactive = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option],[tabindex]:not([tabindex='-1'])";
-    const targets = entries.filter((entry) => entry.element.matches(interactive) && !invisible(entry) && !entry.element.matches(":disabled") && entry.rect.width > 0 && entry.rect.height > 0 && entry.rect.bottom > 0 && entry.rect.top < Math.max(viewportHeight, entry.rect.top + 1) && entry.rect.right > 0 && entry.rect.left < viewportWidth);
+    const targets = entries.filter((entry) => entry.element.matches(interactive) && !invisible(entry) && !entry.element.matches(":disabled") && entry.rect.width > 0 && entry.rect.height > 0 && entry.rect.bottom > 0 && entry.rect.right > 0 && entry.rect.left < viewportWidth);
     const centers = targets.map((entry) => ({ entry, x: entry.rect.left + entry.rect.width / 2, y: entry.rect.top + entry.rect.height / 2 }));
     let small = 0;
 

@@ -1,3 +1,4 @@
+import type { AuditElement, AuditRect } from "../../application/audit-contract";
 import type { InteractionIssue, InteractionRequest, InteractionResult } from "../../application/audit-interactions";
 
 /**
@@ -8,10 +9,6 @@ import type { InteractionIssue, InteractionRequest, InteractionResult } from "..
  * helpers mirror measurePage's so findings from both group under the same selectors.
  */
 export function interactionStep(request: InteractionRequest): InteractionResult {
-  type Element_ = InteractionIssue["element"];
-
-  type Rect = InteractionIssue["view"];
-
   type Point = { x: number; y: number };
 
   /** stateless: the trigger shows no aria-expanded before or after opening, so only witness (what it revealed) tells whether it closed. */
@@ -74,7 +71,7 @@ export function interactionStep(request: InteractionRequest): InteractionResult 
     return clip(byTestId || readable.slice(-5).join(" > "), 1_024);
   };
 
-  const sourceOf = (element: Element): Element_["source"] => {
+  const sourceOf = (element: Element): AuditElement["source"] => {
     interface Named { name?: string; displayName?: string }
 
     interface DebugNode { type?: (Named & { render?: Named }) | string | null; name?: unknown; _debugStack?: { stack?: string }; debugStack?: { stack?: string }; _debugOwner?: DebugNode | null; owner?: DebugNode | null }
@@ -124,13 +121,13 @@ export function interactionStep(request: InteractionRequest): InteractionResult 
     return component ? { component, file: null, line: null } : null;
   };
 
-  const viewRect = (element: Element): Rect => {
+  const viewRect = (element: Element): AuditRect => {
     const rect = element.getBoundingClientRect();
 
     return { x: round(rect.x), y: round(rect.y), width: round(rect.width), height: round(rect.height) };
   };
 
-  const describe = (element: Element): Element_ => {
+  const describe = (element: Element): AuditElement => {
     const rect = viewRect(element);
 
     return { selector: selectorOf(element), tag: element.tagName.toLowerCase().slice(0, 64), label: labelOf(element), testId: element.getAttribute("data-testid")?.slice(0, 512) ?? null, source: sourceOf(element), rect: { ...rect, x: round(rect.x + scrollX), y: round(rect.y + scrollY) } };
