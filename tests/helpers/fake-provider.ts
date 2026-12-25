@@ -39,6 +39,15 @@ export const unavailable: Reply = response => {
   response.end(JSON.stringify({ error: { message: "Service unavailable", type: "server_error" } }));
 };
 
+const ChatRequest = Type.Object({ messages: Type.Array(Type.Object({ role: Type.String(), content: Type.Unknown() })) });
+
+/** The newest tool result the app sent the model in this request body. */
+export function lastToolResult(body: string): string {
+  const { messages } = Value.Parse(ChatRequest, JSON.parse(body));
+
+  return Value.Parse(Type.String(), messages.findLast(message => message.role === "tool")?.content);
+}
+
 interface LaunchOptions {
   env?: Record<string, string>;
   startPath?: string;

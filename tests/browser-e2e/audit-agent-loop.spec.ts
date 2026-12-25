@@ -1,11 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { launch, text, toolCall } from "../helpers/fake-provider";
+import { Type } from "typebox";
+import { Value } from "typebox/value";
+import { lastToolResult, launch, text, toolCall } from "../helpers/fake-provider";
 
 const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
 const PLANTED = "width: 600px; /* planted: fixed width */";
 const FIXED = "max-width: 600px; flex-wrap: wrap;";
+
+const Titles = Type.Array(Type.Object({ title: Type.String() }));
+const AuditResult = Type.Object({ route: Type.String(), findings: Titles, resolved: Titles });
+const auditResult = (body: string) => Value.Parse(AuditResult, JSON.parse(lastToolResult(body)));
 
 test("the agent fixes an attached audit finding and verifies it with responsive_audit", async ({}, testInfo) => {
   const original = await readFile(LAB_CSS, "utf8");
@@ -36,11 +42,11 @@ test("the agent fixes an attached audit finding and verifies it with responsive_
     expect(requests[0]).toContain("<audit_findings>");
     expect(requests[0]).toContain("data-testid pricing-table");
     expect(requests[0]).toContain("PricingTable.tsx");
-    expect(requests[0]).toContain("responsive_audit");
-    expect(requests[1]).toContain('\\"route\\":\\"/audit-lab.html\\"');
-    expect(requests[1]).toContain("pricing-table");
-    expect(requests[3]).toContain('\\"resolved\\":[{');
-    expect(requests[3]).toContain(title);
+    expect(requests[0]).toContain("Fix the attached responsive accessibility findings");
+    const before = auditResult(requests[1]);
+    expect(before.route).toBe("/audit-lab.html");
+    expect(before.findings.map((finding) => finding.title)).toContain(title);
+    expect(auditResult(requests[3]).resolved.map((finding) => finding.title)).toContain(title);
     expect(await readFile(LAB_CSS, "utf8")).toContain(FIXED);
 
     // The agent's verification run updates the panel and clears the fixed attachment.

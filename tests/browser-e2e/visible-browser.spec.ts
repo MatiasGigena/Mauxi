@@ -42,6 +42,13 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     await desktop.getByTestId("known-target").click();
     await expect(desktop.getByTestId("click-count")).toHaveText("Underlying clicks: 1");
     await expect(mobile.getByTestId("click-count")).toHaveText("Underlying clicks: 0");
+    const child = page.frames().find(f => f.url().includes("mauxiPreview=desktop"))!;
+    const { owner, generation } = await page.evaluate(() => window.mauxi!.browserState());
+    expect(owner).toBe("human");
+    await page.evaluate(() => { addEventListener("message", event => { if (event.data?.generation === "forged") document.documentElement.dataset.forgedGrant = "received"; }); });
+    await child.evaluate(() => parent.postMessage({ protocol: "mauxi-preview-v1", kind: "grant", owner: "agent", session: new URLSearchParams(location.search).get("mauxiSession"), generation: "forged" }, "*"));
+    await expect(page.locator("html")).toHaveAttribute("data-forged-grant", "received");
+    expect(await page.evaluate(() => window.mauxi!.browserState())).toMatchObject({ owner, generation });
     await page.getByRole("button", { name: "Give agent control", exact: true }).click();
     await expect(page.getByRole("button", { name: "Take back control", exact: true })).toBeVisible();
     const info = await identities(page);
@@ -75,9 +82,7 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     expect((await approved).error).toBeUndefined();
     await expect(desktop.getByTestId("click-count")).toHaveText("Underlying clicks: 2");
     await expect(mobile.getByTestId("click-count")).toHaveText("Underlying clicks: 0");
-    const child = page.frames().find(f => f.url().includes("mauxiPreview=desktop"))!;
     expect(await child.evaluate(() => typeof window.mauxi === "undefined")).toBe(true);
-    await child.evaluate(() => parent.postMessage({ protocol: "mauxi-preview-v1", kind: "grant", owner: "agent", session: new URLSearchParams(location.search).get("mauxiSession"), generation: "forged" }, "*"));
     await expect(run(page, { ...request("inspect"), workspaceId: "foreign" })).rejects.toThrow(/stale/i);
     await expect(page.evaluate(r => window.mauxi!.browserTest({ ...r, operation: "evaluate", expression: "process.env" }), request("inspect"))).rejects.toThrow(/Unsupported/);
     const stale = startAction(page, request("click", { target: button.target }));

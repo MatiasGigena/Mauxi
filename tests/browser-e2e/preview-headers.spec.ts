@@ -92,7 +92,7 @@ test("only the two approved previews may override embedding headers", async ({},
     await thirdDenied;
     expect(page.frames().some(frame => frame.url().includes('/nested?third'))).toBe(false);
 
-    if (sandboxed) expect(app.process().spawnargs).not.toContain('--no-sandbox');
+    if (sandboxed) expect(await app.evaluate(() => process.argv)).not.toContain('--no-sandbox');
     expect(await desktop.evaluate(() => [typeof require === "undefined", typeof process === "undefined"])).toEqual([true, true]);
     expect(await desktop.evaluate(() => { try { return !!parent.document; } catch { return false; } })).toBe(false);
     const redirect = page.waitForEvent('requestfailed', { predicate: request => request.url().includes('/redirect-foreign') || request.url() === foreignOrigin + '/', timeout: 10_000 });

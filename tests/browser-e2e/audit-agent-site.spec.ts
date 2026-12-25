@@ -3,12 +3,11 @@ import { writeFile } from "node:fs/promises";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { AuditSiteReport } from "../../src/application/audit-contract";
-import { launch, text, toolCall, type Reply } from "../helpers/fake-provider";
+import { lastToolResult, launch, text, toolCall, type Reply } from "../helpers/fake-provider";
 
 declare global { interface Window { lastSiteReport?: AuditSiteReport | null } }
 
 const SignOutCounter = Type.Object({ signOuts: Type.Integer() });
-const ToolMessages = Type.Object({ messages: Type.Array(Type.Object({ role: Type.String(), content: Type.Unknown() })) });
 
 test("the agent audits several routes in one batch and unsafe routes are refused", async ({}, testInfo) => {
   test.setTimeout(240_000);
@@ -25,7 +24,6 @@ test("the agent audits several routes in one batch and unsafe routes are refused
     await expect.poll(async () => (await page.evaluate(() => window.mauxi!.agentBootstrap())).runState, { timeout: 60_000 }).toBe("idle");
 
     expect(requests).toHaveLength(3);
-    expect(requests[0]).toContain("routes");
     // The unsafe route refuses the whole batch before anything loads.
     expect(requests[1]).toContain("/api/logout cannot be audited (Auth, API, action or credential route)");
     // The second batch runs both pages; the hash is dropped.
@@ -69,7 +67,7 @@ test("the agent cannot audit an excluded route, even when the user audited it la
     expect(requests[1]).toContain("/login cannot be audited (Auth, API, action or credential route)");
     expect(requests[2]).toContain("/api/logout cannot be audited (Auth, API, action or credential route)");
     const after = await signOuts();
-    await writeFile(testInfo.outputPath("agent-excluded-routes.json"), JSON.stringify({ userAudit: login.route, toolResults: requests.slice(1).map((body) => JSON.stringify(Value.Parse(ToolMessages, JSON.parse(body)).messages.filter((message) => message.role === "tool").at(-1)?.content)), signOuts: { before, after } }, null, 2));
+    await writeFile(testInfo.outputPath("agent-excluded-routes.json"), JSON.stringify({ userAudit: login.route, toolResults: requests.slice(1).map(lastToolResult), signOuts: { before, after } }, null, 2));
     expect(after).toBe(before);
   } finally { await close(); }
 });
@@ -142,7 +140,7 @@ test("the panel shows the agent's own audit running, and its Stop cancels it", a
     await expect(rerun).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await page.evaluate(() => window.mauxi!.agentBootstrap())).runState, { timeout: 60_000 }).toBe("idle");
     expect(requests).toHaveLength(3);
-    const cancelled = JSON.stringify(Value.Parse(ToolMessages, JSON.parse(requests[2])).messages.filter((message) => message.role === "tool").at(-1)?.content);
+    const cancelled = lastToolResult(requests[2]);
     expect(cancelled).toContain("Audit cancelled");
     await expect(panel.getByRole("alert")).toHaveCount(0);
 
