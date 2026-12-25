@@ -7,7 +7,7 @@ import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
-import { discoverProject } from "../../src/infrastructure/project/discovery";
+import { discoverProject, validateStartPath } from "../../src/infrastructure/project/discovery";
 import { environmentForExecutable, isPortOccupied, waitForHttp } from "../../src/infrastructure/project/dev-process";
 import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-resolver";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
@@ -28,22 +28,11 @@ async function temporaryRoot(): Promise<string> {
 }
 
 describe("static project discovery", () => {
-  it("approves a local start path and rejects paths that can change the preview origin", async () => {
-    const root = await temporaryRoot();
+  it("accepts a local start path and rejects paths that can change the preview origin", () => {
+    expect(validateStartPath("/login")).toBe("/login");
 
-    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
-    const manifest = { scripts: { dev: "vite" }, dependencies: { react: "19", vite: "7" }, mauxi: { startPath: "/login" } };
-    const file = path.join(root, "package.json");
-    await writeFile(file, JSON.stringify(manifest));
-    const login = (await discoverProject(root)).plans[0];
-    expect(login.startPath).toBe("/login");
-    expect(login.diagnostics.some(item => item.code === "invalid-start-path")).toBe(false);
-    await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath: "/dashboard" } }));
-    expect((await discoverProject(root)).plans[0].id).not.toBe(login.id);
-
-    for (const startPath of ["https://example.com", "//example.com", "/\\example.com", "/\n/example.com", "/login?token=secret", "/login#token", 42]) {
-      await writeFile(file, JSON.stringify({ ...manifest, mauxi: { startPath } }));
-      expect((await discoverProject(root)).plans[0].diagnostics).toContainEqual(expect.objectContaining({ code: "invalid-start-path", level: "error" }));
+    for (const startPath of ["https://example.com", "//example.com", "/\\example.com", "/\n/example.com", "/login?token=secret", "/login#token"]) {
+      expect(() => validateStartPath(startPath)).toThrow("The initial route must be a local path");
     }
   });
   it("finds a supported Vite plan without evaluating its config", async () => {
@@ -179,7 +168,7 @@ describe("ownership and source boundaries", () => {
     const root = await temporaryRoot();
     await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
     await writeFile(path.join(root, "node_modules", ".bin", "vite"), "");
-    const manifest = JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" }, mauxi: { startPath: "/login" } });
+    const manifest = JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" } });
     await writeFile(path.join(root, "package.json"), manifest);
     await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
     const bridge = path.join(root, "bridge-entry.js");
@@ -201,7 +190,6 @@ describe("ownership and source boundaries", () => {
     serverHtml = '<script src="/.mauxi/bridge.js"></script>';
     const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "attach" });
     expect(active.ownership).toBe("attached");
-    expect(active.startPath).toBe("/login");
     await manager.close();
     serverHtml = "unrelated";
 

@@ -17,7 +17,7 @@ Configure and Review keep their action icons visible and reveal their labels on 
 
 Saved setup only preselects a later confirmation; it does not automatically rerun commands. Temporary integration is journaled before mutation. Cleanup preserves changed files, unrelated dirty/untracked work, and the Git index. Unfinished setup/cleanup is retried on next launch, and conflicting artifacts are surfaced rather than overwritten. Unfinished journals are never automatically evicted; 64 unfinished valid journals block new setup. A journal that cannot be read is named in the startup warning and blocks new setup until you repair or remove it; other projects are still recovered.
 
-Previews opened through the app start at `/`. Previously saved routes or `mauxi.startPath` metadata do not change the starting route selected by the setup screen.
+Previews opened through the app start at `/`.
 
 For an owned Next.js session, a temporary config wrapper adds the local development origin and redirects build output and TypeScript configuration into `.mauxi/runtime/`. Vite's dependency cache is isolated there too. The original config expression stays editable and its production behavior is unchanged. On close, Mauxi stops the owned process group before removing the wrapper, hooks and private cache; existing `.next` and dependency caches are preserved.
 

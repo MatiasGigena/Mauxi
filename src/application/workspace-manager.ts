@@ -107,10 +107,8 @@ export class WorkspaceManager {
   async inspect(selectedPath: string): Promise<ProjectDiscovery> {
     if (this.active || this.confirmation) throw new Error("Close the active project before opening another one.");
     const initial = await discoverProject(selectedPath);
-    const [remembered, startPath] = await Promise.all([this.workspaces.rememberedPlan(initial.canonicalRoot), this.workspaces.startPath(initial.canonicalRoot)]);
+    const remembered = await this.workspaces.rememberedPlan(initial.canonicalRoot);
     this.discovery = remembered ? await discoverProject(selectedPath, remembered) : initial;
-
-    if (startPath) for (const plan of this.discovery.plans) plan.startPath = validateStartPath(startPath);
 
     return structuredClone(this.discovery);
   }
@@ -146,7 +144,7 @@ export class WorkspaceManager {
     if (nextServerRunning) throw new Error("This Next.js project already has a development server running. Close it before importing so it cannot compile Mauxi hooks into its own cache. Mauxi did not stop it.");
 
     if (request.mode === "start") plan = withSessionPort(plan, occupied ? await availablePort() : plan.port);
-    plan.startPath = validateStartPath(request.startPath ?? selectedPlan.startPath ?? plan.startPath ?? "/");
+    const startPath = validateStartPath(request.startPath ?? "/");
 
     if (request.mode === "attach" && !occupied) throw new Error(`Nothing is listening on ${plan.origin}; attachment was not started.`);
 
@@ -167,7 +165,7 @@ export class WorkspaceManager {
         packageManager: plan.packageManager,
         commandDisplay: plan.commandDisplay,
         origin: plan.origin,
-        startPath: plan.startPath ?? "/",
+        startPath,
         ownership: request.mode === "start" ? "owned" : "attached",
         status: "preparing",
         statusDetail: "Recording recovery intent before temporary setup…",
@@ -213,7 +211,7 @@ export class WorkspaceManager {
       active.value.status = "waiting-for-server";
       active.value.statusDetail = `Waiting for ${plan.origin}…`;
       this.emit();
-      await waitForHttp(new URL(plan.startPath ?? "/", plan.origin).href, 45_000,
+      await waitForHttp(new URL(startPath, plan.origin).href, 45_000,
         () => !this.active || this.active !== active || active.closing || (request.mode === "start" && active.process?.pid == null),
         plan.framework === "vite" ? ".mauxi/bridge.js" : undefined).catch((error: Error) => {
           if (request.mode === "start" && !active.closing) error.message += serverOutput(active.value.logs);
@@ -231,7 +229,7 @@ export class WorkspaceManager {
         active.value.statusDetail = `The server at ${plan.origin} responded, but the Mauxi bridge did not connect in both previews. Check the URL, compiler output, and integration setup.`;
         this.emit();
       }, 30_000);
-      await this.workspaces.remember(plan.projectRoot, plan.id, plan.startPath);
+      await this.workspaces.remember(plan.projectRoot, plan.id);
 
       if (active.closing) throw new Error("Setup was cancelled because the project is closing.");
       this.emit();

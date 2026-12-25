@@ -28,8 +28,6 @@ interface PackageManifest {
   packages: Record<string, string>;
   packageManager: string | null;
   workspaces: string[];
-  startPath: string;
-  startPathError: string | null;
 }
 
 const ManifestObject = Type.Record(Type.String(), Type.Unknown());
@@ -80,18 +78,6 @@ export function validateStartPath(value: string): string {
   return url.pathname;
 }
 
-function projectStartPath(manifest: Static<typeof ManifestObject>): string {
-  if (manifest.mauxi === undefined) return "/";
-  const config = manifest.mauxi;
-
-  if (!isManifestObject(config)) throw new Error("package.json mauxi must be an object.");
-  const value = config.startPath ?? "/";
-
-  if (!isText(value)) throw new Error("The initial route must be a local path such as /login, without an origin, query or fragment.");
-
-  return validateStartPath(value);
-}
-
 function parseManifest(source: string, filePath: string): PackageManifest {
   let value: unknown;
 
@@ -99,11 +85,6 @@ function parseManifest(source: string, filePath: string): PackageManifest {
   catch (error) { throw new Error(`${filePath} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`); }
 
   if (!isManifestObject(value)) throw new Error(`Invalid package.json: ${filePath}`);
-  let startPath = "/";
-  let startPathError: string | null = null;
-
-  try { startPath = projectStartPath(value); }
-  catch (error) { startPathError = String(error); }
 
   return {
     name: isText(value.name) ? value.name : null,
@@ -112,8 +93,6 @@ function parseManifest(source: string, filePath: string): PackageManifest {
     packages: { ...textRecord(value, "dependencies"), ...textRecord(value, "devDependencies") },
     packageManager: isText(value.packageManager) ? value.packageManager : null,
     workspaces: workspacePatterns(value),
-    startPath,
-    startPathError,
   };
 }
 
@@ -429,9 +408,6 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
       const command = commandFor(manager, managerExecutable ?? manager, scriptName);
       const port = detectedPort(rawCommand, framework);
       const planDiagnostics: ProjectDiagnostic[] = [];
-      const startPath = manifest.startPath;
-
-      if (manifest.startPathError !== null) planDiagnostics.push({ level: "error", code: "invalid-start-path", message: manifest.startPathError });
 
       if (!managerExecutable) planDiagnostics.push({ level: "error", code: "missing-toolchain", message: `${manager} was not found in PATH or the supported Linux user tool locations.` });
 
@@ -469,7 +445,6 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
         executable: command.executable,
         args: command.args,
         origin: `http://127.0.0.1:${port}`,
-        startPath,
         port,
         dependenciesPresent: installed,
         integration,

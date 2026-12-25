@@ -40,7 +40,6 @@ export interface LaunchPlan {
   executable: string;
   args: string[];
   origin: string;
-  startPath?: string;
   port: number;
   dependenciesPresent: boolean;
   integration: IntegrationPreview;

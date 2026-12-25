@@ -12,17 +12,13 @@ const StoredWorkspace = Type.Object({
   projectRoot: Type.String(),
   planId: Type.String(),
   canvas: Type.Optional(Type.Unknown()),
-  startPath: Type.Optional(Type.Unknown()),
 });
-
-const StoredStartPath = Type.String();
 
 interface RememberedWorkspace {
   version: 1;
   projectRoot: string;
   planId: string;
   canvas?: CanvasState;
-  startPath?: string;
 }
 
 export class WorkspaceStore {
@@ -43,18 +39,15 @@ export class WorkspaceStore {
       const value: unknown = JSON.parse(content);
 
       if (!Check(StoredWorkspace, value) || value.projectRoot !== root) return null;
-      const { canvas, startPath, ...workspace } = value;
+      const { canvas, ...workspace } = value;
       const remembered: RememberedWorkspace = workspace;
 
       if (isCanvasState(canvas)) remembered.canvas = canvas;
-
-      if (Check(StoredStartPath, startPath)) remembered.startPath = startPath;
 
       return remembered;
     } catch { return null; }
   }
   async rememberedPlan(root: string): Promise<string | null> { return (await this.read(root))?.planId ?? null; }
-  async startPath(root: string): Promise<string | undefined> { return (await this.read(root))?.startPath; }
   async canvas(root: string): Promise<CanvasState | null> {
     const canvas = (await this.read(root))?.canvas;
 
@@ -75,8 +68,8 @@ export class WorkspaceStore {
 
     return write;
   }
-  async remember(root: string, planId: string, startPath = "/"): Promise<void> {
-    return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId, startPath }));
+  async remember(root: string, planId: string): Promise<void> {
+    return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId }));
   }
   async saveCanvas(root: string, canvas: CanvasState): Promise<void> {
     const snapshot = this.currentCanvas(canvas);

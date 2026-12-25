@@ -80,9 +80,6 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
       expect(await readdir(path.join(root, ".next"))).toEqual(["existing-cache"]);
       await expect(access(path.join(root, "instrumentation-client.js"))).rejects.toMatchObject({ code: "ENOENT" });
     }
-
-    const reopened = await manager.inspect(root);
-    expect(reopened.plans[0].startPath).toBe("/login");
   } catch (error) {
     console.error(lastState);
     throw error;
