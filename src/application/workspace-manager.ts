@@ -161,9 +161,6 @@ export class WorkspaceManager {
         canvas,
         projectRoot: plan.projectRoot,
         appRoot: plan.appRoot,
-        framework: plan.framework,
-        packageManager: plan.packageManager,
-        commandDisplay: plan.commandDisplay,
         origin: plan.origin,
         startPath,
         ownership: request.mode === "start" ? "owned" : "attached",
@@ -171,7 +168,6 @@ export class WorkspaceManager {
         statusDetail: "Recording recovery intent before temporary setup…",
         logs: [],
         connectedPreviews: [],
-        cleanupConflicts: [],
       },
     };
 
@@ -247,7 +243,6 @@ export class WorkspaceManager {
         clearBridgeTimer(active);
         await active.process?.stop();
         const cleanup = await cleanupIntegration(transactionIdFor(integration), this.journals);
-        active.value.cleanupConflicts = cleanup.conflicts;
         this.recoveryConflicts = [...new Set([...this.recoveryConflicts, ...cleanup.conflicts])];
         cleanupComplete = cleanup.state === "clean";
       } catch (cleanupError) {
@@ -333,7 +328,6 @@ export class WorkspaceManager {
     try {
       await active.process?.stop();
       const result = await cleanupIntegration(transactionIdFor(active.integration), this.journals);
-      active.value.cleanupConflicts = result.conflicts;
 
       if (result.conflicts.length) {
         this.recoveryConflicts = [...new Set([...this.recoveryConflicts, ...result.conflicts])];

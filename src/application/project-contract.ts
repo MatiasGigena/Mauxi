@@ -58,9 +58,6 @@ export interface ActiveWorkspace {
   workspaceId: string;
   projectRoot: string;
   appRoot: string;
-  framework: SupportedFramework;
-  packageManager: SupportedPackageManager;
-  commandDisplay: string;
   origin: string;
   startPath: string;
   ownership: "owned" | "attached";
@@ -68,7 +65,6 @@ export interface ActiveWorkspace {
   statusDetail: string;
   logs: string[];
   connectedPreviews: Array<"desktop" | "mobile">;
-  cleanupConflicts: string[];
 }
 
 export interface WorkspaceBootstrap {

@@ -104,9 +104,9 @@ export async function mockDesktop(page: Page) {
 
         return {
           workspaceId: "test-workspace", projectRoot: "/projects/rondo", appRoot: "/projects/rondo",
-          framework: "vite", packageManager: "npm", commandDisplay: "npm run dev", origin: "http://127.0.0.1:5173", startPath: "/",
+          origin: "http://127.0.0.1:5173", startPath: "/",
           ownership: "owned", status: "connecting-previews", statusDetail: "Waiting for previews…",
-          logs: [], connectedPreviews: [], cleanupConflicts: [],
+          logs: [], connectedPreviews: [],
         } satisfies ActiveWorkspace;
       },
       browserTest: unmocked,
