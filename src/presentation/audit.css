@@ -6,7 +6,7 @@
 .audit-panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: 1.25rem 1rem 1rem 1.25rem; }
 .audit-panel-header h2 { margin: 0; font-size: .9375rem; font-weight: 600; line-height: 1.3; }
 .audit-panel-header p { margin: .3rem 0 0; color: var(--text-muted); font-size: .75rem; line-height: 1.4; }
-.audit-panel-header code { display: block; color: var(--text-2); font-size: .71875rem; font-weight: 500; }
+.audit-panel-header code { display: block; }
 .audit-panel code { font: 500 .6875rem/1.4 ui-monospace, "SFMono-Regular", Menlo, monospace; color: var(--text-2); overflow-wrap: anywhere; }
 .audit-panel-actions { display: flex; flex: none; align-items: center; gap: .25rem; }
 .workspace .audit-close { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; background: transparent; color: var(--text-muted); }
@@ -54,7 +54,6 @@
 .resolved-group li { flex-direction: row; align-items: center; gap: .5rem; color: var(--audit-resolved); }
 .resolved-group li span { color: var(--text-2); }
 .resolved-group .finding-group-title { color: var(--audit-resolved); }
-.unverified-group li { flex-direction: row; align-items: center; color: var(--text-2); }
 
 /* A finding is a quiet, monochrome row until it is opened; the open one is the only card on the list and the only one in colour. */
 .finding-card { --severity: var(--severity-serious); position: relative; margin: .0625rem 0; padding: .625rem .625rem .6875rem; border-radius: .875rem; scroll-margin: .5rem; transition: background-color 120ms ease, box-shadow 160ms ease; }
@@ -114,7 +113,7 @@
 .sheet-lane-label [data-part=range] { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--text-muted); font-variant-numeric: tabular-nums; text-overflow: clip; }
 .lane-rule { flex: 1 0 0; height: 1px; margin-left: 2px; background: linear-gradient(90deg, var(--border-strong), var(--border) 3rem); }
 
-:is(.snapshot-board, .stage-tile) { border-radius: 0; box-shadow: none; transition: opacity 160ms ease-out; }
+:is(.snapshot-board, .stage-tile) { border-radius: 0; transition: opacity 160ms ease-out; }
 .workspace :is(.snapshot-board, .stage-tile) .snapshot-header { align-items: center; gap: .375rem; padding: 0 1px 6px; border: 0; border-radius: 0; background: transparent; cursor: default; }
 .snapshot-surface { border-radius: 8px; }
 .snapshot-surface::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid var(--tile-edge); border-radius: inherit; pointer-events: none; transition: border-color 120ms ease; }
@@ -188,7 +187,7 @@
 .snapshot-title strong { display: flex; flex: none; align-items: baseline; gap: .375rem; min-width: 0; max-width: 100%; overflow: hidden; color: var(--text-2); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .snapshot-width { flex: none; font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
 .snapshot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.snapshot-tag { display: none; flex: none; padding: 0 .3rem; border-radius: .3rem; background: var(--surface-3); color: var(--text-2); font-size: .625rem; font-weight: 600; }
+.snapshot-tag { display: none; flex: none; }
 .snapshot-note { margin-left: .5rem; }
 .snapshot-detail { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 :is(.snapshot-board, .stage-tile) .snapshot-count { flex: none; margin-left: auto; }
@@ -207,7 +206,6 @@
 .snapshot-state[data-state=captured] { padding: 0 2px; color: var(--audit-resolved); }
 .snapshot-placeholder { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background-color: var(--surface); background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 14px 14px; background-position: 6px 6px; }
 .snapshot-placeholder span { padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--text-muted); font-size: .6875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-:is(.snapshot-board, .stage-tile)[data-state=queued] { box-shadow: none; }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-surface { box-shadow: 0 0 0 2px color-mix(in srgb, var(--audit-teal) 55%, transparent); }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder { background-color: color-mix(in srgb, var(--audit-teal) 5%, var(--surface-2)); }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder::after { content: ""; position: absolute; inset: 0 0 auto; height: 30%; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--audit-teal) 16%, transparent) 75%, color-mix(in srgb, var(--audit-teal) 60%, transparent)); animation: matrix-scan 1.6s cubic-bezier(.45,0,.55,1) infinite; }
@@ -327,7 +325,7 @@
   .snapshot-title { flex: 1; }
   .snapshot-title strong { flex: 1; align-items: baseline; column-gap: .25rem; }
   .snapshot-width { font-size: 11px; }
-  .snapshot-tag { display: inline; padding: 0; background: none; color: var(--text-muted); font-size: 9px; font-weight: 500; }
+  .snapshot-tag { display: inline; color: var(--text-muted); font-size: 9px; font-weight: 500; }
   /* The issue count keeps its number, smaller; the state of a forming tile shrinks to a dot ahead of the width. */
   :is(.snapshot-board, .stage-tile) .snapshot-count { position: absolute; z-index: 4; top: 18px; right: -5px; min-width: 15px; height: 15px; margin: 0; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--sheet-bg); font-size: 9px; }
   :is(.snapshot-board, .stage-tile) .snapshot-count:not([data-clean]) { background: var(--pin-bg); color: var(--pin-fg); }

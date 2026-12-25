@@ -4,7 +4,6 @@
   background: linear-gradient(120deg, #218f90 8%, #f4785d 54%, #ffc870 94%);
   mask-image: linear-gradient(#000 1px, transparent 1px), linear-gradient(90deg, #000 1px, transparent 1px);
   mask-size: var(--canvas-grid-size) var(--canvas-grid-size);
-  mask-repeat: repeat;
   opacity: var(--canvas-grid-opacity);
 }
 .canvas-trail { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

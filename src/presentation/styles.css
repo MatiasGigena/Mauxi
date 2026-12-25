@@ -186,11 +186,10 @@ button { border: 0; color: inherit; cursor: pointer; } button:active:not(:disabl
 .theme-toggle:active:not(:disabled) { background: var(--surface-3); }
 @media (hover: hover) and (pointer: fine) { .theme-toggle:hover { color: var(--text); border-color: var(--border-strong); } }
 @media (pointer: coarse) { .theme-toggle { width: 44px; height: 44px; } }
-.primary { padding: 9px 15px; border-radius: 9px; background: #5f54d4; color: white; font-size: 12px; font-weight: 700; box-shadow: 0 4px 12px rgba(95,84,212,.23); }.primary:disabled, button:disabled { opacity: .48; cursor: default; transform: none; }
+.primary { border-radius: 9px; font-weight: 700; }.primary:disabled, button:disabled { opacity: .48; cursor: default; transform: none; }
 .confirmation-actions > button { padding: 8px 11px; border-radius: 8px; background: var(--btn); font-size: 11px; font-weight: 650; }
 .diagnostic { margin: 0; padding: 9px 11px; border-radius: 9px; font-size: 11px; line-height: 1.4; }.diagnostic.error { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--danger-bg); color: var(--danger-text); }.diagnostic.warning { background: var(--warn-bg); color: var(--warn-text); }
 .confirmation-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; }
 .recovery-warning { margin-bottom: 16px; padding: 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); font-size: 11px; }.recovery-warning p { margin: 5px 0 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } .launch-entry .primary:hover:not(:disabled), .launch-entry .primary:active:not(:disabled), .confirmation-actions .primary:hover:not(:disabled), .confirmation-actions .primary:active:not(:disabled), .composer .primary:hover:not(:disabled), .composer .primary:active:not(:disabled) { transform: none; } }
-@media (prefers-reduced-transparency: reduce) { .chat-surface { background: var(--surface-raised); backdrop-filter: none; } }

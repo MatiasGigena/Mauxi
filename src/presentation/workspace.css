@@ -12,9 +12,9 @@
   --column-centre: calc(var(--column-left) + (100% - var(--column-left) - var(--column-right)) / 2);
 }
 .workspace[data-audit-panel] { --rail-end: calc(var(--audit-panel-width) + 2 * var(--rail)); }
-.workspace button, .preview-tools button { padding: .45rem .65rem; border-radius: .5rem; background: var(--btn); font-weight: 500; line-height: 1.5; }
-.workspace button:hover:not(:disabled), .preview-tools button:hover:not(:disabled) { background: var(--btn-hover); }
-.workspace button:active:not(:disabled), .preview-tools button:active:not(:disabled) { background: var(--btn-active); box-shadow: inset 0 0 0 1px var(--btn-active-ring); }
+.workspace button { padding: .45rem .65rem; border-radius: .5rem; background: var(--btn); font-weight: 500; line-height: 1.5; }
+.workspace button:hover:not(:disabled) { background: var(--btn-hover); }
+.workspace button:active:not(:disabled) { background: var(--btn-active); box-shadow: inset 0 0 0 1px var(--btn-active-ring); }
 .workspace button[aria-pressed=true] { background: var(--pressed-bg); color: var(--pressed-fg); box-shadow: inset 0 0 0 1px var(--pressed-ring); }
 .topbar { position: absolute; z-index: 20; inset: var(--rail) var(--column-right) auto var(--column-left); display: flex; align-items: center; justify-content: space-between; gap: var(--bar-gap); pointer-events: none; }
 /* Before the first audit there is no width scope to fill the bar; the other controls keep their place. */
@@ -60,13 +60,12 @@
 .canvas { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; isolation: isolate; touch-action: none; }
 .canvas:focus-visible { outline-offset: -3px; }
 .hand-mode, .input-shield { cursor: grab; }.dragging, .dragging * { cursor: grabbing !important; }
-.artboard { position: absolute; container: artboard / inline-size; border-radius: 1.25rem 1.25rem 0 0; box-shadow: var(--floating-shadow); }
+.artboard { position: absolute; container: artboard / inline-size; border-radius: 1.25rem 1.25rem 0 0; }
 /*
  * A live preview is a closed frame: header, page, and a short chin of the header's surface whose bottom corners round
  * like the header's top ones. The frame (::after, behind the header and the page) carries the elevation and the teal
  * ring; the page's own bottom corners round just enough to stay inside the chin's curve.
  */
-.artboard[data-preview-id] { box-shadow: none; }
 .artboard[data-preview-id]::after { content: ""; position: absolute; z-index: -1; inset: 0 0 -.625rem -.625rem; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface); box-shadow: var(--live-shadow); pointer-events: none; }
 .artboard[data-preview-id] .preview-surface { overflow: hidden; border-radius: 0 0 .5rem .5rem; }
 /* The frame's left side matches its chin: the header widens over it so their corners stay one curve (LIVE_FRAME in canvas-state.ts). */
@@ -125,7 +124,6 @@
 .preview-activate:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 .artboard[data-interacting=true] .preview-surface { outline: 2px solid var(--focus); outline-offset: 1px; }
 .board-grip .preview-interaction-label { color: var(--accent-text); font-size: .6875rem; font-weight: 500; }
-.workspace .take-back { background: transparent; color: var(--accent-text); }
 .workspace .browser-control-action { display: grid; place-items: center; width: 36px; min-height: 36px; padding: 8px; background: transparent; color: var(--text-muted); box-shadow: none; }
 .workspace .browser-control-action:is(:hover, :active):not(:disabled) { background: transparent; color: var(--accent-text); box-shadow: none; }
 .browser-control-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -261,7 +259,6 @@
 .chat-settings > header button { padding: 3px 8px; background: transparent; font-size: 18px; }
 .thinking-options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
 .chat-settings .script-control.model-select { max-width: none; }
-.chat-settings .model-select .script-select-trigger { min-width: 0; color: var(--text); }
 .model-select .script-select-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .model-select-content { position: relative; display: grid; }
 .model-select-content > * { grid-area: 1 / 1; align-self: start; min-width: 0; }
