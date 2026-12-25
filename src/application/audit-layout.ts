@@ -4,20 +4,6 @@ import { FIT_GAP, LIVE_FRAME, type Artboard, type Point } from "./canvas-state";
 /*
  * The audit sheet: one surface below the live previews where every snapshot is a tile of one of three canvas widths,
  * grouped into lanes by what it tests, instead of an artboard at its real size.
- *
- * Ways it can fail, each checked by tests/browser-e2e/audit-canvas.spec.ts or tests/audit-e2e/entry-audit.spec.ts:
- * 1. Tiles overlap, or a caption or lane label covers the row above, at some zoom (screen-space bands are not counted).
- * 2. fitCamera under-counts the screen-space bands above a row, so the last row falls below the free canvas.
- * 3. Tiles render in another order than the input (profile order), so DOM order and keyboard order change.
- * 4. Tiles jump while a run forms: placeholders and streamed snapshots must keep the viewport height until the report.
- * 5. A profile matches no lane (an unknown interaction prefix) and disappears; it must fall back to its width lane.
- * 6. An empty lane still takes space or shows a label.
- * 7. Image and markers are scaled differently, so markers drift off their elements.
- * 8. A crop hides markers below it without a trace; the tile must say it is cropped and how many markers it hides.
- * 9. A short snapshot (400% zoom is 256 px tall) gets a tall empty tile.
- * 10. A lane with many tiles (interaction boards) runs far wider than the rest; it wraps onto more lines.
- * 12. Opening one tile reflows the lanes; rows are chosen from cropped heights, so it only pushes the rows below down.
- * 11. No items or no live boards yields a sheet anyway.
  */
 
 /** Screen-space bands (px) that keep their size at every zoom: the sheet's heading, a lane label and a tile caption. */
@@ -154,10 +140,9 @@ export function layoutSheet(items: SheetItem[], live: Artboard[], expanded: Read
     if (scale > best.scale * 1.000001) best = { rows, scale };
   }
 
-  const sheetTop = bottom;
   const tiles: SheetTile[] = [];
   const lanes: SheetLane[] = [];
-  let y = sheetTop + PAD;
+  let y = bottom + PAD;
   let inset = SHEET_LIFT;
 
   best.rows.forEach((row, index) => {
@@ -181,19 +166,12 @@ export function layoutSheet(items: SheetItem[], live: Artboard[], expanded: Read
 
   const width = Math.max(span, Math.max(...best.rows.map(rowWidth)) + 2 * PAD);
 
-  return { tiles, lanes, frame: { x: left, y: sheetTop, width, height: y - ROW_GAP + PAD - sheetTop, inset, top: SHEET_LIFT, lead: LIVE_FRAME } };
+  return { tiles, lanes, frame: { x: left, y: bottom, width, height: y - ROW_GAP + PAD - bottom, inset, top: SHEET_LIFT, lead: LIVE_FRAME } };
 }
 
 /*
  * Stage mode, while a finding is selected: the same tiles move into a compact grid beside the live previews, one line per
  * lane, and the snapshots the finding was seen on are laid out again below, large, on the stage.
- *
- * Ways it can fail, each checked by tests/browser-e2e/audit-canvas.spec.ts:
- * 1. The grid or the stage overlaps the live previews or each other at some zoom (their screen bands are not counted).
- * 2. A tile disappears from the grid while staged, so DOM order or a "Seen at" chip loses its target.
- * 3. The stage shows a tile the finding was not seen on, or misses one it was.
- * 4. A stage tile's markers use another scale than its image.
- * 5. Many staged snapshots run the stage far wider than the screen; it wraps.
  */
 
 /** Screen-space bands (px) of stage mode: the grid's title, the stage's header with the finding and its tools. */
@@ -214,7 +192,7 @@ const STAGE_LINE = 5;
 /** The stage: its tiles in focus order, and its surface; frame.inset counts every screen band down to its bottom, top the ones above it. */
 export interface Stage { tiles: SheetTile[]; frame: Artboard & { inset: number; top: number } }
 
-/** grid: every tile in stage mode, in input order; lanes: the grid's line labels; head: where the grid's title sits. */
+/** grid: every tile in stage mode, in input order, with its line labels in grid.lanes; stage: the focused tiles, large. */
 export interface StageLayout { grid: Sheet; stage: Stage }
 
 /**
@@ -260,12 +238,11 @@ export function layoutStage(items: SheetItem[], live: Artboard[], focus: string[
 
   const gridBottom = y - ROW_GAP;
   const gridBands = GRID_HEAD + line * CAPTION;
-  const gridWidth = Math.max(...tiles.flatMap((tile) => tile ? [tile.x + tile.width] : [])) - gridLeft;
+  const gridWidth = Math.max(...tiles.map((tile) => tile.x + tile.width)) - gridLeft;
   const grid: Sheet = { tiles, lanes, frame: { x: gridLeft, y: top, width: gridWidth, height: gridBottom - top, inset: gridBands, top: 0 } };
 
   // The stage: the focused snapshots at stage size, below whichever of the previews and the grid reaches lower. The grid's
   // screen bands count at every zoom, so the stage always clears them.
-  const base = gridBands;
   const stageTop = Math.max(bottom, gridBottom) + STAGE_GAP;
   const staged = focus.flatMap((id) => items.filter((item) => item.id === id));
   const stageTiles: SheetTile[] = [];
@@ -274,7 +251,7 @@ export function layoutStage(items: SheetItem[], live: Artboard[], focus: string[
   let widest = 0;
 
   for (let start = 0; start < staged.length; start += STAGE_LINE) {
-    const inset = base + STAGE_HEAD + (rows + 1) * CAPTION;
+    const inset = gridBands + STAGE_HEAD + (rows + 1) * CAPTION;
     let x = left + PAD;
     let height = 0;
 
@@ -296,7 +273,7 @@ export function layoutStage(items: SheetItem[], live: Artboard[], focus: string[
   const width = Math.max(right - left, gridLeft + gridWidth - left, widest);
   const stageHeight = (rows ? rowY - ROW_GAP : stageTop + PAD) + PAD - stageTop;
 
-  return { grid, stage: { tiles: stageTiles, frame: { x: left, y: stageTop, width, height: stageHeight, top: base, inset: base + STAGE_HEAD + rows * CAPTION } } };
+  return { grid, stage: { tiles: stageTiles, frame: { x: left, y: stageTop, width, height: stageHeight, top: gridBands, inset: gridBands + STAGE_HEAD + rows * CAPTION } } };
 }
 
 /** Groups pins (screen px) that sit within radius of a group's first pin; members keep input order. */
