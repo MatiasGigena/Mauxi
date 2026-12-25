@@ -822,51 +822,49 @@ export class ChangeCoordinator {
     });
   }
 
-  async write(input: string, content: string, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
-    if (Buffer.byteLength(content) > MAX_FILE_BYTES || content.includes("\0")) throw new Error("Managed writes are limited to 2 MiB text files.");
+  /** Records, revalidates and applies one managed change; null content deletes the file. */
+  private async change(input: string, content: string | null, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind }> {
+    const deleting = content === null;
+    const operation = deleting ? "delete" : "write";
 
     return this.exclusive(async () => {
       const set = this.current();
-      const before = await this.readRelative(input, true);
+      const before = await this.readRelative(input, !deleting);
 
       if (expectedHash !== undefined && before.hash !== expectedHash) throw new Error(`File changed while the edit was being prepared: ${before.path}`);
       const existing = set.files.find((item) => item.path === before.path);
 
-      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The write was blocked.`);
+      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The ${operation} was blocked.`);
       this.assertRequestBaseline(set, before, existing);
-      const afterHash = sha256(content);
+      const afterHash = deleting ? null : sha256(content);
 
-      if (before.hash === afterHash) return { path: before.path, kind: existing?.kind ?? "modify", bytes: Buffer.byteLength(content) };
+      if (before.hash === afterHash) return { path: before.path, kind: existing?.kind ?? "modify" };
       const previousRecord = existing ? structuredClone(existing) : undefined;
+      const beforeContent = existing ? existing.beforeContent : before.content;
+      const next = { kind: beforeContent === null ? "create" : deleting ? "delete" : "modify", afterContent: content, afterHash, pending: true } as const;
 
-      const record: FileRecord = existing ?? {
-        path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content,
-        afterContent: content, beforeHash: before.hash, afterHash, beforeMetadata: before.metadata, attribution: "managed", pending: true,
+      const record: FileRecord = existing ? Object.assign(existing, next) : {
+        ...next, path: before.path, beforeContent, beforeHash: before.hash, beforeMetadata: before.metadata, attribution: "managed",
       };
-
-      const restoreRecord = () => {
-        if (existing && previousRecord) Object.assign(existing, previousRecord);
-        else { const index = set.files.indexOf(record);
-
-        if (index >= 0) set.files.splice(index, 1); }
-      };
-
-      record.afterContent = content; record.afterHash = afterHash; record.pending = true;
-      record.kind = record.beforeContent === null ? "create" : "modify";
 
       if (!existing) set.files.push(record);
 
-      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error("This request exceeds the 10 MiB checkpoint limit. No write was made."); }
+      const restoreRecord = () => {
+        if (previousRecord) Object.assign(record, previousRecord);
+        else set.files.splice(set.files.indexOf(record), 1);
+      };
+
+      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error(`This request exceeds the 10 MiB checkpoint limit. No ${operation} was made.`); }
 
       set.updatedAt = new Date().toISOString();
 
       try { await this.persist(); }
-      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no write was made: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no ${operation} was made: ${error instanceof Error ? error.message : String(error)}`); }
 
       try {
-        const revalidated = await this.readRelative(before.path, true).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
+        const revalidated = await this.readRelative(before.path, !deleting).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
 
-        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before the write could be applied: ${before.path}`);
+        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before the ${operation} could be applied: ${before.path}`);
         record.installedMetadata = await this.mutate(set, before.path, before.hash, content, before.metadata, before.identity);
       }
       catch (error) {
@@ -878,10 +876,16 @@ export class ChangeCoordinator {
       record.pending = false;
 
       try { await this.persist(); }
-      catch (error) { this.blockedReason = "checkpoint finalization failed after a write"; throw new Error(`The file changed, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { this.blockedReason = `checkpoint finalization failed after a ${operation}`; throw new Error(`The file ${deleting ? "was deleted" : "changed"}, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
 
-      return { path: before.path, kind: record.kind, bytes: Buffer.byteLength(content) };
+      return { path: before.path, kind: record.kind };
     });
+  }
+
+  async write(input: string, content: string, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
+    if (Buffer.byteLength(content) > MAX_FILE_BYTES || content.includes("\0")) throw new Error("Managed writes are limited to 2 MiB text files.");
+
+    return { ...await this.change(input, content, expectedHash), bytes: Buffer.byteLength(content) };
   }
 
   async edit(input: string, oldText: string, newText: string): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
@@ -895,50 +899,7 @@ export class ChangeCoordinator {
   }
 
   async delete(input: string): Promise<{ path: string; kind: "delete" }> {
-    return this.exclusive(async () => {
-      const set = this.current(); const before = await this.readRelative(input, false);
-      const existing = set.files.find((item) => item.path === before.path);
-
-      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The delete was blocked.`);
-      this.assertRequestBaseline(set, before, existing);
-      const previousRecord = existing ? structuredClone(existing) : undefined;
-      const record: FileRecord = existing ?? { path: before.path, kind: "delete", beforeContent: before.content, afterContent: null, beforeHash: before.hash, afterHash: null, beforeMetadata: before.metadata, attribution: "managed", pending: true };
-
-      const restoreRecord = () => {
-        if (existing && previousRecord) Object.assign(existing, previousRecord);
-        else { const index = set.files.indexOf(record);
-
-        if (index >= 0) set.files.splice(index, 1); }
-      };
-
-      record.kind = record.beforeContent === null ? "create" : "delete"; record.afterContent = null; record.afterHash = null; record.pending = true;
-
-      if (!existing) set.files.push(record);
-
-      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error("This request exceeds the 10 MiB checkpoint limit. No delete was made."); }
-
-      try { await this.persist(); }
-      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no delete was made: ${error instanceof Error ? error.message : String(error)}`); }
-
-      try {
-        const revalidated = await this.readRelative(before.path, false).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
-
-        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before deletion: ${before.path}`);
-        record.installedMetadata = await this.mutate(set, before.path, before.hash, null, before.metadata, before.identity);
-      }
-      catch (error) {
-        if (error instanceof MutationNotStartedError) { restoreRecord(); await this.persist(); }
-
-        throw error;
-      }
-
-      record.pending = false;
-
-      try { await this.persist(); }
-      catch (error) { this.blockedReason = "checkpoint finalization failed after a delete"; throw new Error(`The file was deleted, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
-
-      return { path: before.path, kind: "delete" };
-    });
+    return { path: (await this.change(input, null)).path, kind: "delete" };
   }
 
   private async scanWorkspace(): Promise<Map<string, string>> {
