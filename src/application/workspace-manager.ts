@@ -5,7 +5,6 @@ import { isCanvasState, type CanvasState } from "./canvas-state";
 import type {
   ActiveWorkspace,
   ConfirmProjectRequest,
-  LaunchPlan,
   ProjectDiscovery,
   WorkspaceEvent,
 } from "./project-contract";
@@ -24,7 +23,6 @@ import { hasErrorCode } from "../infrastructure/error-code";
 
 interface ActiveInternal {
   value: ActiveWorkspace;
-  plan: LaunchPlan;
   integration: IntegrationPlan;
   process: OwnedDevProcess | null;
   bridgeTimer: ReturnType<typeof setTimeout> | null;
@@ -159,7 +157,6 @@ export class WorkspaceManager {
     const [integration, canvas] = await Promise.all([prepareIntegrationPlan(plan.appRoot, plan.framework, request.mode === "start"), this.workspaces.canvas(plan.projectRoot)]);
 
     const active: ActiveInternal = {
-      plan,
       integration,
       process: null,
       bridgeTimer: null,

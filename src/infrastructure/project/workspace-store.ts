@@ -11,7 +11,6 @@ const StoredWorkspace = Type.Object({
   version: Type.Literal(1),
   projectRoot: Type.String(),
   planId: Type.String(),
-  confirmedAt: Type.Optional(Type.String()),
   canvas: Type.Optional(Type.Unknown()),
   startPath: Type.Optional(Type.Unknown()),
 });
@@ -22,7 +21,6 @@ interface RememberedWorkspace {
   version: 1;
   projectRoot: string;
   planId: string;
-  confirmedAt?: string;
   canvas?: CanvasState;
   startPath?: string;
 }
@@ -78,7 +76,7 @@ export class WorkspaceStore {
     return write;
   }
   async remember(root: string, planId: string, startPath = "/"): Promise<void> {
-    return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId, startPath, confirmedAt: new Date().toISOString() }));
+    return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId, startPath }));
   }
   async saveCanvas(root: string, canvas: CanvasState): Promise<void> {
     if (!isCanvasState(canvas)) throw new Error("Invalid canvas layout");
