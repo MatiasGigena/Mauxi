@@ -248,7 +248,6 @@ describe("host-side command approval", () => {
     await waitFor(() => latest?.runState === "idle" && host.diagnostics().changeSets[0].state === "failed");
     expect(dismissed.has(pendingApproval!)).toBe(true);
     host.respondToDialog({ workspaceId: "workspace-command", dialogId: pendingApproval!, value: "approve" });
-    expect(await missing(path.join(project, "pending-stop.txt"))).toBe(true);
 
     mode = "approve";
     await host.send({ workspaceId: "workspace-command", text: "running-stop command", behavior: "prompt", selections: [] });
@@ -268,6 +267,8 @@ describe("host-side command approval", () => {
     const partial = await readFile(runningFile, "utf8");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await readFile(runningFile, "utf8")).toBe(partial);
+    // Checked last: a command wrongly started by the late approval has had time to write by now.
+    expect(await missing(path.join(project, "pending-stop.txt"))).toBe(true);
     off(); await host.dispose();
   }, 15_000);
 });
