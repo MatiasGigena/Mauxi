@@ -1,17 +1,15 @@
-import type { AuditAxeInfo, AuditElement, AuditFinding, AuditProfile, AuditReport, AuditScroller, AuditSnapshot, FindingClassification, FindingCriterion, FindingKind, FindingMarker, FindingSeverity, PageIssue, PageMeasurement } from "./audit-contract";
+import type { AuditAxeInfo, AuditFinding, AuditProfile, AuditReport, AuditScroller, AuditSnapshot, FindingClassification, FindingCriterion, FindingKind, FindingMarker, FindingSeverity, PageIssue, PageMeasurement } from "./audit-contract";
 import { formatRanges, PAGE_ISSUE_LIMIT } from "./audit-contract";
 import { AXE_NODE_LIMIT, axeCriterion, axeFix, isAxeHelpUrl, type AxeImpact, type AxeProfileResult } from "./audit-axe";
-import { interactionFindings, type InteractionRun } from "./audit-interactions";
+import { elementKey, FOCUS_NOT_OBSCURED, group, interactionFindings, REFLOW, type InteractionRun } from "./audit-interactions";
 
 /** axeIgnored: rules whose inconclusive nodes axe-run left out (AXE_IGNORED_INCOMPLETE). axeOverLimit: rules whose results fell past AXE_RESULT_LIMIT. */
 export interface AuditSample { width: number; height: number; profile: AuditProfile | null; measurement: PageMeasurement; axe?: AxeProfileResult[]; axeIgnored?: string[]; axeOverLimit?: string[] }
 
 interface Occurrence { sample: AuditSample; issue: PageIssue }
 
-const REFLOW: FindingCriterion = { id: "1.4.10", name: "Reflow" };
 const TEXT_SPACING: FindingCriterion = { id: "1.4.12", name: "Text Spacing" };
 const TARGET_SIZE: FindingCriterion = { id: "2.5.8", name: "Target Size (Minimum)" };
-const FOCUS_NOT_OBSCURED: FindingCriterion = { id: "2.4.11", name: "Focus Not Obscured (Minimum)" };
 const KEYBOARD: FindingCriterion = { id: "2.1.1", name: "Keyboard" };
 const RESIZE_TEXT: FindingCriterion = { id: "1.4.4", name: "Resize Text" };
 
@@ -27,19 +25,6 @@ function hash(value: string): string {
   for (let index = 0; index < value.length; index++) { result ^= value.charCodeAt(index); result = Math.imul(result, 0x01000193) >>> 0; }
 
   return result.toString(36);
-}
-
-const elementKey = (element: AuditElement) => `${element.selector}|${element.source?.file ?? ""}`;
-
-function group<T>(occurrences: T[], key: (occurrence: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-
-  for (const occurrence of occurrences) {
-    const id = key(occurrence);
-    groups.set(id, [...(groups.get(id) ?? []), occurrence]);
-  }
-
-  return groups;
 }
 
 /** Merges widths into inclusive ranges, treating neighbouring scanned widths as contiguous. */
@@ -139,7 +124,6 @@ export function buildReport(input: {
       const amount = Math.round(worst.issue.overflowPx ?? 0);
       const where = formatRanges(ranges);
       add(kind, items, {
-        worst,
         title: kind === "page-overflow" ? `Horizontal scroll at ${where}` : `Content cut off by overflow-x: hidden at ${where}`,
         detail: `${worst.issue.detail ?? ""} Worst at ${worst.sample.width}px.${atReflowWidth ? "" : " Not seen at 320px, so it is a breakpoint gap, not a 1.4.10 failure."}`.trim(),
         fixHint: overflowFix(worst.issue.detail),
