@@ -74,7 +74,6 @@ export const captureSchema = Type.Object({
   capturedAt: boundedString(64),
   url: boundedString(4_096),
   viewport: Type.Object({ width: numberIn(1, 10_000), height: numberIn(1, 10_000), deviceScaleFactor: numberIn(.25, 8) }),
-  coordinates: Type.Object({ clientX: numberIn(-10_000, 20_000), clientY: numberIn(-10_000, 20_000), space: Type.Literal("preview-css-pixels") }),
   bounds: Type.Object({ x: numberIn(-100_000, 100_000), y: numberIn(-100_000, 100_000), width: numberIn(0, 100_000), height: numberIn(0, 100_000) }),
   element: Type.Object({
     tag: boundedString(64),

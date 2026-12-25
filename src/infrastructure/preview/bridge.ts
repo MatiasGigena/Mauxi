@@ -80,7 +80,6 @@ let refinementPath: Element[] = [];
 let refinementIndex = 0;
 let overlapTargets: Element[] = [];
 let overlapIndex = 0;
-let pointer = { x: 0, y: 0 };
 let trackingPicker = false;
 const instanceKeys = new WeakMap<Element, string>();
 const selectedElements = new Map<string, Element>();
@@ -234,7 +233,6 @@ function drawOutline(element: Element | null): void {
 }
 
 function updatePoint(x: number, y: number): void {
-  pointer = { x, y };
   const next = elementAt(x, y);
 
   if (!next) { hoverBase = null; refinementPath = []; overlapTargets = []; drawOutline(null);
@@ -304,7 +302,7 @@ function ancestryFor(element: Element): DomAncestryEntry[] {
   }));
 }
 
-async function describe(element: Element, clientX: number, clientY: number, selectionId: string) {
+async function describe(element: Element, selectionId: string) {
   let context: Awaited<ReturnType<typeof getElementContext>> | null = null;
 
   try { context = await getElementContext(element); }
@@ -343,7 +341,6 @@ async function describe(element: Element, clientX: number, clientY: number, sele
   return {
     selectionId, documentGeneration: generation, capturedAt: new Date().toISOString(), url: boundedUrl(),
     viewport: { width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio },
-    coordinates: { clientX, clientY, space: "preview-css-pixels" as const },
     element: { tag: fingerprint.tag, label: labelOf(element, text, 1_024), role: element.getAttribute("role")?.slice(0, 128) ?? null, text, html: safeHtml(element) },
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, source,
     domAncestry: ancestryFor(element), support: { status: reason ? "unsupported" as const : "supported" as const, reason },
@@ -358,11 +355,11 @@ function cancelPageAction(event: Event): void {
   event.preventDefault(); event.stopImmediatePropagation();
 }
 
-async function commitSelection(target: Element | null, clientX: number, clientY: number, interaction: "pointer" | "keyboard" = "pointer"): Promise<void> {
+async function commitSelection(target: Element | null, interaction: "pointer" | "keyboard" = "pointer"): Promise<void> {
   if (!selectionEnabled || !target) return;
   const revision = routeRevision;
   const selectionId = crypto.randomUUID();
-  const capture = await describe(target, clientX, clientY, selectionId);
+  const capture = await describe(target, selectionId);
 
   if (revision !== routeRevision || !target.isConnected || !selectionEnabled) return;
   selectedElements.set(selectionId, target);
@@ -380,7 +377,7 @@ document.addEventListener("click", (event) => {
   if (!selectionEnabled) return;
   cancelPageAction(event);
   const shieldOwner = event.target instanceof Element ? frameShieldOwners.get(event.target) : undefined;
-  void commitSelection(shieldOwner ?? hoverTarget ?? elementAt(event.clientX, event.clientY), event.clientX, event.clientY);
+  void commitSelection(shieldOwner ?? hoverTarget ?? elementAt(event.clientX, event.clientY));
 }, true);
 
 document.addEventListener("scroll", drawSelectionChrome, true);
@@ -472,7 +469,7 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     } else if (message.action === "overlap-next" || message.action === "overlap-previous") {
       cycleOverlap(message.action === "overlap-next" ? 1 : -1);
     } else {
-      void commitSelection(hoverTarget, pointer.x, pointer.y, "keyboard");
+      void commitSelection(hoverTarget, "keyboard");
     }
 
     return;
@@ -608,7 +605,7 @@ document.addEventListener("keydown", (event) => {
 
   return; }
 
-  if (event.key === "Enter") { cancelPageAction(event); void commitSelection(hoverTarget, pointer.x, pointer.y, "keyboard");
+  if (event.key === "Enter") { cancelPageAction(event); void commitSelection(hoverTarget, "keyboard");
 
   return; }
 
