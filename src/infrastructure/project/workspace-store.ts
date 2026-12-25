@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "typebox";
 import { Check } from "typebox/schema";
 import { isCanvasState, type CanvasState } from "../../application/canvas-state";
+import { atomicWrite } from "../atomic-write";
 
 const StoredWorkspace = Type.Object({
   version: Type.Literal(1),
@@ -63,9 +64,7 @@ export class WorkspaceStore {
   private update(root: string, change: (current: RememberedWorkspace | null) => RememberedWorkspace): Promise<void> {
     const write = this.writes.catch(() => undefined).then(async () => {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
-      const file = this.fileFor(root); const temporary = `${file}.${randomUUID()}.tmp`;
-      await writeFile(temporary, `${JSON.stringify(change(await this.read(root)), null, 2)}\n`, { mode: 0o600 });
-      await rename(temporary, file);
+      await atomicWrite(this.fileFor(root), `${JSON.stringify(change(await this.read(root)), null, 2)}\n`, 0o600);
     });
 
     this.writes = write;

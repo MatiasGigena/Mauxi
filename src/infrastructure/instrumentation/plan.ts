@@ -3,11 +3,12 @@ import { cleanSessionFiles, stagedRuntime, stopSessionProcess } from "./session-
 import { randomUUID } from "node:crypto";
 import { parse } from "@babel/parser";
 import type { Node } from "@babel/types";
-import { chmod, lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { JournalStore, sha256, type InstrumentationJournal } from "./journal";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { atomicWrite } from "../atomic-write";
 import { hasErrorCode } from "../error-code";
 
 const MAX_CONFIG_BYTES = 524_288;
@@ -249,13 +250,6 @@ export async function previewIntegrationPlan(workspaceRoot: string, framework: "
 
 export function transactionIdFor(plan: IntegrationPlan): string {
   return sha256(plan.workspaceRoot).slice(0, 20);
-}
-
-async function atomicWrite(filePath: string, content: string, mode: number): Promise<void> {
-  const temporaryPath = `${filePath}.mauxi-${process.pid}-${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, content, { mode });
-  await chmod(temporaryPath, mode); // The umask narrows the mode passed to writeFile.
-  await rename(temporaryPath, filePath);
 }
 
 export async function applyIntegration(
