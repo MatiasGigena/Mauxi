@@ -66,6 +66,8 @@ function resolveSelectionSource(host: NonNullable<Window["mauxi"]>, capture: Sel
   return active ? host.resolveSource({ workspaceId: active.workspaceId, ...input }) : host.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
 }
 
+const withoutSource = (item: StoredSelection): StoredSelection => ({ ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" } } });
+
 const emptyRuntimes = (): Record<PreviewId, Runtime> => ({ desktop: { generation: "", ready: false, route: "", safe: false }, mobile: { generation: "", ready: false, route: "", safe: false } });
 
 function previewUrl(base: string, id: PreviewId, session: string): string {
@@ -146,6 +148,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const runtimeRef = useRef(runtimes);
   const [selections, setSelections] = useState<StoredSelection[]>([]);
   const selectionsRef = useRef(selections); selectionsRef.current = selections;
+
+  /** Updates one selection from its latest state, so results that arrive together do not overwrite each other. */
+  const patchSelection = useCallback((id: string, patch: (item: StoredSelection) => StoredSelection) => {
+    setSelections((items) => items.map((item) => item.capture.selectionId === id ? patch(item) : item));
+  }, []);
+
   const previousCapturePaths = useRef<string[]>([]);
   const mounted = useRef(true);
   useLayoutEffect(() => {
@@ -390,9 +398,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
         if (capture.source.filePath && capture.source.ownership !== "library" && window.mauxi) {
           void resolveSelectionSource(window.mauxi, capture, active, fixture).then((resolved) => {
-            setSelections((items) => items.map((item) => {
-              if (item.capture.selectionId !== capture.selectionId) return item;
-
+            patchSelection(capture.selectionId, (item) => {
               const source = resolved
                 ? { ...item.capture.source, ...resolved, ownership: "application" as const, verification: "verified" as const, role: "jsx-element" as const }
                 : { ...item.capture.source, fileFingerprint: null, verification: "missing-or-ambiguous" as const };
@@ -400,17 +406,13 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
               const fingerprint = resolved ? { ...item.capture.fingerprint, sourceKey: `${resolved.filePath}:${source.lineNumber ?? "?"}:${source.columnNumber ?? "?"}` } : item.capture.fingerprint;
 
               return { ...item, capture: { ...item.capture, source, fingerprint } };
-            }));
+            });
           }).catch((error) => {
-            setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-              ? { ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" as const } } }
-              : item));
+            patchSelection(capture.selectionId, withoutSource);
             setNotice(`Source unavailable: ${errorText(error)}`);
           });
         } else if (capture.source.verification === "unverified") {
-          setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-            ? { ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" as const } } }
-            : item));
+          patchSelection(capture.selectionId, withoutSource);
         }
 
         void captureSelectionScreenshot(capture);
@@ -425,7 +427,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     window.addEventListener("message", onMessage);
 
     return () => window.removeEventListener("message", onMessage);
-  }, [active, fixture, origin, session, routes, navigate, applyWheel]);
+  }, [active, fixture, origin, session, routes, navigate, applyWheel, patchSelection]);
 
   useEffect(() => { for (const id of PREVIEW_IDS) send(id, { kind: "selection-mode", enabled: selecting === id && !navigationHeld }); }, [selecting, navigationHeld, runtimes, send]);
   useEffect(() => {
@@ -560,9 +562,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   }
 
   async function captureSelectionScreenshot(capture: SelectionCapture) {
-    const finish = (screenshot: SelectionCapture["screenshot"]) => setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-      ? { ...item, capture: { ...item.capture, screenshot } }
-      : item));
+    const finish = (screenshot: SelectionCapture["screenshot"]) => patchSelection(capture.selectionId, (item) => ({ ...item, capture: { ...item.capture, screenshot } }));
 
     const frame = frames.current[capture.previewId];
     const area = canvas.current;
@@ -605,11 +605,10 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   async function revalidateSelection(item: StoredSelection): Promise<boolean> {
     const capture = item.capture;
     const runtime = runtimeRef.current[capture.previewId];
+    const markStale = (staleReason: string) => patchSelection(capture.selectionId, (current) => ({ ...current, status: "stale", staleReason }));
 
     if (item.requiresRepick || !runtime.ready || runtime.generation !== capture.documentGeneration || runtime.route !== projectRoute(capture.url, origin)) {
-      setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-        ? { ...candidate, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }
-        : candidate));
+      patchSelection(capture.selectionId, (current) => ({ ...current, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }));
 
       return false;
     }
@@ -619,16 +618,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         const resolved = await resolveSelectionSource(window.mauxi, capture, active, fixture);
 
         if (!resolved || resolved.filePath !== capture.source.filePath || resolved.fileFingerprint !== capture.source.fileFingerprint) {
-          setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-            ? { ...candidate, status: "stale", staleReason: "The source file changed. Select this element again." }
-            : candidate));
+          markStale("The source file changed. Select this element again.");
 
           return false;
         }
       } catch {
-        setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The source file could not be checked. Select this element again." }
-          : candidate));
+        markStale("The source file could not be checked. Select this element again.");
 
         return false;
       }
@@ -637,9 +632,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     return new Promise<boolean>((resolve) => {
       const timer = window.setTimeout(() => {
         pendingRevalidations.current.delete(capture.selectionId);
-        setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The preview could not confirm this element. Select it again." }
-          : candidate));
+        markStale("The preview could not confirm this element. Select it again.");
         resolve(false);
       }, 2_500);
 
