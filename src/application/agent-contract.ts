@@ -1,5 +1,3 @@
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
 import type { StoredSelection } from "./selection-state";
 import { formatRanges, type AuditFindingContext } from "./audit-contract";
 
@@ -137,16 +135,6 @@ export interface AgentDialogResponse {
   dialogId: string;
   value?: string;
   cancelled?: boolean;
-}
-
-export function isThinkingLevel(value: unknown): value is AgentThinkingLevel {
-  return THINKING_LEVELS.some((level) => level === value);
-}
-
-const stringSchema = Type.String();
-
-export function assertShortString(value: unknown, label: string, max = 4_096): asserts value is string {
-  if (!Check(stringSchema, value) || value.length > max) throw new Error(`Invalid ${label}`);
 }
 
 export function findingsContext(findings: readonly AuditFindingContext[] = []): string {
