@@ -722,6 +722,20 @@ export class ChangeCoordinator {
 
         try { await handle.sync(); } finally { await handle.close(); } };
 
+        // The stat follows the read so a write during the read is also caught.
+        const verifyDisplaced = async (message: string) => {
+          const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+
+          try {
+            const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
+            const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
+            await displaced.sync();
+            const info = await displaced.stat();
+
+            if (!info.isFile() || (expectedIdentity && fileIdentity(info) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || info.size > MAX_FILE_BYTES || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error(message);
+          } finally { await displaced.close(); }
+        };
+
         const backup = path.join(directory, "displaced"); const staged = path.join(directory, "replacement");
         let created = false; let preparedMetadata: LinuxFileMetadata | undefined;
 
@@ -767,16 +781,7 @@ export class ChangeCoordinator {
               await this.files.exchangeLinuxFiles(target, backup);
             } else await this.files.rename(target, backup);
             await sync(directory); await sync(path.dirname(target));
-            const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-
-            try {
-              const info = await displaced.stat();
-              const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
-              const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
-              await displaced.sync();
-
-              if (!info.isFile() || (expectedIdentity && fileIdentity(info) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || info.size > MAX_FILE_BYTES || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error("Displaced file changed after revalidation");
-            } finally { await displaced.close(); }
+            await verifyDisplaced("Displaced file changed after revalidation");
           }
 
           await checkParent();
@@ -790,17 +795,7 @@ export class ChangeCoordinator {
 
           await sync(path.dirname(target));
 
-          if (expectedHash !== null) {
-            const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-
-            try {
-              const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
-              const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
-              await displaced.sync();
-
-              if ((expectedIdentity && fileIdentity(await displaced.stat()) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error("Displaced inode changed during installation; its external data is retained");
-            } finally { await displaced.close(); }
-          }
+          if (expectedHash !== null) await verifyDisplaced("Displaced inode changed during installation; its external data is retained");
 
           await checkParent();
           const installed = content === null ? null : await inspectLinuxPath(target);
