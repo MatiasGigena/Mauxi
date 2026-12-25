@@ -619,7 +619,7 @@ export class ChangeCoordinator {
         const entries = await readdir(descriptor, { withFileTypes: true });
         let bytes = Math.max(vaultInfo.size, vaultInfo.blocks * 512);
         const full = () => new Error(`Recovery vault limit (${RECOVERY_VAULT_LIMITS.entries} entries / ${RECOVERY_VAULT_LIMITS.bytes / 1024 / 1024} MiB) reached at ${canonical}. Stop external writers, review intent.json, and manually clean resolved entries. This file was not mutated.`);
-        const unexpected = entries.find((entry) => !entry.isDirectory() || entry.isSymbolicLink());
+        const unexpected = entries.find((entry) => !entry.isDirectory());
 
         if (unexpected) throw new Error(`Unexpected recovery vault entry: ${unexpected.name}. Review it manually before further mutations.`);
 

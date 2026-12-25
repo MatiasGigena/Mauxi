@@ -119,7 +119,7 @@ export async function resolveWorkspaceSource(
       if (!isInsideRoot(canonicalRoot, canonical)) return null;
       const file = await lstat(canonical);
 
-      return file.isFile() && !file.isSymbolicLink() && file.size <= 2_097_152 ? canonical : null;
+      return file.isFile() && file.size <= 2_097_152 ? canonical : null;
     } catch { return null; }
   }));
 

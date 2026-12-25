@@ -197,7 +197,7 @@ export async function applyIntegration(
   try {
     const info = await lstat(mauxiDirectory);
 
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Mauxi directory must not be a symlink or file.");
+    if (!info.isDirectory()) throw new Error("Mauxi directory must not be a symlink or file.");
   } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
 
   if (plan.runtimeDirectory) {
@@ -331,7 +331,7 @@ export async function applyIntegration(
   for (const patch of plan.sessionPatches ?? []) {
     const info = await lstat(patch.path);
 
-    if (!info.isFile() || info.isSymbolicLink() || await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed during session setup.");
+    if (!info.isFile() || await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed during session setup.");
     const record = journal.patches.find(item => item.path === patch.path)!;
     record.writeStarted = true;
     await store.write(journal);
@@ -368,7 +368,7 @@ export async function cleanupIntegration(transactionId: string, store: JournalSt
 
     const currentFile = await lstat(patch.path);
 
-    if (!currentFile.isFile() || currentFile.isSymbolicLink()) {
+    if (!currentFile.isFile()) {
       journal.conflicts.push(`Patched path is no longer a regular file: ${patch.path}`);
       continue;
     }

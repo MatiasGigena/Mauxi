@@ -105,7 +105,7 @@ async function isFile(filePath: string): Promise<boolean> {
 async function readManifest(filePath: string): Promise<PackageManifest> {
   const file = await lstat(filePath);
 
-  if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Manifest must be a regular file: ${filePath}`);
+  if (!file.isFile()) throw new Error(`Manifest must be a regular file: ${filePath}`);
 
   if (file.size > MAX_MANIFEST_BYTES) throw new Error(`Manifest is larger than ${MAX_MANIFEST_BYTES} bytes: ${filePath}`);
 

@@ -63,16 +63,16 @@ export async function stopSessionProcess(journal: InstrumentationJournal): Promi
   if (!runtime || await missing(runtime.path)) return;
   const parent = await lstat(path.dirname(runtime.path));
 
-  if (!parent.isDirectory() || parent.isSymbolicLink()) throw new Error("Session directory parent changed; preserving recovery data.");
+  if (!parent.isDirectory()) throw new Error("Session directory parent changed; preserving recovery data.");
   const info = await lstat(runtime.path);
 
-  if (!info.isDirectory() || info.isSymbolicLink() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session directory ownership changed; preserved for recovery.");
+  if (!info.isDirectory() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session directory ownership changed; preserved for recovery.");
   const receiptPath = path.join(runtime.path, "process.json");
 
   if (await missing(receiptPath)) return;
   const receiptInfo = await lstat(receiptPath);
 
-  if (!receiptInfo.isFile() || receiptInfo.isSymbolicLink()) throw new Error("Session process receipt changed.");
+  if (!receiptInfo.isFile()) throw new Error("Session process receipt changed.");
   const receipt: unknown = JSON.parse(await readFile(receiptPath, "utf8"));
 
   if (!Value.Check(ProcessReceiptSchema, receipt)) throw new Error("Invalid session process receipt.");
@@ -162,7 +162,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
   } else {
     const info = await lstat(runtime.path);
 
-    if (!info.isDirectory() || info.isSymbolicLink() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session cache ownership changed; preserving it.");
+    if (!info.isDirectory() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session cache ownership changed; preserving it.");
     await rm(runtime.path, { recursive: true });
   }
 
