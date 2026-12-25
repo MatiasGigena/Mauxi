@@ -5,13 +5,14 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
 
+beforeAll(() => mkdir(path.resolve("test-results"), { recursive: true }));
+
 it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied port and cleans its session while preserving edits", async kind => {
-  await mkdir(path.resolve("test-results"), { recursive: true });
   const base = await mkdtemp(path.resolve("test-results/mauxi-import-"));
   const root = path.join(base, "project");
   const blocker = createServer((_request, response) => response.end("other project"));
