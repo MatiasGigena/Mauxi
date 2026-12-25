@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { CANVAS_GRID_SIZE, CANVAS_TRAIL_SPEED, canvasTrailGeometry, nearestTrailDistance, trailPointAt, type CanvasTrailGeometry, type CanvasViewBounds } from "./canvas-background";
+import { CANVAS_GRID_SIZE, CANVAS_TRAIL_LENGTH, CANVAS_TRAIL_SPEED, canvasTrailGeometry, nearestTrailDistance, trailPointAt, type CanvasTrailGeometry, type CanvasViewBounds } from "./canvas-background";
 import "./canvas-background.css";
 
 type CanvasGridStyle = CSSProperties & { "--canvas-grid-size": string };
 
 /** `settled` turns true once the workspace has placed its boards; the trail is routed around them from then on. */
-export function CanvasBackground({ settled = true }: { settled?: boolean }) {
+export function CanvasBackground({ settled }: { settled: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -45,8 +45,8 @@ export function CanvasBackground({ settled = true }: { settled?: boolean }) {
       signature = nextSignature;
 
       if (!next) return;
-      const { edges, total, trailLength } = next;
-      const initialHead = oldHead ? nearestTrailDistance(next, oldHead) : next.initialHead;
+      const { edges, total } = next;
+      const initialHead = oldHead ? nearestTrailDistance(next, oldHead) : CANVAS_TRAIL_LENGTH;
 
       for (const edge of edges) {
         const clip = document.createElement("span");
@@ -55,12 +55,12 @@ export function CanvasBackground({ settled = true }: { settled?: boolean }) {
         clip.style.transform = `translate(${edge.x}px, ${edge.y}px) rotate(${edge.angle}deg)`;
         const strip = document.createElement("span");
         strip.className = "canvas-trail-strip";
-        strip.style.width = `${trailLength}px`;
+        strip.style.width = `${CANVAS_TRAIL_LENGTH}px`;
         clip.append(strip);
         node.append(clip);
         animations.push(strip.animate([
-          { transform: `translateX(${-trailLength}px)` },
-          { transform: `translateX(${total - trailLength}px)` },
+          { transform: `translateX(${-CANVAS_TRAIL_LENGTH}px)` },
+          { transform: `translateX(${total - CANVAS_TRAIL_LENGTH}px)` },
         ], {
           duration: total / CANVAS_TRAIL_SPEED * 1000,
           delay: -((total - edge.start + initialHead) % total) / CANVAS_TRAIL_SPEED * 1000,

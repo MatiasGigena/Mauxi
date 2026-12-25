@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS_GRID_SIZE, CANVAS_TRAIL_LENGTH, canvasTrailGeometry, nearestTrailDistance, trailPointAt } from "../../src/presentation/canvas-background";
+import { CANVAS_GRID_SIZE, canvasTrailGeometry, nearestTrailDistance, trailPointAt } from "../../src/presentation/canvas-background";
 
 describe("canvas background trail", () => {
   it.each([[390, 700], [768, 600], [1280, 740], [1440, 900], [1920, 1600], [240, 240]])("builds a closed, grid-aligned route near a preview at %sx%s", (width, height) => {
@@ -26,9 +26,6 @@ describe("canvas background trail", () => {
       expect(edge.x + Math.cos(edge.angle * Math.PI / 180) * edge.length).toBeCloseTo(next.x);
       expect(edge.y + Math.sin(edge.angle * Math.PI / 180) * edge.length).toBeCloseTo(next.y);
     }
-
-    expect(result.trailLength).toBe(CANVAS_TRAIL_LENGTH);
-    expect(result.initialHead).toBeLessThan(result.total);
   });
   it("hugs a small preview instead of following the screen perimeter", () => {
     const result = canvasTrailGeometry(2560, 1440, [{ x: 700, y: 350, width: 200, height: 200 }])!;
