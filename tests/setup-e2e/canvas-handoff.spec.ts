@@ -1,26 +1,15 @@
-import { _electron as electron, expect, test } from "@playwright/test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { expect, test } from "@playwright/test";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { defaultCanvas } from "../../src/application/canvas-state";
+import { launchWithViteProject } from "./vite-project";
 
 declare global {
   var releaseReplacement: (() => void) | undefined;
 }
 
 test("window handoff discards old layout saves without trusting unrelated IPC senders", async () => {
-  const temp = await mkdtemp(path.join(os.tmpdir(), "mauxi-canvas-handoff-"));
-  const project = path.join(temp, "project");
-  await mkdir(project);
-  await writeFile(path.join(project, "package.json"), JSON.stringify({ name: "handoff-test", scripts: { dev: "vite" }, devDependencies: { vite: "7.3.6" }, dependencies: { react: "19.3.0" } }));
-  await writeFile(path.join(project, "vite.config.ts"), 'import { defineConfig } from "vite"; export default defineConfig({ plugins: [] });');
-  await writeFile(path.join(project, "index.html"), '<html><body>Canvas handoff test</body></html>');
-  await symlink(path.resolve("node_modules"), path.join(project, "node_modules"), "dir");
-
-  const app = await electron.launch({
-    args: [path.resolve("dist-electron/main.js")],
-    env: { ...process.env, MAUXI_TEST_MODE: "1", MAUXI_PROOF: "0", MAUXI_RENDERER_URL: "", MAUXI_STATE_DIR: path.join(temp, "recovery"), XDG_CONFIG_HOME: path.join(temp, "config") },
-  });
+  const { temp, project, app } = await launchWithViteProject();
 
   let stderr = "";
   app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
