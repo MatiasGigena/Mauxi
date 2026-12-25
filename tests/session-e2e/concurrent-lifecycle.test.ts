@@ -9,24 +9,30 @@ import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { availablePort, waitForHttp } from "../../src/infrastructure/project/dev-process";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
 
+async function viteProject(name: string, heading: string, config = "export default { plugins: [] };\n") {
+  const parent = path.resolve("test-results");
+  await mkdir(parent, { recursive: true });
+  const base = await mkdtemp(path.join(parent, `mauxi-${name}-`));
+  const root = path.join(base, "project");
+  const bridge = path.join(base, "bridge-entry.js");
+  await mkdir(root);
+  await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", scripts: { dev: `vite --port ${await availablePort()}` }, dependencies: { react: "19", vite: "7" } }));
+  await writeFile(path.join(root, "vite.config.ts"), config);
+  await writeFile(path.join(root, "index.html"), `<h1>${heading}</h1>`);
+  await writeFile(bridge, "// lifecycle bridge\n");
+  const journals = new JournalStore(path.join(base, "journals"));
+  const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), bridge);
+
+  return { base, root, journals, manager };
+}
+
 // Lifecycle failure modes: overlapping confirmation writes conflicting hooks or leaks a server;
 // rejected confirmation clears the successful active workspace; close misses work not yet reserved.
 it("accepts exactly one overlapping confirmation and cleans the successful server", async () => {
-  const evidence = path.resolve("test-results/bug-hunt/lifecycle");
-  await mkdir(evidence, { recursive: true });
-  const base = await mkdtemp(path.join(evidence, "confirm-"));
-  const root = path.join(base, "project");
-  const journals = new JournalStore(path.join(base, "journals"));
-  const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge.js"));
+  const { base, root, journals, manager } = await viteProject("confirm", "concurrent confirmation");
 
   try {
-    await mkdir(root);
-    await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
-    const port = await availablePort();
-    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", scripts: { dev: `vite --port ${port}` }, dependencies: { react: "19", vite: "7" } }));
-    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
-    await writeFile(path.join(root, "index.html"), "<h1>concurrent confirmation</h1>");
-    await writeFile(path.join(base, "bridge.js"), "// lifecycle bridge\n");
     const discovery = await manager.inspect(root);
     const request = { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const };
     const settled = await Promise.allSettled([manager.confirm(request), manager.confirm(request)]);
@@ -49,21 +55,9 @@ it("accepts exactly one overlapping confirmation and cleans the successful serve
 }, 30_000);
 
 it("closes a project when close arrives during confirmation validation", async () => {
-  const evidence = path.resolve("test-results/bug-hunt/lifecycle");
-  await mkdir(evidence, { recursive: true });
-  const base = await mkdtemp(path.join(evidence, "early-close-"));
-  const root = path.join(base, "project");
-  const journals = new JournalStore(path.join(base, "journals"));
-  const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge.js"));
+  const { base, root, journals, manager } = await viteProject("early-close", "early close");
 
   try {
-    await mkdir(root);
-    await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
-    const port = await availablePort();
-    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", scripts: { dev: `vite --port ${port}` }, dependencies: { react: "19", vite: "7" } }));
-    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [] };\n");
-    await writeFile(path.join(root, "index.html"), "<h1>early close</h1>");
-    await writeFile(path.join(base, "bridge.js"), "// lifecycle bridge\n");
     const discovery = await manager.inspect(root);
     const confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" });
     const closing = manager.close();
@@ -81,24 +75,13 @@ it("closes a project when close arrives during confirmation validation", async (
 // Readiness failure modes: a legitimate local route redirects to its trailing slash;
 // an external redirect must not prove local readiness; loops must respect the deadline.
 it("starts a Vite project whose initial route redirects to a local directory index", async () => {
-  const evidence = path.resolve("test-results/bug-hunt/lifecycle");
-  await mkdir(evidence, { recursive: true });
-  const base = await mkdtemp(path.join(evidence, "redirect-"));
-  const root = path.join(base, "project");
-  const journals = new JournalStore(path.join(base, "journals"));
-  const manager = new WorkspaceManager(journals, new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge-entry.js"));
+  const { base, root, manager } = await viteProject("redirect", "home", `export default { plugins: [{ name: "login-redirect", configureServer(server) { server.middlewares.use((request, response, next) => { if (request.url !== "/login") return next(); response.statusCode = 302; response.setHeader("Location", "/login/"); response.end(); }); } }] };\n`);
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let confirmation: ReturnType<typeof manager.confirm> | undefined;
 
   try {
-    await mkdir(path.join(root, "login"), { recursive: true });
-    await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
-    const port = await availablePort();
-    await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module", scripts: { dev: `vite --port ${port}` }, dependencies: { react: "19", vite: "7" } }));
-    await writeFile(path.join(root, "vite.config.ts"), `export default { plugins: [{ name: "login-redirect", configureServer(server) { server.middlewares.use((request, response, next) => { if (request.url !== "/login") return next(); response.statusCode = 302; response.setHeader("Location", "/login/"); response.end(); }); } }] };\n`);
-    await writeFile(path.join(root, "index.html"), "<h1>home</h1>");
+    await mkdir(path.join(root, "login"));
     await writeFile(path.join(root, "login/index.html"), "<h1>directory login</h1>");
-    await writeFile(path.join(base, "bridge-entry.js"), "// lifecycle bridge\n");
     const discovery = await manager.inspect(root);
     confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start", startPath: "/login" });
     const active = await Promise.race([confirmation, new Promise<never>((_resolve, reject) => { timeout = setTimeout(() => reject(new Error("Local redirect did not become ready within five seconds")), 5_000); })]);
