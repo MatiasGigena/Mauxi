@@ -5,11 +5,11 @@ export const BRIDGE_PROTOCOL = "mauxi-preview-v1" as const;
 
 export type PreviewId = "desktop" | "mobile";
 
-const boundedString = (limit: number, min = 0) => Type.Refine(Type.String(), (value) => value.length >= min && value.length <= limit);
+export const boundedString = (limit: number, min = 0) => Type.Refine(Type.String(), (value) => value.length >= min && value.length <= limit);
 
 const nullableString = (limit: number) => Type.Union([Type.Null(), boundedString(limit)]);
 
-const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
+export const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
 
 const nullableInteger = (minimum: number) => Type.Union([Type.Null(), Type.Integer({ minimum, maximum: 1_000_000 })]);
 

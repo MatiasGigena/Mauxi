@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { Check } from "typebox/schema";
-import type { PreviewId } from "./preview-contract";
+import { numberIn, type PreviewId } from "./preview-contract";
 
 export const PREVIEW_IDS = ["desktop", "mobile"] as const;
 export const LABELS = { desktop: "Desktop", mobile: "Mobile" };
@@ -111,8 +111,6 @@ export function unfocus(state: CanvasState): CanvasState {
 
   return { ...state, camera: state.focus.camera, boards: { desktop: restore("desktop"), mobile: restore("mobile") }, focus: null };
 }
-
-const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
 
 const pointFields = { x: numberIn(-1e6, 1e6), y: numberIn(-1e6, 1e6) };
 

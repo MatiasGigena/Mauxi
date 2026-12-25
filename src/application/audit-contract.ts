@@ -1,9 +1,9 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
 
-const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
+export const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
 const nullableText = (limit: number) => Type.Union([Type.Null(), text(limit)]);
-const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
+export const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
 
 export const RectSchema = Type.Object({ x: finite, y: finite, width: finite, height: finite });
 

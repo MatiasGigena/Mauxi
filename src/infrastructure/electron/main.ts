@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WorkspaceManager } from "../../application/workspace-manager";
 import { isCanvasState } from "../../application/canvas-state";
-import { captureSchema } from "../../application/preview-contract";
+import { boundedString, captureSchema } from "../../application/preview-contract";
 import { THINKING_LEVELS } from "../../application/agent-contract";
 import { PiAgentHost, ProviderSetupCancelled } from "../agent/pi-agent-host";
 import { BrowserControl } from "../../application/browser-control";
@@ -28,7 +28,6 @@ import { isAxeHelpUrl } from "../../application/audit-axe";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const boundedString = (max: number) => Type.Refine(Type.String(), value => value.length <= max);
 const nullableInteger = Type.Union([Type.Integer(), Type.Null()]);
 const PreviewIdInput = Type.Union([Type.Literal("desktop"), Type.Literal("mobile")]);
 const WorkspaceIdInput = boundedString(128);

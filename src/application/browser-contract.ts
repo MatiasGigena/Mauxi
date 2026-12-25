@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { Check } from "typebox/schema";
-import type { PreviewId } from "./preview-contract";
+import { boundedString, type PreviewId } from "./preview-contract";
 
 export type BrowserOwner = "human" | "picker" | "agent";
 
@@ -43,8 +43,6 @@ export interface BrowserPort {
 }
 
 export const BROWSER_OPERATIONS: BrowserOperation[] = ["screenshot", "inspect", "source", "console", "navigate", "click", "type", "hover", "scroll"];
-
-const boundedString = (limit: number, min = 0) => Type.Refine(Type.String(), (value) => value.length >= min && value.length <= limit);
 
 const coordinate = Type.Number({ minimum: -2000, maximum: 2000 });
 

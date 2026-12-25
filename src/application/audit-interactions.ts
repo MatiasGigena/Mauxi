@@ -1,9 +1,6 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
-import { AuditElementSchema, RectSchema, type AuditElement, type AuditFinding, type AuditSnapshot, type FindingCriterion, type FindingKind, type FindingMarker } from "./audit-contract";
-
-const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
-const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
+import { AuditElementSchema, finite, RectSchema, text, type AuditElement, type AuditFinding, type AuditSnapshot, type FindingCriterion, type FindingKind, type FindingMarker } from "./audit-contract";
 
 /** Profiles that get the keyboard focus walk and the disclosure pass, in run order; hover runs last, at the final one. */
 export const INTERACTION_PROFILE_IDS = ["zoom-400", "phone-sm"] as const;

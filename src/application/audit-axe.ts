@@ -1,9 +1,6 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
-import type { AuditElement, FindingCriterion } from "./audit-contract";
-
-const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
-const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
+import { finite, text, type AuditElement, type FindingCriterion } from "./audit-contract";
 
 /**
  * axe-core rules run at every width profile: contrast, text alternatives, names and labels, ARIA validity,
