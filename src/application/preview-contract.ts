@@ -27,7 +27,7 @@ const boundedStringRecord = Type.Refine(
 );
 
 const sourceSchema = Type.Object({
-  filePath: boundedString(1_024),
+  filePath: boundedString(4_096),
   lineNumber: nullableInteger(1),
   columnNumber: nullableInteger(0),
   componentName: nullableString(256),
@@ -43,7 +43,7 @@ const fingerprintSchema = Type.Object({
   tag: boundedString(64),
   testId: nullableString(512),
   text: boundedString(4_096),
-  sourceKey: nullableString(1_024),
+  sourceKey: nullableString(4_120),
   instanceKey: boundedString(128),
 });
 
@@ -52,8 +52,8 @@ const screenshotSchema = Type.Object({
   crop: Type.Object({
     x: numberIn(-10_000, 20_000),
     y: numberIn(-10_000, 20_000),
-    width: numberIn(1, 10_000),
-    height: numberIn(1, 10_000),
+    width: numberIn(0, 10_000),
+    height: numberIn(0, 10_000),
     space: Type.Literal("preview-css-pixels"),
   }),
   path: Type.Optional(boundedString(4_096)),
@@ -80,7 +80,8 @@ const ancestrySchema = Type.Object({
   selected: Type.Boolean(),
 });
 
-const captureSchema = Type.Object({
+/** Checks a capture twice: as the bridge sends it, and as the shell attaches it once its crop is clipped and its source resolved. */
+export const captureSchema = Type.Object({
   selectionId: boundedString(128),
   documentGeneration: boundedString(128),
   capturedAt: boundedString(64),

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BRIDGE_PROTOCOL, isBridgeMessage, isShellMessage } from "../../src/application/preview-contract";
+import { Check } from "typebox/schema";
+import { BRIDGE_PROTOCOL, captureSchema, isBridgeMessage, isShellMessage } from "../../src/application/preview-contract";
+import { selectionCapture } from "../fixtures/selection";
 
 const envelope = { protocol: BRIDGE_PROTOCOL, session: "session", generation: "document" };
 const zoom = { ...envelope, kind: "canvas-zoom", deltaY: -30, deltaMode: 0, clientX: 200, clientY: 100 };
@@ -21,5 +23,12 @@ describe("canvas input bridge contract", () => {
     expect(isShellMessage({ ...envelope, kind: "canvas-controls", enabled: true })).toBe(true);
     expect(isShellMessage({ ...envelope, kind: "canvas-controls", enabled: false })).toBe(true);
     expect(isShellMessage({ ...envelope, kind: "canvas-controls", enabled: "yes" })).toBe(false);
+  });
+  it("accepts a capture whose crop was clipped below one pixel and whose source path resolved to a long one", () => {
+    const capture = selectionCapture();
+    capture.screenshot.crop.height = 0.5;
+    capture.source.filePath = `/${"a".repeat(4_000)}.tsx`;
+    capture.fingerprint.sourceKey = `${capture.source.filePath}:1000000:1000000`;
+    expect(Check(captureSchema, capture)).toBe(true);
   });
 });

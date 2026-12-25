@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WorkspaceManager } from "../../application/workspace-manager";
 import { isCanvasState } from "../../application/canvas-state";
+import { captureSchema } from "../../application/preview-contract";
 import { THINKING_LEVELS } from "../../application/agent-contract";
 import { PiAgentHost, ProviderSetupCancelled } from "../agent/pi-agent-host";
 import { BrowserControl } from "../../application/browser-control";
@@ -28,14 +29,10 @@ import { isAxeHelpUrl } from "../../application/audit-axe";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const boundedString = (max: number) => Type.Refine(Type.String(), value => value.length <= max);
-const nullableString = Type.Union([Type.String(), Type.Null()]);
 const nullableInteger = Type.Union([Type.Integer(), Type.Null()]);
-const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
 const PreviewIdInput = Type.Union([Type.Literal("desktop"), Type.Literal("mobile")]);
 const WorkspaceIdInput = boundedString(128);
 const SourceLineInput = Type.Optional(nullableInteger);
-const ownershipInput = Type.Union([Type.Literal("application"), Type.Literal("library"), Type.Literal("unknown")]);
-const cssPixels = Type.Literal("preview-css-pixels");
 
 const SourceLocatorInput = Type.Object({
   tag: Type.Refine(Type.String(), tag => /^[a-z][\w:-]{0,63}$/i.test(tag)),
@@ -75,50 +72,7 @@ const PROOF_ROOTS = { vite: "vite", next: "next", "next-turbopack": "next" } as 
 const CaptureReleaseInput = Type.Array(Type.Refine(Type.String(), file => file.length > 0 && file.length <= 4_096), { maxItems: 8 });
 
 const SelectionInput = Type.Object({
-  capture: Type.Object({
-    selectionId: Type.String(),
-    workspaceId: Type.String(),
-    previewId: PreviewIdInput,
-    documentGeneration: Type.String(),
-    capturedAt: Type.String(),
-    url: Type.String(),
-    viewport: Type.Object({ width: Type.Number(), height: Type.Number(), deviceScaleFactor: Type.Number() }),
-    coordinates: Type.Object({ clientX: Type.Number(), clientY: Type.Number(), space: cssPixels }),
-    element: Type.Object({ tag: Type.String(), label: Type.String(), role: nullableString, text: Type.String(), html: Type.String() }),
-    bounds: Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number() }),
-    source: Type.Object({
-      filePath: Type.String(),
-      lineNumber: nullableNumber,
-      columnNumber: nullableNumber,
-      componentName: nullableString,
-      method: Type.Union([Type.Literal("react-grab"), Type.Literal("jsx-attribute"), Type.Literal("unresolved")]),
-      fileFingerprint: nullableString,
-      role: Type.Union([Type.Literal("jsx-element"), Type.Literal("component-owner"), Type.Literal("caller"), Type.Literal("unknown")]),
-      ownership: ownershipInput,
-      verification: Type.Union([Type.Literal("unverified"), Type.Literal("verified"), Type.Literal("missing-or-ambiguous"), Type.Literal("library")]),
-    }),
-    componentOwners: Type.Array(Type.Object({
-      componentName: Type.String(),
-      filePath: nullableString,
-      lineNumber: nullableNumber,
-      columnNumber: nullableNumber,
-      role: Type.Union([Type.Literal("component-owner"), Type.Literal("caller")]),
-      ownership: ownershipInput,
-    })),
-    domAncestry: Type.Array(Type.Object({ tag: Type.String(), label: Type.String(), selector: nullableString, testId: nullableString, selected: Type.Boolean() })),
-    support: Type.Object({ status: Type.Union([Type.Literal("supported"), Type.Literal("unsupported")]), reason: nullableString }),
-    fingerprint: Type.Object({ selector: nullableString, tag: Type.String(), testId: nullableString, text: Type.String(), sourceKey: nullableString, instanceKey: Type.String() }),
-    computedStyles: Type.Record(Type.String(), Type.String()),
-    screenshot: Type.Object({
-      status: Type.Union([Type.Literal("pending"), Type.Literal("captured"), Type.Literal("unavailable")]),
-      crop: Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number(), space: cssPixels }),
-      path: Type.Optional(Type.String()),
-      width: Type.Optional(Type.Number()),
-      height: Type.Optional(Type.Number()),
-      capturedAt: Type.Optional(Type.String()),
-      reason: Type.Optional(Type.String()),
-    }),
-  }),
+  capture: Type.Object({ ...captureSchema.properties, workspaceId: Type.String(), previewId: PreviewIdInput }),
   status: Type.Union([Type.Literal("current"), Type.Literal("stale")]),
   interaction: Type.Optional(Type.Union([Type.Literal("pointer"), Type.Literal("keyboard")])),
   staleReason: Type.Optional(Type.String()),
