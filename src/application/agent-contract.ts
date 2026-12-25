@@ -84,7 +84,7 @@ export type AgentEvent =
 export interface AgentSendRequest {
   workspaceId: string;
   text: string;
-  behavior: "prompt" | "steer" | "followUp";
+  behavior: "prompt" | "followUp";
   selections: StoredSelection[];
   findings?: AuditFindingContext[];
 }

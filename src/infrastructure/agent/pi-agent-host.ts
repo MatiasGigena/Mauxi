@@ -218,14 +218,14 @@ export class PiAgentHost {
   private runState: AgentRunState = "idle";
   private status = "Choose a provider and model to begin.";
   private lastError?: AgentSnapshot["error"];
-  private queued = { steering: 0, followUp: 0 };
+  private queuedFollowUps = 0;
   private initPromise?: Promise<void>;
   private publishQueued = false;
   private readonly sessionDir: string;
   private readonly captureRoot: string;
   private changes?: ChangeCoordinator;
   private readonly queuedChangeSets: Array<{ prompt: string; checkpointId: string }> = [];
-  private dequeuedBehavior?: "steer" | "followUp";
+  private followUpDequeued = false;
   private checkpointFailure?: string;
   private runHadFailure = false;
   private runTurns = 0;
@@ -724,8 +724,7 @@ export class PiAgentHost {
 
   private async bindSession(session: AgentSession): Promise<void> {
     this.unsubscribe?.();
-    this.queuedChangeSets.splice(0); this.dequeuedBehavior = undefined;
-    this.queued = { steering: 0, followUp: 0 };
+    this.queuedChangeSets.splice(0); this.followUpDequeued = false; this.queuedFollowUps = 0;
     this.unsubscribe = session.subscribe((event) => this.onSessionEvent(event));
   }
 
@@ -776,7 +775,7 @@ export class PiAgentHost {
       case "agent_settled": {
         clearTimeout(this.runDeadline); this.runDeadline = undefined; this.browser?.revoke("Agent finished; you control the previews");
         // An aborted run leaves undelivered messages in the SDK queue, and the next run would send them.
-        this.runtime!.session.clearQueue(); this.dequeuedBehavior = undefined;
+        this.runtime!.session.clearQueue(); this.followUpDequeued = false;
         const partial = this.runState === "stopping" || this.runState === "error" || this.runHadFailure;
         const stopReason = this.runStopReason; this.runStopReason = undefined;
 
@@ -803,15 +802,14 @@ export class PiAgentHost {
 
       break;
       case "queue_update":
-        if (event.steering.length < this.queued.steering) this.dequeuedBehavior = "steer";
-        else if (event.followUp.length < this.queued.followUp) this.dequeuedBehavior = "followUp";
-        this.queued = { steering: event.steering.length, followUp: event.followUp.length };
+        if (event.followUp.length < this.queuedFollowUps) this.followUpDequeued = true;
+        this.queuedFollowUps = event.followUp.length;
         break;
       case "message_start": {
         if (event.message.role === "user") {
-          const behavior = this.dequeuedBehavior; this.dequeuedBehavior = undefined;
+          const followUp = this.followUpDequeued; this.followUpDequeued = false;
 
-          if (behavior === "followUp") {
+          if (followUp) {
             const text = messageText(event.message);
             const index = this.queuedChangeSets.findIndex((item) => item.prompt === text);
             const queued = index >= 0 ? this.queuedChangeSets.splice(index, 1)[0] : undefined;
@@ -1202,10 +1200,6 @@ export class PiAgentHost {
     const images = await this.imageInputs(request);
     const prompt = `${REQUEST_PREFIX}${text}${findingsContext(request.findings)}${selectionContext(request.selections)}`;
     this.lastError = undefined; this.checkpointFailure = undefined;
-
-    if (request.behavior === "steer") { await this.runtime!.session.steer(prompt, images);
-
-    return { accepted: true }; }
 
     const checkpointId = await this.changes!.prepare(text);
 

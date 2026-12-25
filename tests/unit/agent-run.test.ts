@@ -64,13 +64,12 @@ describe("agent run lifecycle", () => {
     const { host, bodies, send, idle } = await setup((response, request, body) => (request === 1 ? hang : answer)(response, request, body));
     await send("slow request");
     await vi.waitUntil(() => bodies.length === 1);
-    await send("cancelled steering", "steer");
     await send("cancelled follow-up", "followUp");
     await host.stop("workspace-1");
     await send("unrelated request");
     await idle();
     expect(bodies.slice(1).join("\n")).toContain("unrelated request");
-    expect(bodies.slice(1).join("\n")).not.toMatch(/cancelled (steering|follow-up)/);
+    expect(bodies.slice(1).join("\n")).not.toContain("cancelled follow-up");
   });
 
   it("keeps counting turns when the SDK retries within one request", async () => {

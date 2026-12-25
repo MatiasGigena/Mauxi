@@ -298,10 +298,9 @@ describe("bundled pi host", () => {
     expect(sawQuestion).toBe(true);
 
     expect(await host.send({ workspaceId: "workspace-1", text: "queue work", behavior: "prompt", selections: [] })).toEqual({ accepted: true });
-    await host.send({ workspaceId: "workspace-1", text: "steering note", behavior: "steer", selections: [] });
     await host.send({ workspaceId: "workspace-1", text: "follow-up note", behavior: "followUp", selections: [] });
     await host.send({ workspaceId: "workspace-1", text: "follow-up note", behavior: "followUp", selections: [] });
-    await waitFor(() => latest.runState === "idle" && latest.messages.filter((message) => message.role === "user").length >= 5
+    await waitFor(() => latest.runState === "idle" && latest.messages.filter((message) => message.role === "user").length >= 4
       && host.diagnostics().changeSets.filter((set) => set.label === "follow-up note").every((set) => set.state !== "prepared"));
     const duplicateFollowUps = host.diagnostics().changeSets.filter((set) => set.label === "follow-up note");
     expect(duplicateFollowUps).toHaveLength(2);

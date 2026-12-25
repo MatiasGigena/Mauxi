@@ -15,7 +15,7 @@ A denied, cancelled, timed-out, disconnected, or configuration-invalidated appro
 
 ## Request checkpoints
 
-Before a prompt can mutate source, Mauxi atomically persists a request change set and a bounded hash baseline outside the target repository. Steering remains in that active set. A queued follow-up receives a separately persisted prepared set and becomes active when its user turn starts; if the preceding request settles during checkpoint creation, it starts as a normal new request.
+Before a prompt can mutate source, Mauxi atomically persists a request change set and a bounded hash baseline outside the target repository. A queued follow-up receives a separately persisted prepared set and becomes active when its user turn starts; if the preceding request settles during checkpoint creation, it starts as a normal new request.
 
 The coordinator:
 

@@ -81,7 +81,7 @@ const SelectionInput = Type.Object({
 const AgentSendInput = Type.Object({
   workspaceId: WorkspaceIdInput,
   text: boundedString(100_000),
-  behavior: Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followUp")]),
+  behavior: Type.Union([Type.Literal("prompt"), Type.Literal("followUp")]),
   selections: Type.Array(SelectionInput, { maxItems: 8 }),
   findings: Type.Optional(FindingContextListSchema),
 });
