@@ -194,6 +194,8 @@ test("reduced-motion startup keeps the white static grid without creating animat
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openWorkspace(page);
   await expect(page.locator(".canvas-background")).toBeVisible();
+  // The trail is built two frames after the canvas settles; an earlier look would find none either way.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator(".canvas-trail-strip")).toHaveCount(0);
   await expect(page.locator(".canvas-motion-toggle")).toHaveCount(0);
 });
