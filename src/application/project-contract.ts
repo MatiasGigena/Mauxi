@@ -66,7 +66,7 @@ export interface ActiveWorkspace {
   packageManager: SupportedPackageManager;
   commandDisplay: string;
   origin: string;
-  startPath?: string;
+  startPath: string;
   ownership: "owned" | "attached";
   status: WorkspaceStatus;
   statusDetail: string;

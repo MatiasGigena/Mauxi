@@ -229,7 +229,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
     return () => { window.removeEventListener("blur", previewFocus); cancelAnimationFrame(frame); };
   }, [minimizeChat]);
-  const baseUrl = active ? new URL(active.startPath ?? "/", active.origin).href : new URL(proofPath, URLS[fixture]).href;
+  const baseUrl = active ? new URL(active.startPath, active.origin).href : new URL(proofPath, URLS[fixture]).href;
   const origin = new URL(baseUrl).origin;
   const routes = useMemo(() => new RouteLink(origin), [origin, session]);
   const urls = useMemo(() => ({ desktop: previewUrl(baseUrl, "desktop", session), mobile: previewUrl(baseUrl, "mobile", session) }), [baseUrl, session]);
