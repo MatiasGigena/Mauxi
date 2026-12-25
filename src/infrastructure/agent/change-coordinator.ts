@@ -9,6 +9,7 @@ import { exchangeLinuxFiles, inspectLinuxMetadata, inspectLinuxPath, LinuxFileMe
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { hasErrorCode } from "../error-code";
+import { isInsideRoot } from "../inside-root";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_SET_BYTES = 10 * 1024 * 1024;
@@ -132,12 +133,6 @@ export interface CommandCheckpoint {
   workspace: Map<string, string>;
 }
 
-function inside(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-
-  return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-}
-
 function displayPath(value: string): string { return value.split(path.sep).join("/"); }
 
 function protectedPath(relative: string): boolean {
@@ -249,11 +244,11 @@ export class ChangeCoordinator {
       repositoryBoundary = ancestors[index]!; break;
     }
 
-    if (inside(repositoryBoundary, path.resolve(directory))) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
+    if (isInsideRoot(repositoryBoundary, path.resolve(directory))) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const storage = await realpath(directory);
 
-    if (inside(repositoryBoundary, storage)) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
+    if (isInsideRoot(repositoryBoundary, storage)) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
     const filePath = path.join(storage, `${sha256(root).slice(0, 24)}.json`);
     let store: ChangeStore = { version: 1, workspaceId, workspaceRoot: root, changeSets: [] };
 
@@ -519,7 +514,7 @@ export class ChangeCoordinator {
     if (!input || input.includes("\0") || path.isAbsolute(input)) throw new Error("Use a relative path inside the open project.");
     const absolute = path.resolve(this.root, input);
 
-    if (!inside(this.root, absolute)) throw new Error("Path escapes the open project.");
+    if (!isInsideRoot(this.root, absolute)) throw new Error("Path escapes the open project.");
     const relative = displayPath(path.relative(this.root, absolute));
 
     if (!relative || protectedPath(relative)) throw new Error("This path is protected from agent writes.");
@@ -544,7 +539,7 @@ export class ChangeCoordinator {
       const descriptorPath = `/proc/self/fd/${directory.fd}`;
       const canonicalParent = await realpath(descriptorPath);
 
-      if (!inside(this.root, canonicalParent)) throw new Error("Resolved parent directory escapes the open project.");
+      if (!isInsideRoot(this.root, canonicalParent)) throw new Error("Resolved parent directory escapes the open project.");
 
       return await operation(path.join(descriptorPath, path.basename(resolved.absolute)));
     } finally { await directory.close(); }
@@ -624,7 +619,7 @@ export class ChangeCoordinator {
         const descriptor = `/proc/self/fd/${directory.fd}`;
         const [canonical, vaultInfo, targetInfo] = await Promise.all([realpath(descriptor), this.files.stat(descriptor), this.files.stat(path.dirname(target))]);
 
-        if (inside(this.repositoryBoundary, canonical)) throw new Error("Recovery vault must be outside the project and its repository; no in-project fallback is allowed.");
+        if (isInsideRoot(this.repositoryBoundary, canonical)) throw new Error("Recovery vault must be outside the project and its repository; no in-project fallback is allowed.");
 
         if (vaultInfo.dev !== targetInfo.dev) {
           throw new Error(`The recovery vault (${canonical}) and target are on different filesystems. Atomic no-clobber recovery is unavailable. Move the app-owned checkpoint storage to the project filesystem; this file was not mutated and no in-project fallback is allowed.`);
@@ -920,7 +915,7 @@ export class ChangeCoordinator {
       try {
         const descriptor = `/proc/self/fd/${parent.fd}`;
 
-        if (!inside(this.root, await realpath(descriptor))) throw new Error("Scan directory escapes the open project.");
+        if (!isInsideRoot(this.root, await realpath(descriptor))) throw new Error("Scan directory escapes the open project.");
         const entries = (await readdir(descriptor, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
 
         for (const entry of entries) {

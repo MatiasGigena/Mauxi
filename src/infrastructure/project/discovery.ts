@@ -13,6 +13,7 @@ import type {
 } from "../../application/project-contract";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
+import { isInsideRoot } from "../inside-root";
 import { previewIntegrationPlan } from "../instrumentation/plan";
 
 const MAX_MANIFEST_BYTES = 1_048_576;
@@ -131,10 +132,6 @@ async function detectPackageManager(root: string, manifest: PackageManifest): Pr
   if (await isFile(path.join(root, "yarn.lock"))) return "yarn";
 
   return "npm";
-}
-
-export function isInsideRoot(root: string, candidate: string): boolean {
-  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
 
 async function canonicalWorkspaceCandidate(root: string, candidate: string): Promise<string | null> {

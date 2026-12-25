@@ -3,6 +3,7 @@ import { open, readdir, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { JSXElement } from "@babel/types";
+import { isInsideRoot } from "../inside-root";
 import { hasTestId, isTag, jsxElements } from "./source-resolver";
 
 export async function inspectDomSource(root: string, tag: string, testId: string, signal: AbortSignal) {
@@ -38,7 +39,7 @@ export async function inspectDomSource(root: string, tag: string, testId: string
       try {
         const actual = await realpath(`/proc/self/fd/${handle.fd}`);
 
-        if (!actual.startsWith(canonical + path.sep)) continue;
+        if (!isInsideRoot(canonical, actual)) continue;
         const info = await handle.stat();
 
         if (!info.isFile() || info.size > 512 * 1024) { bounded = true; continue; }

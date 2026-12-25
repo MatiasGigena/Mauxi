@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { astNodes } from "../babel-ast";
-import { IGNORED_DIRECTORIES, isInsideRoot } from "./discovery";
+import { isInsideRoot } from "../inside-root";
+import { IGNORED_DIRECTORIES } from "./discovery";
 
 const MAX_FILES_VISITED = 20_000;
 
