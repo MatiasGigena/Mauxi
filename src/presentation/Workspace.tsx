@@ -1115,9 +1115,10 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const peeking = !!peek;
   const staging = !!stagedId;
 
-  // Esc ends a peek, or else leaves the stage, before the canvas handles it, anywhere but in a text field.
+  // Esc ends a peek, or else leaves the stage, before the canvas handles it, anywhere but in a text field. While an
+  // element is being picked, Esc belongs to the picker.
   useEffect(() => {
-    if (!peeking && !staging) return;
+    if (selecting || (!peeking && !staging)) return;
 
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -1131,7 +1132,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     window.addEventListener("keydown", keydown, true);
 
     return () => window.removeEventListener("keydown", keydown, true);
-  }, [peeking, staging]);
+  }, [peeking, staging, selecting]);
 
   /**
    * Resizes a live preview to a width chosen on the width scope: Mobile up to 1024 px, Desktop above, keeping its height.

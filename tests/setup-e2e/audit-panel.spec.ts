@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { BRIDGE_PROTOCOL } from "../../src/application/preview-contract";
 import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
 
@@ -84,4 +85,29 @@ test("the width scope follows its preview when it is resized another way", async
   await page.getByLabel("Width", { exact: true }).fill("600");
   await page.getByRole("button", { name: "Apply viewport" }).click();
   await expect(scope).toHaveAttribute("aria-valuetext", /^600 px, Mobile preview/);
+});
+
+test("Escape cancels the element picker first, then closes the finding", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await mockDesktop(page);
+  await captureAuditEvents(page);
+  await page.evaluate(() => { window.mauxi!.bridgeReady = async () => {}; });
+  await startProject(page);
+  await page.evaluate(report => window.auditEvents!.report(report), report);
+  await page.locator('iframe[data-testid="mobile-preview"]').contentFrame().locator("body").evaluate((body, protocol) => {
+    const url = new URL(location.href);
+    const { mauxiSession: session, mauxiParent: parent } = Object.fromEntries(url.searchParams);
+    window.parent.postMessage({ protocol, kind: "ready", session, generation: "test", url: url.href, viewport: { width: 390, height: 844 }, reactGrab: false }, parent);
+  }, BRIDGE_PROTOCOL);
+  const card = page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: /Small target/ }).first();
+  await card.click();
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  const select = page.getByRole("button", { name: "Select in Mobile", exact: true });
+  await select.press("Enter");
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(select).toHaveAttribute("aria-pressed", "false");
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveAttribute("aria-expanded", "false");
 });
