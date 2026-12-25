@@ -98,7 +98,7 @@ export function AuditBoards({ matrix, report, forming, camera, selected, spotlig
   /** One snapshot tile; on the stage it is larger, and the staged finding's markers lead while the others fade. order: its place in the entrance stagger. */
   const tile = ({ key, id, label, note, viewport, snapshot, state, x, y, width, height, scale, cropped, inset }: MatrixBoard, onStage: boolean, order: number): ReactNode => {
     const markers = visible.flatMap((finding) => finding.markers.filter((marker) => marker.profileId === id).map((marker) => ({ finding, marker, index: findings.indexOf(finding) + 1 })));
-    const count = new Set(markers.map((item) => item.finding.id)).size + visible.filter((finding) => !finding.markers.length && finding.profiles.includes(id)).length;
+    const count = visible.filter((finding) => seenOn(finding, id)).length;
     const status = state === "queued" ? "Queued" : state === "measuring" ? "Measuring" : "Captured";
     const imageHeight = snapshot?.imageHeight ?? viewport.height;
     // Markers that start in the crop's fade or under it count as hidden, as when the panel locates a finding.
