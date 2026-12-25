@@ -53,7 +53,8 @@ export type InteractionRequest =
 
 interface InteractionSample { profileId: string; width: number; height: number; issue: InteractionIssue; snapshotId: string | null }
 
-export interface InteractionRun { durationMs: number; profiles: string[]; focusStops: number; disclosures: number; hovers: number; notes: string[]; samples: InteractionSample[]; snapshots: AuditSnapshot[] }
+/** incomplete: a check stopped early or could not measure something; triggers skipped on purpose do not count. */
+export interface InteractionRun { durationMs: number; profiles: string[]; focusStops: number; disclosures: number; hovers: number; notes: string[]; incomplete: boolean; samples: InteractionSample[]; snapshots: AuditSnapshot[] }
 
 export const FOCUS_NOT_OBSCURED: FindingCriterion = { id: "2.4.11", name: "Focus Not Obscured (Minimum)" };
 const FOCUS_VISIBLE: FindingCriterion = { id: "2.4.7", name: "Focus Visible" };

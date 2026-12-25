@@ -121,7 +121,7 @@ Snapshots of the moment are added as extra boards (for example **Focus, 400% zoo
 - At most 6 disclosures per profile and 6 hover targets. Only `button` and `summary` elements are clicked. Skipped, with a note: links and `role="button"` links, submit buttons that belong to a form, buttons with `formaction`, buttons inside links, inline `onclick` or React click handlers that mention navigation (`location`, `navigate`, `router`, `href`, `submit`, `window.open`), and buttons whose name reads like a destructive or payment action (delete, remove, buy, pay, sign out, send).
 - While interacting, every navigation of the audit window is blocked. A trigger that still changes the URL (for example `pushState`) is noted, history is restored, and the rest of the disclosure pass is skipped.
 - Each opened disclosure is closed by clicking its trigger again (or Escape when the trigger is covered by its own menu) and Mauxi verifies that `aria-expanded`/`open`, the URL and the scroll position are back to their initial values. If not, the remaining interactions are skipped with a note.
-- Interaction failures never fail the audit: the report lists what was skipped and why under **Interaction checks** in the panel.
+- Interaction failures never fail the audit: the report lists what was skipped and why under **Interaction checks** in the panel. When a check could not finish, earlier interaction findings it no longer reports stay **Not re-checked this run**; triggers skipped by the policy above do not cause that.
 
 ### How the interaction pass can fail
 

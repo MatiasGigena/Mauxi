@@ -327,7 +327,7 @@ export function buildReport(input: {
       return !!sample?.axe && !sample.axeIgnored?.includes(finding.rule!.id) && !sample.axeOverLimit?.includes(finding.rule!.id) && sample.axe.every((item) => item.rule !== finding.rule!.id || item.total <= item.nodes.length);
     });
 
-    if (INTERACTION_KINDS.has(finding.kind)) return !!interactions && !interactions.notes.length && finding.profiles.every((id) => interactions.profiles.includes(id));
+    if (INTERACTION_KINDS.has(finding.kind)) return !!interactions && !interactions.incomplete && finding.profiles.every((id) => interactions.profiles.includes(id));
 
     if (!finding.element) return samples.length > 0;
     // Layout checks: every profile and sweep width where it was found was measured again, without hitting the element or issue limit.
