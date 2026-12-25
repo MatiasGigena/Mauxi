@@ -56,14 +56,6 @@
   },
   "overrides": {
     "esbuild": "0.28.2",
-    "@electron/get": {
-      "undici": "7.30.1"
-    },
-    "node-gyp": {
-      "undici": "6.29.1"
-    },
-    "follow-redirects": "1.16.2",
-    "fast-uri": "3.1.9",
     "shell-quote": "1.11.0"
   },
   "devDependencies": {
