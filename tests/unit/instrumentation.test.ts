@@ -5,7 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
-import { applyIntegration, cleanupIntegration, createIntegrationPlan, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
+import { applyIntegration, cleanupIntegration, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
 
 const execFileAsync = promisify(execFile);
 const directories: string[] = [];
@@ -22,7 +22,7 @@ async function setup() {
   await writeFile(path.join(root, "vite.config.ts"), config);
   const bridgeEntry = path.join(directory, "bridge.ts");
   await writeFile(bridgeEntry, "globalThis.__proofBridge = true;\n");
-  const plan = createIntegrationPlan(root, "vite");
+  const plan = await prepareIntegrationPlan(root, "vite");
   const store = new JournalStore(journalDirectory);
 
   return { root, plan, store, bridgeEntry };

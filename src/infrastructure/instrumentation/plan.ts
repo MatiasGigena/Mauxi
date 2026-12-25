@@ -47,34 +47,6 @@ export interface IntegrationPlan {
   createdFiles: Array<{ path: string; content: string }>;
 }
 
-export function createIntegrationPlan(workspaceRoot: string, framework: "vite" | "next"): IntegrationPlan {
-  const root = path.resolve(workspaceRoot);
-
-  if (framework === "next") {
-    const clientPath = path.join(root, "instrumentation-client.js");
-
-    return {
-      framework,
-      workspaceRoot: root,
-      configPath: clientPath,
-      bridgePath: path.join(root, ".mauxi", "bridge.js"),
-      anchor: null,
-      patch: null,
-      createdFiles: [{ path: clientPath, content: nextClientHook("./.mauxi/bridge.js") }],
-    };
-  }
-
-  return {
-    framework,
-    workspaceRoot: root,
-    configPath: path.join(root, "vite.config.ts"),
-    bridgePath: path.join(root, ".mauxi", "bridge.js"),
-    anchor: VITE_ANCHOR,
-    patch: VITE_PATCH,
-    createdFiles: [],
-  };
-}
-
 async function exists(filePath: string): Promise<boolean> {
   try { await stat(filePath);
 
@@ -219,7 +191,7 @@ export async function previewIntegrationPlan(workspaceRoot: string, framework: "
   };
 }
 
-export function transactionIdFor(plan: IntegrationPlan): string {
+export function transactionIdFor(plan: Pick<IntegrationPlan, "workspaceRoot">): string {
   return sha256(plan.workspaceRoot).slice(0, 20);
 }
 
