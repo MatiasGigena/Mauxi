@@ -120,7 +120,14 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
   const read = (element: Element, pseudo: string | null, properties: string[]) => {
     const style = getComputedStyle(element, pseudo);
 
-    return new Map(properties.map((property) => [`${pseudo ?? ""}${property}`, style.getPropertyValue(property)]));
+    // A border that is not drawn still reports currentcolor, which follows the text color.
+    const undrawn = (property: string) => {
+      const side = /^(border-\w+)-color$/.exec(property)?.[1];
+
+      return !!side && (style.getPropertyValue(`${side}-style`) === "none" || parseFloat(style.getPropertyValue(`${side}-width`)) === 0);
+    };
+
+    return new Map(properties.map((property) => [`${pseudo ?? ""}${property}`, undrawn(property) ? "" : style.getPropertyValue(property)]));
   };
 
   const signature = (element: Element, self: boolean) => new Map([...read(element, null, self ? [...STRONG, ...WEAK] : STRONG), ...(self ? [...read(element, "::before", PSEUDO), ...read(element, "::after", PSEUDO)] : [])]);

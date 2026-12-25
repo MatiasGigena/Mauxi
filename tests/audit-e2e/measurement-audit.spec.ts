@@ -165,3 +165,11 @@ test("triggers with long labels do not stop the interaction pass", async ({ page
   expect(run.disclosures).toBe(2);
   expect(run.samples.map((sample) => sample.issue.kind)).toEqual(["disclosure-overflow"]);
 });
+
+test("a focus style that only recolors text is subtle, a drawn border is an indicator", async ({ page }) => {
+  const run = await interactions(page, `<style>a,p{outline:none!important}.own:focus{color:rgb(9,9,9)}p:focus-within{color:rgb(9,9,9)}.border{border:1px solid}.border:focus{color:rgb(9,9,9)}.pseudo:focus::before{content:"";border-bottom:2px solid red}</style>
+    <a class="own" href="#a" data-testid="own">Own color</a><p><a href="#b" data-testid="parent">Parent color</a></p><a class="border" href="#c" data-testid="border">Border</a><a class="pseudo" href="#d" data-testid="pseudo">Pseudo-element</a>`);
+
+  expect(run.focusStops).toBe(4);
+  expect(run.samples.map(({ issue }) => [issue.element.testId, issue.kind, issue.variant])).toEqual([["own", "focus-not-visible", "subtle"], ["parent", "focus-not-visible", "none"]]);
+});
