@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import type { AgentEvent } from "../../src/application/agent-contract";
+import type { AgentEvent, AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
 import type { ActiveWorkspace, ConfirmProjectRequest, LaunchPlan, ProjectDiscovery, WorkspaceEvent } from "../../src/application/project-contract";
 
 export interface SetupTest {
@@ -14,8 +14,16 @@ export interface SetupTest {
   workspaceListeners: Array<(event: WorkspaceEvent) => void>;
 }
 
+export interface FakeAgent {
+  agentSnapshot: AgentSnapshot;
+  emit: () => void;
+  sent: AgentSendRequest[];
+  sendMode: "accept" | "reject" | "throw" | "delayed" | "queued";
+  releaseSend?: () => void;
+}
+
 declare global {
-  interface Window { setupTest?: SetupTest }
+  interface Window { setupTest?: SetupTest; fakeAgent?: FakeAgent }
 }
 
 export function discovery(): ProjectDiscovery {
@@ -127,4 +135,54 @@ export async function mockDesktop(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open Project", exact: true }).click();
   await page.locator(".project-setup").waitFor();
+}
+
+/** Opens the workspace with one selected model and an agent whose snapshots and send results the test drives. */
+export async function startFakeAgent(page: Page) {
+  await mockDesktop(page);
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
+  await page.locator(".chat-dock").waitFor();
+  await page.evaluate(() => {
+    const setup = window.setupTest!;
+
+    const agent: FakeAgent = {
+      agentSnapshot: {
+        ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
+        models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
+        selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
+      },
+      emit: () => setup.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot: { ...agent.agentSnapshot } })),
+      sent: [],
+      sendMode: "accept",
+    };
+
+    window.fakeAgent = agent;
+    window.mauxi!.agentSend = async request => {
+      agent.sent.push(request);
+
+      if (agent.sendMode === "delayed") await new Promise<void>(resolve => { agent.releaseSend = resolve; });
+
+      if (agent.sendMode === "reject") return { accepted: false };
+
+      if (agent.sendMode === "throw") throw new Error("Send failed");
+
+      if (agent.sendMode !== "queued") {
+        agent.agentSnapshot.messages = [...agent.agentSnapshot.messages, { id: String(agent.sent.length), role: "user", text: request.text }];
+      }
+
+      agent.agentSnapshot.runState = "working";
+      agent.emit();
+
+      return { accepted: true };
+    };
+
+    agent.emit();
+  });
+}
+
+/** Waits for every finite animation under `selector` to finish. */
+export async function settled(page: Page, selector: string) {
+  await page.locator(selector).evaluate(async node => {
+    await Promise.all(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
+  });
 }
