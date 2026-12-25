@@ -8,7 +8,6 @@ evidence/
 fixtures/*/.next/
 fixtures/*/.mauxi/
 .mauxi-proof-state/
-.mauxi-turbopack-state/
 *.log
 eval/results/raw/
 eval/results/scorecard.json

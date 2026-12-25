@@ -27,7 +27,7 @@
     "docs:screenshot": "npm run build && MAUXI_README_SCREENSHOT=1 playwright test --config playwright.browser.config.ts readme-screenshot",
     "test:lifecycle-e2e": "npm run build:host && playwright test --config playwright.lifecycle.config.ts",
     "test:setup-e2e": "npm run build && playwright test --config playwright.setup.config.ts",
-    "test:turbopack-e2e": "bash scripts/turbopack-e2e.sh",
+    "test:turbopack-e2e": "vite build && bash scripts/e2e.sh --config playwright.turbopack.config.ts",
     "test:package-e2e": "playwright test --config playwright.package.config.ts",
     "test:session-e2e": "vitest run tests/session-e2e",
     "test:release-gates": "vitest run tests/release-gates",
