@@ -10,6 +10,7 @@ import { runAxe } from "./axe-run";
 import { runInteractionPass } from "./interaction-pass";
 import { confine, type Fence } from "./navigation-fence";
 import { measurePage } from "./page-audit";
+import { elementTools } from "./page-elements";
 import { interactionStep } from "./page-interactions";
 import { discoverRoutes, type DiscoveryRequest } from "./route-discovery";
 
@@ -22,6 +23,7 @@ type CdpValue = string | number | boolean | CdpValue[] | { [key: string]: CdpVal
 
 type CdpParams = { [key: string]: CdpValue };
 
+const TOOLS = `(${elementTools.toString()})()`;
 const MEASURE = `(${measurePage.toString()})`;
 const INTERACT = `(${interactionStep.toString()})`;
 const RUN_AXE = `(${runAxe.toString()})`;
@@ -172,7 +174,7 @@ export class AuditScanner {
 
     const measure = async (full: boolean, targets?: string[]): Promise<PageMeasurement> => {
       if (reloaded) throw new Error("The page reloaded during the audit (for example a dev server full reload). Run the audit again.");
-      const { value } = await evaluate(`${MEASURE}(${JSON.stringify({ full, maxElements: 6_000, targets })})`);
+      const { value } = await evaluate(`${MEASURE}(${JSON.stringify({ full, maxElements: 6_000, targets })}, ${TOOLS})`);
 
       if (!isPageMeasurement(value)) throw new Error("The page returned an invalid measurement.");
 
@@ -297,7 +299,7 @@ export class AuditScanner {
     const interactions: InteractionRun = await runInteractionPass({
       step: async (step) => {
         if (reloaded) throw new Error("the page reloaded during the interaction checks");
-        const { value } = await evaluate(`${INTERACT}(${JSON.stringify(step)})`);
+        const { value } = await evaluate(`${INTERACT}(${JSON.stringify(step)}, ${TOOLS})`);
 
         if (!isInteractionResult(value)) throw new Error(`The page returned an invalid ${step.action} result.`);
 

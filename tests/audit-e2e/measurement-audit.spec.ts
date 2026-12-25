@@ -6,11 +6,12 @@ import { AXE_IGNORED_INCOMPLETE, AXE_RULES } from "../../src/application/audit-a
 import { buildReport, type AuditSample } from "../../src/application/audit-report";
 import type { measurePage } from "../../src/infrastructure/audit/page-audit";
 import type { AxeApi, runAxe } from "../../src/infrastructure/audit/axe-run";
+import type { elementTools } from "../../src/infrastructure/audit/page-elements";
 import type { interactionStep } from "../../src/infrastructure/audit/page-interactions";
 
 declare global {
   interface Window {
-    auditMeasurement: { measurePage: typeof measurePage; runAxe: typeof runAxe; interactionStep: typeof interactionStep };
+    auditMeasurement: { measurePage: typeof measurePage; runAxe: typeof runAxe; interactionStep: typeof interactionStep; elementTools: typeof elementTools };
     axe: AxeApi;
   }
 }
@@ -18,7 +19,7 @@ declare global {
 let browserSource: string;
 
 test.beforeAll(async () => {
-  const result = await build({ stdin: { contents: 'export { measurePage } from "./src/infrastructure/audit/page-audit"; export { runAxe } from "./src/infrastructure/audit/axe-run"; export { interactionStep } from "./src/infrastructure/audit/page-interactions";', resolveDir: process.cwd() }, bundle: true, platform: "browser", format: "iife", globalName: "auditMeasurement", write: false });
+  const result = await build({ stdin: { contents: 'export { measurePage } from "./src/infrastructure/audit/page-audit"; export { runAxe } from "./src/infrastructure/audit/axe-run"; export { interactionStep } from "./src/infrastructure/audit/page-interactions"; export { elementTools } from "./src/infrastructure/audit/page-elements";', resolveDir: process.cwd() }, bundle: true, platform: "browser", format: "iife", globalName: "auditMeasurement", write: false });
   browserSource = result.outputFiles[0].text;
 });
 
@@ -37,7 +38,7 @@ async function samples(page: Page, html: string, axe = false): Promise<AuditSamp
       const api = window.auditMeasurement;
       const run = axe ? await api.runAxe(window.axe, options) : null;
       const targets = [...new Set(run?.results.flatMap((rule) => rule.nodes.map((node) => node.target)) ?? [])];
-      const measurement = api.measurePage({ full: true, maxElements: 6_000, targets });
+      const measurement = api.measurePage({ full: true, maxElements: 6_000, targets }, api.elementTools());
 
       return { measurement, run, targets };
     }, { axe, options: { rules: AXE_RULES, maxNodes: 8, maxResults: 64, timeoutMs: 10_000, ignoredIncomplete: AXE_IGNORED_INCOMPLETE } });
@@ -64,7 +65,7 @@ test("one clipped text container has one finding while keeping every measured wi
   await page.setViewportSize({ width: 400, height: 900 });
 
   const measurement = await page.evaluate(() => {
-    return window.auditMeasurement.measurePage({ full: false, maxElements: 6_000 });
+    return window.auditMeasurement.measurePage({ full: false, maxElements: 6_000 }, window.auditMeasurement.elementTools());
   });
 
   values.push({ width: 400, height: 900, profile: null, measurement });
@@ -93,12 +94,12 @@ test("ignored inconclusive axe nodes leave a profile unknown instead of passing"
 test("keyboard focus inside a transparent ancestor is reported as invisible", async ({ page }, testInfo) => {
   await page.setContent('<html lang="en"><head><title>Hidden focus</title></head><body><main><div style="opacity:0"><button data-testid="transparent-focus">Hidden focus</button></div><button data-testid="visible-focus">Visible focus</button><svg data-testid="visible-svg-focus" tabindex="0" width="30" height="30" aria-label="Visible icon"><circle cx="15" cy="15" r="12" /></svg></main></body></html>');
   await page.addScriptTag({ content: browserSource });
-  await page.evaluate(() => window.auditMeasurement.interactionStep({ action: "focus-start" }));
+  await page.evaluate(() => window.auditMeasurement.interactionStep({ action: "focus-start" }, window.auditMeasurement.elementTools()));
   await page.keyboard.press("Tab");
 
   const result = await page.evaluate(() => ({
     active: document.activeElement?.getAttribute("data-testid"),
-    measured: window.auditMeasurement.interactionStep({ action: "focus-measure" }),
+    measured: window.auditMeasurement.interactionStep({ action: "focus-measure" }, window.auditMeasurement.elementTools()),
   }));
 
   const visible = [];
@@ -106,7 +107,7 @@ test("keyboard focus inside a transparent ancestor is reported as invisible", as
   for (const testId of ["visible-focus", "visible-svg-focus"]) {
     await page.keyboard.press("Tab");
 
-    const next = await page.evaluate(() => ({ active: document.activeElement?.getAttribute("data-testid"), measured: window.auditMeasurement.interactionStep({ action: "focus-measure" }) }));
+    const next = await page.evaluate(() => ({ active: document.activeElement?.getAttribute("data-testid"), measured: window.auditMeasurement.interactionStep({ action: "focus-measure" }, window.auditMeasurement.elementTools()) }));
     expect(next.active).toBe(testId);
     expect(next.measured.issues?.some((issue) => issue.variant === "offscreen")).toBe(false);
     visible.push(next);
@@ -114,7 +115,7 @@ test("keyboard focus inside a transparent ancestor is reported as invisible", as
 
   await writeFile(testInfo.outputPath("transparent-focus.json"), JSON.stringify({ ...result, visible }, null, 2));
   await page.screenshot({ path: testInfo.outputPath("transparent-focus.png") });
-  await page.evaluate(() => window.auditMeasurement.interactionStep({ action: "cleanup" }));
+  await page.evaluate(() => window.auditMeasurement.interactionStep({ action: "cleanup" }, window.auditMeasurement.elementTools()));
   expect(result.active).toBe("transparent-focus");
   expect(result.measured.issues).toContainEqual(expect.objectContaining({ kind: "focus-not-visible", variant: "offscreen", element: expect.objectContaining({ testId: "transparent-focus" }) }));
 });
