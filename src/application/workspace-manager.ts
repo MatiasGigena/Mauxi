@@ -193,6 +193,9 @@ export class WorkspaceManager {
           },
           (code, signal) => {
             if (active.closing) return;
+
+            if (active.bridgeTimer) clearTimeout(active.bridgeTimer);
+            active.bridgeTimer = null;
             active.value.status = "failed";
             active.value.statusDetail = `Development server exited ${signal ? `with ${signal}` : `with code ${code ?? "unknown"}`}.`;
             this.emit();
