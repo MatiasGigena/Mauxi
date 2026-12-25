@@ -4,13 +4,14 @@ import { OwnedDevProcess } from "../../src/infrastructure/project/dev-process";
 import { nodeLaunchPlan } from "../support/node-launch-plan";
 
 async function logged(script: string, last: string): Promise<string[]> {
-  const owner = new OwnedDevProcess(() => undefined, () => undefined);
+  const lines: string[] = [];
+  const owner = new OwnedDevProcess(line => lines.push(line), () => undefined);
 
   try {
     owner.start(nodeLaunchPlan(os.tmpdir(), ["-e", script]));
-    await vi.waitFor(() => expect(owner.logs).toContain(last), { timeout: 5_000 });
+    await vi.waitFor(() => expect(lines).toContain(last), { timeout: 5_000 });
 
-    return owner.logs;
+    return lines;
   } finally { await owner.stop(100); }
 }
 

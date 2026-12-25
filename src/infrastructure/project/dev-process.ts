@@ -8,7 +8,6 @@ import type { LaunchPlan } from "../../application/project-contract";
 import { hasErrorCode } from "../error-code";
 import { signalGroup } from "../process-group";
 
-const MAX_LOG_LINES = 400;
 const MAX_LINE_LENGTH = 4_000;
 const ListeningAddress = Type.Object({ port: Type.Number() });
 
@@ -39,13 +38,11 @@ export function environmentForExecutable(executable: string, base: NodeJS.Proces
 export class OwnedDevProcess {
   private child: ChildProcess | null = null;
   private groupId: number | null = null;
-  private readonly lines: string[] = [];
   private readonly pending = { stdout: "", stderr: "" };
 
   constructor(private readonly onLog: (line: string) => void, private readonly onExit: (code: number | null, signal: NodeJS.Signals | null) => void) {}
 
   get pid(): number | null { return this.child?.pid ?? null; }
-  get logs(): string[] { return [...this.lines]; }
 
   start(plan: LaunchPlan, sessionLauncher?: string): void {
     if (this.child || this.groupId) throw new Error("The owned development process is already running.");
@@ -86,11 +83,7 @@ export class OwnedDevProcess {
   }
 
   private addLine(value: string): void {
-    const line = value.slice(0, MAX_LINE_LENGTH);
-    this.lines.push(line);
-
-    if (this.lines.length > MAX_LOG_LINES) this.lines.splice(0, this.lines.length - MAX_LOG_LINES);
-    this.onLog(line);
+    this.onLog(value.slice(0, MAX_LINE_LENGTH));
   }
 
   async stop(timeoutMs = 5_000): Promise<void> {

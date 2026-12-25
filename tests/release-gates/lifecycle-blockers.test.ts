@@ -64,6 +64,6 @@ it("bounds newline-free development logs and still captures subsequent lines", a
     expect(pendingLength()).toBeLessThanOrEqual(4000);
     await vi.waitFor(() => expect(lines).toContain("next"));
     expect(lines[0]).toHaveLength(4000);
-    expect(owner.logs.every(line => line.length <= 4000)).toBe(true);
+    expect(lines.every(line => line.length <= 4000)).toBe(true);
   } finally { await owner.stop(100); await rm(root, { recursive: true, force: true }); }
 });
