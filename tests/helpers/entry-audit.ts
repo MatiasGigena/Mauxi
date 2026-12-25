@@ -5,6 +5,22 @@ import type { AuditFinding, AuditReport } from "../../src/application/audit-cont
 
 declare global { interface Window { lastAuditReport?: AuditReport | null } }
 
+/** Polls until two readings in a row match, such as while the camera flies, and returns the last one. */
+export async function stable<T>(read: () => Promise<T>, timeout = 10_000): Promise<T> {
+  // The first poll runs at once, maybe before a flight's first frame: it only records, so two readings are always 150 ms apart.
+  let last!: T;
+
+  await expect.poll(async () => {
+    const now = await read();
+    const same = JSON.stringify(now) === JSON.stringify(last);
+    last = now;
+
+    return same;
+  }, { intervals: [150], timeout }).toBe(true);
+
+  return last;
+}
+
 /** The canvas audits its start page as soon as it opens and opens the panel itself; resolves once that run has finished. */
 export async function entryAuditSettled(page: Page): Promise<void> {
   await expect(page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: "Re-run", exact: true })).toBeVisible({ timeout: 150_000 });
@@ -17,10 +33,7 @@ export async function showSnapshots(page: Page, timeout = 15_000): Promise<void>
   await expect(offer).toHaveCount(0);
   // The tiles' entrance and the camera's pull-back are over: what a test measures next is the settled sheet.
   await expect(page.locator('[data-testid="canvas"][data-sheet-entering]')).toHaveCount(0, { timeout });
-  let last = "";
-  await expect.poll(async () => { const now = await page.locator('[aria-label="Camera zoom"]').inputValue(); const same = now === last; last = now;
-
-    return same; }, { intervals: [150], timeout }).toBe(true);
+  await stable(() => page.locator('[aria-label="Camera zoom"]').inputValue(), timeout);
 }
 
 /** Opens Mauxi on a fixture route and waits for its entry audit; window.lastAuditReport then holds the newest report. */

@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import path from "node:path";
 import { AUDIT_PROFILES } from "../../src/application/audit-contract";
+import { stable } from "../helpers/entry-audit";
 
 interface EntryLog { states: Array<{ running: boolean; at: number }>; reports: Array<{ at: number; snapshots: string[] }>; streamed: Array<{ at: number; profileId: string }> }
 
@@ -234,10 +235,7 @@ test("the canvas opens on the two live previews while the panel audits, then off
   await expect(offer).toHaveCount(0);
   await expect(page.locator('[data-testid="canvas"][data-sheet-entering]')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator(".snapshot-board[data-state]")).toHaveCount(0);
-  let last = "";
-  await expect.poll(async () => { const now = JSON.stringify((await layout()).boards.map((board) => board.rect)); const same = now === last; last = now;
-
-    return same; }, { intervals: [200], timeout: 10_000 }).toBe(true);
+  await stable(async () => (await layout()).boards.map((board) => board.rect));
   const done = await layout();
   const sheetColumn = await column();
 

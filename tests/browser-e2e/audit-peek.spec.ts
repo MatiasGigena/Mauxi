@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sweepWidths } from "../../src/application/audit-contract";
-import { showSnapshots } from "../helpers/entry-audit";
+import { showSnapshots, stable } from "../helpers/entry-audit";
 import { launch, text } from "../helpers/fake-provider";
 
 const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
@@ -27,25 +27,12 @@ function recordZoom(page: Page, ms: number) {
 }
 
 /** Waits until the camera stops moving and returns its zoom and a tile's screen box. */
-async function settled(page: Page, profileId = "phone-sm") {
-  const read = () => page.evaluate((id) => {
+function settled(page: Page, profileId = "phone-sm") {
+  return stable(() => page.evaluate((id) => {
     const rect = document.querySelector(`.snapshot-board[data-profile-id="${id}"]`)!.getBoundingClientRect();
 
     return { zoom: Number(document.querySelector<HTMLInputElement>('[aria-label="Camera zoom"]')!.value), x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width) };
-  }, profileId);
-
-  // The first poll runs at once, maybe before a flight's first frame: it only records, so two readings are always 150 ms apart.
-  let last: Awaited<ReturnType<typeof read>> | null = null;
-
-  await expect.poll(async () => {
-    const now = await read();
-    const still = JSON.stringify(now) === JSON.stringify(last);
-    last = now;
-
-    return still;
-  }, { intervals: [150], timeout: 10_000 }).toBe(true);
-
-  return last!;
+  }, profileId));
 }
 
 const previewWidth = (page: Page, id: "desktop" | "mobile") => page.locator(`[data-testid="${id}-preview"]`).evaluate((frame) => Number(frame.getAttribute("width")));
