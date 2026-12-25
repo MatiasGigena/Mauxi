@@ -1,10 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, lstat, readFile, realpath, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import type {
   IntegrationPreview,
   LaunchPlan,
@@ -17,7 +15,6 @@ import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
 import { previewIntegrationPlan } from "../instrumentation/plan";
 
-const execFileAsync = promisify(execFile);
 const MAX_MANIFEST_BYTES = 1_048_576;
 export const IGNORED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 
@@ -265,19 +262,6 @@ function detectedPort(command: string, framework: SupportedFramework): number {
   return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : framework === "vite" ? 5173 : 3000;
 }
 
-async function gitStatus(root: string): Promise<{ repository: boolean; dirty: boolean | null }> {
-  try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--untracked-files=normal"], {
-      cwd: root,
-      timeout: 5_000,
-      maxBuffer: 1_048_576,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-    });
-
-    return { repository: true, dirty: stdout.length > 0 };
-  } catch { return { repository: false, dirty: null }; }
-}
-
 async function configurationFingerprint(appRoot: string, projectRoot: string, manager: SupportedPackageManager, framework: SupportedFramework): Promise<string> {
   const lockName = manager === "pnpm" ? "pnpm-lock.yaml" : manager === "yarn" ? "yarn.lock" : "package-lock.json";
 
@@ -340,15 +324,13 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
 
   if (!rootStat.isDirectory()) throw new Error("Choose a project folder, not a file.");
 
-  // git status is a subprocess with a 5 s timeout; start it now so it overlaps the filesystem probes below.
-  const git = gitStatus(canonicalRoot);
   const diagnostics: ProjectDiagnostic[] = [];
   const rootManifestPath = path.join(canonicalRoot, "package.json");
 
   if (!(await isFile(rootManifestPath))) {
     return {
       discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: null,
-      git: await git, plans: [], rememberedPlanId: null,
+      plans: [], rememberedPlanId: null,
       diagnostics: [{ level: "error", code: "missing-manifest", message: "No package.json was found in the selected folder." }],
     };
   }
@@ -469,7 +451,7 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
 
   return {
     discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: rootManifestPath,
-    git: await git, plans,
+    plans,
     rememberedPlanId: plans.some((plan) => plan.id === rememberedPlanId) ? rememberedPlanId : null,
     diagnostics,
   };

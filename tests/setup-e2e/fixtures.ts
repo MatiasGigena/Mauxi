@@ -42,7 +42,7 @@ export function discovery(): ProjectDiscovery {
 
   return {
     discoveryId: "first-discovery", selectedRoot: "/projects/rondo", canonicalRoot: "/projects/rondo", packageJsonPath: "/projects/rondo/package.json",
-    git: { repository: true, dirty: false }, rememberedPlanId: null, diagnostics: [], plans: [vite, {
+    rememberedPlanId: null, diagnostics: [], plans: [vite, {
       ...vite, id: "next-start", label: "storefront — start", appRoot: "/projects/rondo/storefront", framework: "next", packageManager: "pnpm",
       scriptName: "start", scriptCommand: "next dev", commandDisplay: "pnpm run start", origin: "http://127.0.0.1:3000", port: 3000,
       integration: { supported: true, summary: "Next.js client integration.", files: [{ action: "create", path: "instrumentation-client.ts", diff: "+ import './.mauxi/bridge'" }] },

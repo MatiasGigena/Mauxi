@@ -51,7 +51,6 @@ export interface ProjectDiscovery {
   selectedRoot: string;
   canonicalRoot: string;
   packageJsonPath: string | null;
-  git: { repository: boolean; dirty: boolean | null };
   plans: LaunchPlan[];
   rememberedPlanId: string | null;
   diagnostics: ProjectDiagnostic[];

@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { access, chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Type } from "typebox";
@@ -73,29 +73,6 @@ describe("static project discovery", () => {
     const { id } = (await discoverProject(root)).plans[0];
     await writeFile(path.join(root, "next.config.mts"), "export default { reactStrictMode: true };\n");
     expect((await discoverProject(root)).plans[0].id).not.toBe(id);
-  });
-
-  it("does not run a repository-configured FSMonitor hook during discovery", async () => {
-    const root = await temporaryRoot();
-    await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: "vite" }, dependencies: { react: "19", vite: "7" } }));
-    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
-    const sentinel = path.join(root, "fsmonitor-executed");
-    const hook = path.join(root, "fsmonitor.sh");
-    await writeFile(hook, `#!/bin/sh\ntouch ${JSON.stringify(sentinel)}\necho\n`);
-    await chmod(hook, 0o755);
-    await import("node:child_process").then(({ execFile }) => new Promise<void>((resolve, reject) => {
-      execFile("git", ["init", "-q"], { cwd: root }, (error) => error ? reject(error) : resolve());
-    }));
-    await import("node:child_process").then(({ execFile }) => new Promise<void>((resolve, reject) => {
-      execFile("git", ["config", "core.fsmonitor", hook], { cwd: root }, (error) => error ? reject(error) : resolve());
-    }));
-    await import("node:child_process").then(({ execFile }) => new Promise<void>((resolve, reject) => {
-      execFile("git", ["status", "--porcelain"], { cwd: root }, (error) => error ? reject(error) : resolve());
-    }));
-    await expect(access(sentinel)).resolves.toBeUndefined();
-    await rm(sentinel);
-    await discoverProject(root);
-    await expect(access(sentinel)).rejects.toThrow();
   });
 
   it("rejects workspace patterns that resolve through a symlink outside the project", async () => {
