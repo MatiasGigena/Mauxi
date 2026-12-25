@@ -84,9 +84,9 @@ test("provider choice subtitles are hidden regardless of SDK wording", async ({ 
   const { settings, provider } = await openProviders(page);
 
   for (const [title, message] of [
-    ["Amazon Bedrock", "Select Amazon Bedrock authentication method:"],
-    ["Radius", "Sign in to Radius:"],
-    ["Another provider", "Choose how you want to authenticate"],
+    ["Provider 0", "Select Amazon Bedrock authentication method:"],
+    ["Provider 1", "Sign in to Radius:"],
+    ["Provider 2", "Choose how you want to authenticate"],
   ]) {
     await provider.click();
     await expect(page.getByText("Enter your API key", { exact: true })).toBeVisible();
@@ -260,4 +260,18 @@ test("OAuth progress uses the replacement view on a narrow screen and survives a
   await expect(page.locator(".agent-dialog-inline")).toHaveCount(0);
   await expect(settings).toBeVisible();
   await expect(provider).toBeFocused();
+});
+
+test("a login whose button is gone does not hide the agent's next question", async ({ page }) => {
+  await openProviders(page);
+  await page.evaluate(() => { window.mauxi!.agentLogin = () => new Promise(resolve => { window.providerLoginTest!.finishLogin = resolve; }); });
+  await page.getByRole("button", { name: "Provider 0 API key", exact: true }).click();
+  await page.getByRole("button", { name: "Close models and providers" }).click();
+  await expect(page.locator(".provider-list")).toHaveCount(0);
+  await page.evaluate(() => {
+    const state = window.providerLoginTest!;
+    state.finishLogin!();
+    state.emit({ type: "dialog", dialog: { id: "question", kind: "select", title: "Mauxi needs your input", message: "Which database?", options: [{ id: "a", label: "Postgres" }] } });
+  });
+  await expect(page.getByRole("dialog", { name: "Mauxi needs your input" }).getByText("Which database?", { exact: true })).toBeVisible();
 });

@@ -294,7 +294,8 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   const loginFocus = useRef<HTMLElement | null>(null);
   const runFocus = useRef<HTMLElement | null>(null);
   const modelPicker = useRef<HTMLButtonElement>(null);
-  const providerLogin = loginFocus.current !== null;
+  // The host titles every sign-in step with the provider's name.
+  const providerLogin = agent.providers.some((provider) => provider.name === inlineDialog?.title);
   // Disabling the focused control while an action runs can drop focus to the body (browser-dependent); put it back afterwards.
   useLayoutEffect(() => {
     if (busy || loginFocus.current) return;
@@ -305,7 +306,12 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
     (target.isConnected ? target : modelPicker.current)?.focus({ preventScroll: true });
   }, [busy]);
   useLayoutEffect(() => {
-    if (inlineDialog || busy || !loginFocus.current?.isConnected) return;
+    if (inlineDialog || busy || !loginFocus.current) return;
+
+    if (!loginFocus.current.isConnected) { loginFocus.current = null;
+
+    return; }
+
     let frame = 0;
     let attempts = 0;
 
