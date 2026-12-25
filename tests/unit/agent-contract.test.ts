@@ -9,21 +9,13 @@ import { selectionContext } from "../../src/application/agent-contract";
 import type { StoredSelection } from "../../src/application/selection-state";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { selectionCapture } from "../fixtures/selection";
+import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
 
 const temporary: string[] = [];
 const servers: Server[] = [];
 const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Optional(Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) }))) });
 const PROVIDER_CREDENTIAL = /^(AWS_|ANTHROPIC_|GOOGLE_APPLICATION_CREDENTIALS$|CLOUDFLARE_)|_(API_KEY|TOKEN)$/;
-
-interface CompletionChunk {
-  id: string;
-  object: string;
-  created: number;
-  model: string;
-  choices: Array<{ index: number; delta: { role?: string; content?: string; tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }> }; finish_reason: string | null }>;
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-}
 
 beforeEach(() => {
   for (const name of Object.keys(process.env)) if (PROVIDER_CREDENTIAL.test(name)) vi.stubEnv(name, undefined);
@@ -35,15 +27,6 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await new Promise<void>((resolve) => server.close(() => resolve()));
   await Promise.all(temporary.splice(0).map((item) => rm(item, { recursive: true, force: true })));
 });
-
-async function waitFor(predicate: () => boolean, timeout = 6_000): Promise<void> {
-  const started = Date.now();
-
-  while (!predicate()) {
-    if (Date.now() - started > timeout) throw new Error("Timed out waiting for fake provider state");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
 
 function selection(): StoredSelection {
   const capture = selectionCapture("selection-1", "Save");

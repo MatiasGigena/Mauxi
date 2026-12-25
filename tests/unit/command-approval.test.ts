@@ -7,30 +7,16 @@ import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "../../src/application/agent-contract";
 import { executeCommand, PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
+import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
 
 const temporary: string[] = []; const servers: Server[] = [];
 const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) })) });
 
-interface CompletionChunk {
-  id: string;
-  object: string;
-  created: number;
-  model: string;
-  choices: Array<{ index: number; delta: { role?: string; content?: string; tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }> }; finish_reason: string | null }>;
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-}
-
 afterEach(async () => {
   for (const server of servers.splice(0)) await new Promise<void>((resolve) => server.close(() => resolve()));
   await Promise.all(temporary.splice(0).map((item) => rm(item, { recursive: true, force: true })));
 });
-
-async function waitFor(predicate: () => boolean, timeout = 5_000) {
-  const start = Date.now();
-
-  while (!predicate()) { if (Date.now() - start > timeout) throw new Error("Timed out waiting for command agent"); await new Promise((resolve) => setTimeout(resolve, 10)); }
-}
 
 async function missing(file: string) { try { await access(file);
 
