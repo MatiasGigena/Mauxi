@@ -455,14 +455,11 @@ export class ChangeCoordinator {
 
       if (this.store.activeId && this.store.activeId !== id) throw new Error("Another request checkpoint is active.");
       await this.captureBaseline(set);
-      const previousActiveId = this.store.activeId;
       set.state = "active"; set.updatedAt = new Date().toISOString(); this.store.activeId = id;
 
       try { await this.persist(); }
       catch (error) {
-        set.state = "prepared";
-
-        if (previousActiveId) this.store.activeId = previousActiveId; else delete this.store.activeId;
+        set.state = "prepared"; delete this.store.activeId;
         throw error;
       }
     });
@@ -1211,6 +1208,4 @@ export class ChangeCoordinator {
       unexpectedPaths: [...set.unexpectedPaths], coverageWarnings: [...new Set(set.coverageWarnings)], errors: [...set.errors],
     }));
   }
-
-  get hasActive(): boolean { return !!this.store.activeId; }
 }
