@@ -233,6 +233,8 @@ export class PiAgentHost {
   private runStopReason?: string;
   private pendingModelFailure?: AgentMessage;
   private readonly hiddenMessages = new WeakSet<AgentMessage>();
+  /** Ids follow the message itself: compaction shortens the list, so its positions get reused. */
+  private readonly messageIds = new WeakMap<AgentMessage, string>();
   private readonly messageNotices = new WeakMap<AgentMessage, { text: string; replace: boolean }>();
   private workingMessage(): string { return WORKING_MESSAGES[Math.floor(Math.random() * WORKING_MESSAGES.length)]; }
 
@@ -903,10 +905,12 @@ export class PiAgentHost {
 
     if (streaming && !messages.includes(streaming)) messages.push(streaming);
 
-    return messages.flatMap((message, index): AgentMessageView[] => {
+    return messages.flatMap((message): AgentMessageView[] => {
+      const id = this.messageIds.get(message) ?? `${session.sessionId}:${randomUUID()}`;
+      this.messageIds.set(message, id);
       // Host notices explain why a run stopped; they replace a raw abort or follow the last message.
       const notice = this.messageNotices.get(message);
-      const noticeView = notice && { id: `${session.sessionId}:${index}:notice`, role: "assistant" as const, text: notice.text, pending: false, error: true };
+      const noticeView = notice && { id: `${id}:notice`, role: "assistant" as const, text: notice.text, pending: false, error: true };
 
       if (message.role !== "user" && message.role !== "assistant") return noticeView ? [noticeView] : [];
 
@@ -915,7 +919,7 @@ export class PiAgentHost {
       const errorMessage = message.role === "assistant" ? message.errorMessage : undefined;
       const stopReason = message.role === "assistant" ? message.stopReason : undefined;
 
-      if (notice?.replace) return [{ ...noticeView!, id: `${session.sessionId}:${index}` }];
+      if (notice?.replace) return [{ ...noticeView!, id }];
 
       if (!text && !errorMessage && message !== streaming) return noticeView ? [noticeView] : [];
 
@@ -923,7 +927,7 @@ export class PiAgentHost {
       const visibleText = message.role === "user" ? visibleUserText(text) : text;
 
       return [{
-        id: `${session.sessionId}:${message === streaming ? "streaming" : index}`,
+        id: message === streaming ? `${session.sessionId}:streaming` : id,
         role: message.role,
         text: visibleText || (stopReason === "aborted" ? "Stopped before a response." : errorMessage) || (message === streaming ? "" : "No response text"),
         pending: message === streaming,
