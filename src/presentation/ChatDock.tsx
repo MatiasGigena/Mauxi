@@ -178,7 +178,8 @@ function ModelSelect({ agent, busy, onSelect, children }: {
       const now = Date.now();
       const text = (now - typeahead.current.time < 700 ? typeahead.current.text : "") + event.key.toLowerCase();
       const prefix = [...text].every(char => char === text[0]) ? text[0] : text;
-      const candidates = options.map((_, offset) => (activeIndex + offset + 1) % options.length);
+      const start = open ? activeIndex : options.findIndex(model => model.key === agent.selectedModel);
+      const candidates = options.map((_, offset) => (start + offset + 1) % options.length);
       const index = candidates.find(index => options[index].name.toLowerCase().startsWith(prefix) || options[index].id.toLowerCase().startsWith(prefix));
 
       if (!open) setExpanded(true, true, index);

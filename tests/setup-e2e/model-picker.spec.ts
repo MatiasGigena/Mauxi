@@ -208,3 +208,20 @@ for (const { key, expected } of [{ key: "Home", expected: "Alpha" }, { key: "End
     await expect(picker).toHaveAttribute("aria-expanded", "false");
   });
 }
+
+test("typing on the closed model picker skips the selected model", async ({ page }) => {
+  await mockDesktop(page);
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
+  await (await setupTest(page)).evaluate(state => {
+    const snapshot: AgentSnapshot = {
+      ready: true, workspaceId: "test-workspace", providers: [{ id: "fake", name: "Fake", authenticated: true, authMethods: [] }],
+      models: ["GPT-4", "GPT-5"].map(name => ({ key: `fake/${name}`, provider: "fake", id: name, name, available: true, supportsImages: true, thinkingLevels: ["off"] })),
+      selectedModel: "fake/GPT-5", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
+    };
+
+    state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));
+  });
+  await page.getByRole("button", { name: "Models & providers", exact: true }).click();
+  await page.getByRole("combobox", { name: "Model", exact: true }).press("g");
+  await expect(page.getByRole("option", { name: "GPT-4 (Fake)", exact: true })).toHaveAttribute("data-active", "true");
+});
