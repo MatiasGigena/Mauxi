@@ -48,16 +48,7 @@ export class WorkspaceStore {
     } catch { return null; }
   }
   async rememberedPlan(root: string): Promise<string | null> { return (await this.read(root))?.planId ?? null; }
-  async canvas(root: string): Promise<CanvasState | null> {
-    const canvas = (await this.read(root))?.canvas;
-
-    return isCanvasState(canvas) ? this.currentCanvas(canvas) : null;
-  }
-  private currentCanvas(canvas: CanvasState): CanvasState {
-    const { version, camera, boards, linked, focus, ignoredFindings } = structuredClone(canvas);
-
-    return { version, camera, boards, linked, focus, ignoredFindings };
-  }
+  async canvas(root: string): Promise<CanvasState | null> { return (await this.read(root))?.canvas ?? null; }
   private update(root: string, change: (current: RememberedWorkspace | null) => RememberedWorkspace): Promise<void> {
     const write = this.writes.catch(() => undefined).then(async () => {
       await mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -72,7 +63,7 @@ export class WorkspaceStore {
     return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId }));
   }
   async saveCanvas(root: string, canvas: CanvasState): Promise<void> {
-    const snapshot = this.currentCanvas(canvas);
+    const snapshot = structuredClone(canvas);
 
     return this.update(root, (current) => {
       if (!current) throw new Error("Workspace has not been confirmed");

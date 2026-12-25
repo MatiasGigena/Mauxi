@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { defaultCanvas, fitCamera, isCanvasState, MAX_ZOOM, MIN_ZOOM, unfocus, zoomAt } from "../../src/application/canvas-state";
@@ -100,12 +100,6 @@ it("persists layout through the existing workspace record without losing the pla
   const files = await readdir(directory); expect(files).toHaveLength(1);
   const saved = JSON.parse(await readFile(path.join(directory, files[0]), "utf8"));
   expect(saved).toMatchObject({ version: 1, planId: "plan-b", canvas: layout });
-  saved.canvas.chatHeight = 208;
-  await writeFile(path.join(directory, files[0]), JSON.stringify(saved));
-  const restored = (await store.canvas("/project"))!;
-  expect(restored).toEqual(layout); expect(restored).not.toHaveProperty("chatHeight");
-  await store.saveCanvas("/project", restored);
-  expect(JSON.parse(await readFile(path.join(directory, files[0]), "utf8")).canvas).not.toHaveProperty("chatHeight");
   await rm(directory, { recursive: true, force: true });
 });
 
