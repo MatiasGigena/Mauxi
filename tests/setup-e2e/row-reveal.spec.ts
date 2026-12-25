@@ -75,6 +75,10 @@ test("keyboard reveals are immediate and reduced motion has no label translation
     await expect(text).toHaveCSS("opacity", "1");
     await expect(text).toHaveCSS("transition-duration", "0s");
     await expect(text).toHaveCSS("transform", "none");
+    await page.mouse.down();
+    await expect(page.locator(`${selector} .row-link`)).toHaveCSS("transform", "none");
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
   }
 });
 
