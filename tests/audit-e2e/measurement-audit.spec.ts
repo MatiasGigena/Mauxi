@@ -43,14 +43,13 @@ async function samples(page: Page, html: string, axe = false): Promise<AuditSamp
       const measurement = api.measurePage({ full: true, maxElements: 6_000, targets }, api.elementTools());
 
       return { measurement, run, targets };
-    }, { axe, options: { rules: AXE_RULES, maxNodes: 8, maxResults: 64, timeoutMs: 10_000, ignoredIncomplete: AXE_IGNORED_INCOMPLETE } });
+    }, { axe, options: { rules: AXE_RULES, maxNodes: 8, timeoutMs: 10_000, ignoredIncomplete: AXE_IGNORED_INCOMPLETE } });
 
     const sample: AuditSample = { width: profile.width, height: profile.height, profile, measurement: measured.measurement };
 
     if (measured.run) {
       sample.axe = measured.run.results.map((rule) => ({ ...rule, nodes: rule.nodes.map((node) => ({ ...node, element: measured.measurement.targets?.[measured.targets.indexOf(node.target)] ?? null })) }));
       sample.axeIgnored = measured.run.ignored;
-      sample.axeOverLimit = measured.run.overLimit;
     }
 
     result.push(sample);
