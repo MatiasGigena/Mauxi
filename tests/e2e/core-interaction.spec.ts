@@ -38,19 +38,6 @@ async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
   expect(await mobile.locator("body").evaluate(() => innerHeight)).toBe(844);
   await page.getByLabel("Camera zoom").fill("0.7");
   await expect.poll(async () => (await page.getByTestId("desktop-preview").boundingBox())!.width).toBe(1008);
-  const artboard = page.locator('[data-preview-id="desktop"]');
-  const header = artboard.locator(".artboard-header");
-  const beforeDrag = await artboard.boundingBox();
-  const headerBounds = await header.boundingBox();
-
-  if (!beforeDrag || !headerBounds) throw new Error("Desktop artboard is not visible");
-  await page.mouse.move(headerBounds.x + 80, headerBounds.y + 18);
-  await page.mouse.down();
-  await page.mouse.move(headerBounds.x + 112, headerBounds.y + 42);
-  await page.mouse.up();
-  const afterDrag = await artboard.boundingBox();
-  expect(afterDrag!.x - beforeDrag.x).toBeCloseTo(32, 0);
-  expect(afterDrag!.y - beforeDrag.y).toBeCloseTo(24, 0);
   expect(await desktop.locator("body").evaluate(() => innerWidth)).toBe(1440);
   expect(await mobile.locator("body").evaluate(() => innerWidth)).toBe(390);
 

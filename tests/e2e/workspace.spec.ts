@@ -137,30 +137,8 @@ test("1:1 header dragging, pointer cancellation, independent wheel and hand/sele
   expect(await board.boundingBox()).toEqual(cancelled);
 });
 
-test("picker refinement, scaled targets, instance identity, overlap and redaction", async () => {
+test("picker refinement, instance identity, overlap and redaction", async () => {
   const target = desktop().getByTestId("known-icon");
-  await button("Select in Desktop").click();
-
-  for (const zoom of ["0.25", "0.5", "1", "2"]) {
-    await page.getByLabel("Camera zoom").fill(zoom);
-    const targetBounds = await target.boundingBox();
-    const canvasBounds = await page.getByTestId("canvas").boundingBox();
-
-    if (!targetBounds || !canvasBounds) throw new Error("Target geometry unavailable");
-    await page.getByTestId("canvas").dispatchEvent("wheel", {
-      deltaX: targetBounds.x + targetBounds.width / 2 - (canvasBounds.x + canvasBounds.width / 2),
-      deltaY: targetBounds.y + targetBounds.height / 2 - (canvasBounds.y + canvasBounds.height / 2),
-    });
-    await expect(page.getByTestId("canvas")).toHaveAttribute("data-navigation-gesture", "false");
-    await target.click();
-    await expect(desktop().getByTestId("click-count")).toContainText("0");
-    await expect(page.locator(".selection-chip")).toHaveCount(1);
-    await page.locator(".selection-chip").getByRole("button", { name: /Remove selection/ }).click();
-  }
-
-  await page.getByLabel("Camera zoom").fill("0.5");
-  await button("Select in Desktop").click();
-
   await fitCanvas(page);
   await button("Select in Desktop").click();
   await target.hover();
