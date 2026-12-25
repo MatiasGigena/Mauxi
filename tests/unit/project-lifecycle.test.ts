@@ -230,6 +230,8 @@ describe("ownership and source boundaries", () => {
     await mkdir(path.join(root, "other"));
     await writeFile(path.join(root, "other", "App.tsx"), "export const Other = () => null;\n");
     expect(await resolveWorkspaceSource(root, "App.tsx")).toBeNull();
+    await writeFile(path.join(root, "src", "[...slug].tsx"), "export default () => <main />;\n");
+    expect(await resolveWorkspaceSource(root, "src/[...slug].tsx", 1, 22, { tag: "main", testIds: [] })).toMatchObject({ filePath: "src/[...slug].tsx", lineNumber: 1 });
   });
 });
 

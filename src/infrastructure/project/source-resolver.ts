@@ -99,7 +99,7 @@ export async function resolveWorkspaceSource(
 
   const basename = path.basename(normalizedHint);
 
-  if (!/^[\w.@()-]+\.(tsx?|jsx?)$/.test(basename)) return null;
+  if (!/^[\w.@()[\]-]+\.(tsx?|jsx?)$/.test(basename)) return null;
   let visited = 0;
 
   async function walk(directory: string): Promise<void> {
