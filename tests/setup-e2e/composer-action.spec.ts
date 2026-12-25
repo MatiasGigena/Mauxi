@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { settled, startFakeAgent } from "./fixtures";
+import { settled } from "../helpers/workspace-controls";
+import { startFakeAgent } from "./fixtures";
 
 interface ComposerActionTest {
   stops: number;

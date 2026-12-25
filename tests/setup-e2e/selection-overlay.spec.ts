@@ -1,10 +1,10 @@
 import { toggleRoutes } from "../helpers/workspace-controls";
 import { expect, test, type Page, type FrameLocator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
+import type { AgentSendRequest } from "../../src/application/agent-contract";
 import type { BrowserState } from "../../src/application/browser-contract";
 import type { BridgeToShellMessage } from "../../src/application/preview-contract";
-import { mockDesktop, setupTest } from "./fixtures";
+import { idleAgent, mockDesktop, setupTest } from "./fixtures";
 
 type CaptureChrome = { hover: boolean; markers: boolean };
 
@@ -104,15 +104,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.locator(".bridge-ready")).toHaveCount(2);
-  await (await setupTest(page)).evaluate(state => {
-    const snapshot: AgentSnapshot = {
-      ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
-      models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
-      selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
-    };
-
-    state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));
-  });
+  await (await setupTest(page)).evaluate((state, snapshot) => state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot })), idleAgent);
 });
 
 test("picker cursor overrides button, link and nested SVG cursors and restores page styles on exit", async ({ page }) => {

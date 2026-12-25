@@ -137,20 +137,23 @@ export async function mockDesktop(page: Page) {
   await page.locator(".project-setup").waitFor();
 }
 
+/** An idle agent with one selected model and no messages. */
+export const idleAgent: AgentSnapshot = {
+  ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
+  models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
+  selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
+};
+
 /** Opens the workspace with one selected model and an agent whose snapshots and send results the test drives. */
 export async function startFakeAgent(page: Page) {
   await mockDesktop(page);
   await page.getByRole("button", { name: "Start project", exact: true }).click();
   await page.locator(".chat-dock").waitFor();
-  await page.evaluate(() => {
+  await page.evaluate(agentSnapshot => {
     const setup = window.setupTest!;
 
     const agent: FakeAgent = {
-      agentSnapshot: {
-        ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
-        models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
-        selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
-      },
+      agentSnapshot,
       emit: () => setup.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot: { ...agent.agentSnapshot } })),
       sent: [],
       sendMode: "accept",
@@ -177,12 +180,5 @@ export async function startFakeAgent(page: Page) {
     };
 
     agent.emit();
-  });
-}
-
-/** Waits for every finite animation under `selector` to finish. */
-export async function settled(page: Page, selector: string) {
-  await page.locator(selector).evaluate(async node => {
-    await Promise.all(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
-  });
+  }, idleAgent);
 }

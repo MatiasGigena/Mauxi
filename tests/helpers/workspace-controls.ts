@@ -57,6 +57,13 @@ export async function expectRoutes(page: Page, linked: boolean, preview: "Deskto
   await dialog.getByRole("button", { name: "Close actions" }).click();
 }
 
+/** Waits for every finite animation under `selector` to finish. */
+export async function settled(page: Page, selector: string) {
+  await page.locator(selector).evaluate(async node => {
+    await Promise.all(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
+  });
+}
+
 /** Turns on Select in one preview and clicks its known target through the scaled frame; Select stays on. */
 export async function selectKnownTarget(page: Page, preview: "Desktop" | "Mobile", chips: number) {
   const testId = `${preview.toLowerCase()}-preview`;

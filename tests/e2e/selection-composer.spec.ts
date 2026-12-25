@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BRIDGE_PROTOCOL } from "../../src/application/preview-contract";
 import { selectionCapture } from "../fixtures/selection";
+import { settled } from "../helpers/workspace-controls";
 
 async function attach(page: Page, key: string, interaction: "pointer" | "keyboard" = "pointer") {
   await page.evaluate(({ capture, protocol, interaction }) => {
@@ -8,12 +9,6 @@ async function attach(page: Page, key: string, interaction: "pointer" | "keyboar
     const session = new URL(frame.src).searchParams.get("mauxiSession")!;
     window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, origin: "http://127.0.0.1:45173", data: { protocol, session, generation: "generation-1", kind: "selection", interaction, capture } }));
   }, { capture: selectionCapture(key, `Selected ${key}`), protocol: BRIDGE_PROTOCOL, interaction });
-}
-
-async function finishMotion(page: Page) {
-  await page.locator('.chat-dock').evaluate(async node => {
-    await Promise.allSettled(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished));
-  });
 }
 
 declare global { interface Window { animatedProperties?: string[] } }
@@ -56,17 +51,17 @@ test('minimal badges enter/exit, resize the surface without scaling text, and ha
   expect(animatedProperties).toContain('transform');
   expect(animatedProperties).not.toContain('height');
   expect(animatedProperties).not.toContain('width');
-  await finishMotion(page);
+  await settled(page, '.chat-dock');
   await attach(page, 'two');
   await active(page).filter({ hasText: 'Selected one' }).getByRole('button').click();
   await attach(page, 'one');
-  await finishMotion(page);
+  await settled(page, '.chat-dock');
   await expect(active(page)).toHaveCount(2);
   await expect(page.locator('.selection-ghost')).toHaveCount(0);
   await expect(page.getByLabel('Message', { exact: true })).toHaveValue('Keep my draft.');
   await active(page).first().getByRole('button').click();
   await active(page).first().getByRole('button').click();
-  await finishMotion(page);
+  await settled(page, '.chat-dock');
   await expect(active(page)).toHaveCount(0);
   await expect(page.locator('.selection-ghost')).toHaveCount(0);
   expect((await dock.boundingBox())!.height).toBeCloseTo(initialHeight, 0);
@@ -75,7 +70,7 @@ test('minimal badges enter/exit, resize the surface without scaling text, and ha
 for (const remaining of [0, 1]) test(`deleted badge stays invisible at exit completion with ${remaining} remaining`, async ({ page }) => {
   if (remaining) await attach(page, 'keep');
   await attach(page, 'remove');
-  await finishMotion(page);
+  await settled(page, '.chat-dock');
   await page.evaluate(() => {
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
