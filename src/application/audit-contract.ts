@@ -19,7 +19,6 @@ export const AuditElementSchema = Type.Object({
 });
 
 const ScrollerSchema = Type.Object({
-  overflowX: text(16),
   intentional: Type.Boolean(),
   signals: Type.Array(text(64), { maxItems: 12 }),
   keyboard: Type.Boolean(),
@@ -41,14 +40,11 @@ const PageIssueSchema = Type.Object({
 export const PAGE_ISSUE_LIMIT = 160;
 
 export const PageMeasurementSchema = Type.Object({
-  url: text(4_096),
-  viewport: Type.Object({ width: finite, height: finite }),
   documentHeight: finite,
   pageOverflowPx: finite,
   pageClipsX: Type.Boolean(),
   viewportMeta: Type.Object({ present: Type.Boolean(), content: text(512), deviceWidth: Type.Boolean(), zoomBlocked: Type.Boolean() }),
   issues: Type.Array(PageIssueSchema, { maxItems: PAGE_ISSUE_LIMIT }),
-  visited: Type.Integer({ minimum: 0, maximum: 1_000_000 }),
   truncated: Type.Boolean(),
   /** Elements for MeasureOptions.targets, in order; null when a selector no longer matches. */
   targets: Type.Optional(Type.Array(Type.Union([Type.Null(), AuditElementSchema]), { maxItems: 200 })),
@@ -211,8 +207,6 @@ export interface AuditProgress { phase: "loading" | "sweep" | "profiles" | "inte
 /** Where a site audit is: the zero-based page index of the batch and its route. */
 export interface AuditSiteStep { index: number; total: number; route: string }
 
-export interface AuditRunRequest { workspaceId?: string; route: string }
-
 /** The compact form attached to agent requests: no images or marker geometry. */
 export interface AuditFindingContext {
   id: string;
@@ -266,7 +260,6 @@ export function formatRanges(ranges: Array<[number, number]>): string {
 }
 
 export const PageLinksSchema = Type.Object({
-  url: text(4_096),
   links: Type.Array(Type.Object({ href: text(4_096), download: Type.Boolean() }), { maxItems: 400 }),
   total: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
 });
@@ -286,8 +279,6 @@ export interface RouteDiscovery {
   routes: DiscoveredRoute[];
   /** Same-origin links that were left out, with the reason. */
   excluded: ExcludedRoute[];
-  external: number;
-  pagesVisited: number;
   truncated: boolean;
 }
 

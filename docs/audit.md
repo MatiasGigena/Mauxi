@@ -53,7 +53,7 @@ Discovery only follows links a visitor could open with a plain GET, and only on 
 
 | Link | Handling | Failure it prevents |
 | --- | --- | --- |
-| Other origins, protocol-relative `//host`, `mailto:`, `tel:`, `javascript:`, `data:`, `blob:` | Ignored and only counted | Auditing someone else's site or running script URLs |
+| Other origins, protocol-relative `//host`, `mailto:`, `tel:`, `javascript:`, `data:`, `blob:` | Ignored | Auditing someone else's site or running script URLs |
 | Authentication, API, action and callback paths (`/api/…`, `/auth/…`, `logout`, `callback`, `checkout`, `delete`, `unsubscribe`, …) and sensitive query keys (`token`, `code`, `state`, …) | Skipped with a reason; the same policy as [route linking](workspace.md#routes) | Signing the user out, consuming one-time codes or triggering actions just by loading a URL |
 | Links with a `download` attribute | Skipped | Writing files instead of rendering a page |
 | Files that are not pages (`.pdf`, `.zip`, images, `.json`, `.xml`, `.txt`, `.csv`, …) | Skipped | Measuring a file viewer, or downloading |

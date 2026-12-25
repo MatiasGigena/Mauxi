@@ -313,8 +313,8 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     const keyboard = [element, ...element.querySelectorAll(`${native},[tabindex]`)].some(tabbable);
     const named = !!(element.getAttribute("aria-label") || element.getAttribute("aria-labelledby") || element.getAttribute("title"));
 
-    if (scrollable) push({ kind: "scroller", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { overflowX: entry.style.overflowX, intentional, signals, keyboard, named, role }, detail: `Scrolls ${round(element.scrollWidth - element.clientWidth)}px horizontally.` });
-    else if (!intentional && (ownText(element) || items.some((child) => child.getBoundingClientRect().right > entry.rect.right + 1 && meaningful(child)))) push({ kind: "hidden-overflow", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { overflowX: entry.style.overflowX, intentional, signals, keyboard, named, role }, detail: `overflow-x: ${entry.style.overflowX} hides ${round(element.scrollWidth - element.clientWidth)}px of content.` });
+    if (scrollable) push({ kind: "scroller", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { intentional, signals, keyboard, named, role }, detail: `Scrolls ${round(element.scrollWidth - element.clientWidth)}px horizontally.` });
+    else if (!intentional && (ownText(element) || items.some((child) => child.getBoundingClientRect().right > entry.rect.right + 1 && meaningful(child)))) push({ kind: "hidden-overflow", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { intentional, signals, keyboard, named, role }, detail: `overflow-x: ${entry.style.overflowX} hides ${round(element.scrollWidth - element.clientWidth)}px of content.` });
   }
 
   if (options.full) {
@@ -396,5 +396,5 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     } catch { return null; }
   });
 
-  return { url: clip(location.href, 4_096), viewport: { width: viewportWidth, height: viewportHeight }, documentHeight: Math.max(scrolling.scrollHeight, body?.scrollHeight ?? 0), pageOverflowPx: round(pageOverflowPx), pageClipsX, viewportMeta, issues, visited, truncated, targets };
+  return { documentHeight: Math.max(scrolling.scrollHeight, body?.scrollHeight ?? 0), pageOverflowPx: round(pageOverflowPx), pageClipsX, viewportMeta, issues, truncated, targets };
 }

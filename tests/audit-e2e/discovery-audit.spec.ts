@@ -47,7 +47,7 @@ test("plain page links remain discoverable when the same route also has a downlo
     const results: RouteDiscovery[] = [];
 
     for (const route of ["/download-first", "/plain-first"]) {
-      results.push(await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: origin + route, route, origin, depth: 2 }));
+      results.push(await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: origin + route, origin, depth: 2 }));
     }
 
     await writeFile(testInfo.outputPath("discovery.json"), JSON.stringify({ requests, results }, null, 2));

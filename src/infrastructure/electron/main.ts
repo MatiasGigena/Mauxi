@@ -775,7 +775,7 @@ function registerIpc(): void {
 
     if (siteRun) throw new Error("An audit is already running.");
 
-    return unlessClosed(() => auditScanner.discover({ url: new URL(input.route, base.origin).href, route: input.route, origin: base.origin, depth: 2 }));
+    return unlessClosed(() => auditScanner.discover({ url: new URL(input.route, base.origin).href, origin: base.origin, depth: 2 }));
   });
 
   ipcMain.handle("mauxi:audit-site", async (event, input) => {

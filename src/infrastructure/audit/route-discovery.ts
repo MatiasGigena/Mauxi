@@ -3,14 +3,14 @@ import { isPageLinks, type DiscoveredRoute, type PageLinks, type RouteDiscovery 
 import { linkVerdict, SITE_ROUTE_LIMIT } from "../../application/audit-site";
 import type { Fence } from "./navigation-fence";
 
-export const LINKS_PER_PAGE = 400;
+const LINKS_PER_PAGE = 400;
 const PAGE_LIMIT_MS = 10_000;
 
 /**
  * Runs inside the page: reads the resolved targets of plain links. Serialized with Function.prototype.toString,
  * so it must not reference anything outside its own body.
  */
-export function collectLinks(limit: number): PageLinks {
+function collectLinks(limit: number): PageLinks {
   const anchors = Array.from(document.querySelectorAll("a[href], area[href]"));
   const links: PageLinks["links"] = [];
 
@@ -22,13 +22,13 @@ export function collectLinks(limit: number): PageLinks {
     if (anchor.href.length <= 4_096) links.push({ href: anchor.href, download: anchor.hasAttribute("download") });
   }
 
-  return { url: location.href.slice(0, 4_096), links, total: anchors.length };
+  return { links, total: anchors.length };
 }
 
 const COLLECT = `(${collectLinks.toString()})(${LINKS_PER_PAGE})`;
 const SETTLE = `Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise(r => setTimeout(r, 1500))]).then(() => new Promise(r => setTimeout(r, 250)))`;
 
-export interface DiscoveryRequest { url: string; route: string; origin: string; depth: number }
+export interface DiscoveryRequest { url: string; origin: string; depth: number }
 
 function within<T>(work: Promise<T>, ms: number, signal: AbortSignal, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,7 +55,7 @@ export async function discoverRoutes(window: BrowserWindow, request: DiscoveryRe
   const found = new Map<string, DiscoveredRoute>([[startRoute, { route: startRoute, depth: 0, from: null }]]);
   const excluded = new Map<string, string>();
   const queue = [startRoute];
-  let external = 0; let visited = 0; let truncated = false;
+  let truncated = false;
 
   for (let index = 0; index < queue.length; index++) {
     const route = queue[index];
@@ -93,14 +93,12 @@ export async function discoverRoutes(window: BrowserWindow, request: DiscoveryRe
       continue;
     }
 
-    visited++;
-
     if (links.total > links.links.length) truncated = true;
 
     for (const link of links.links) {
       const verdict = linkVerdict(link.href, request.origin, link.download);
 
-      if (verdict.route === null) { external++; continue; }
+      if (verdict.route === null) continue;
 
       // A download attribute excludes that link, not a later ordinary link to the same page.
       if (found.has(verdict.route) || excluded.has(verdict.route) && excluded.get(verdict.route) !== "Download link") continue;
@@ -115,5 +113,5 @@ export async function discoverRoutes(window: BrowserWindow, request: DiscoveryRe
     }
   }
 
-  return { start: startRoute, routes: [...found.values()], excluded: [...excluded].map(([route, reason]) => ({ route, reason })).slice(0, 60), external, pagesVisited: visited, truncated };
+  return { start: startRoute, routes: [...found.values()], excluded: [...excluded].map(([route, reason]) => ({ route, reason })).slice(0, 60), truncated };
 }
