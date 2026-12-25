@@ -4,6 +4,7 @@ import { mkdir, open, readFile, readdir, rename, writeFile } from "node:fs/promi
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { hasErrorCode } from "../error-code";
 
 export type TransactionState = "planned" | "applying" | "applied" | "cleaning" | "clean" | "conflicted";
 
@@ -137,7 +138,8 @@ export class JournalStore {
   async list(): Promise<InstrumentationJournal[]> {
     let names: string[];
 
-    try { names = await readdir(this.directory); } catch { return []; }
+    try { names = await readdir(this.directory); }
+    catch (error) { if (hasErrorCode(error, "ENOENT")) return []; throw error; }
 
     const files = names.filter((entry) => entry.endsWith(".json")).sort();
     const read = await Promise.allSettled(files.map((name) => readJournal(path.join(this.directory, name))));
