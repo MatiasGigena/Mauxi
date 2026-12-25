@@ -102,7 +102,6 @@ describe("static project discovery", () => {
     await symlink(path.join(outside, "apps"), path.join(root, "linked"), "dir");
     const result = await discoverProject(root);
     expect(result.plans).toHaveLength(0);
-    expect(result.plans.every((plan) => plan.appRoot.startsWith(`${root}${path.sep}`))).toBe(true);
   });
 
   it("surfaces ambiguous workspace app roots instead of guessing", async () => {
