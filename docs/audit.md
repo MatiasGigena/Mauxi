@@ -189,7 +189,7 @@ Findings that a re-run no longer reports stay on their tiles as dashed green gho
 
 **Fix with agent** attaches the finding to the chat. Send it alone to use the default instruction, or add your own. The request carries a compact description of each finding: criterion, width ranges, element, source, measurement and fix direction. Snapshots and geometry are not sent.
 
-The agent has a `responsive_audit` tool that re-runs the same audit for a route (by default the route last audited or opened, or `/`), at most four times per request. See [agent tools](agent.md#responsive_audit) for its parameters and results. Every run, including the agent's, updates the panel; attachments that a newer run no longer reports are removed from the chat. The agent is told to prefer fluid fixes that hold across the whole width range, to keep intentional scrollers scrolling, and to confirm its fix with `responsive_audit`. Passing `routes` (up to 12) instead of `route` runs a site audit in one call that counts as one of the four; it returns per-page counts and bug widths, and refuses authentication, API, action and callback routes like the panel does. The panel then shows the **All pages** summary. The agent is told to use it when a fix touches layout shared by several pages.
+The agent has a [`responsive_audit` tool](agent.md#responsive_audit) that re-runs the same audit for one route or a batch of routes, at most four times per request, and is told to confirm its fix with it. Every run, including the agent's, updates the panel; attachments that a newer run no longer reports are removed from the chat.
 
 ## How it can fail
 
@@ -221,5 +221,4 @@ Audits work on `next dev` with Webpack or Turbopack. The end-to-end suites exerc
 - Text resize (1.4.4) is covered through zoom-equivalent widths and the viewport meta check, not browser text-only zoom.
 - Orientation (1.3.4) is not checked automatically.
 - axe-core checks the top document only: iframes are not checked, and elements inside shadow roots are reported by their axe selector without an element, source or marker.
-- axe-core does not run at the text-spacing and 400% zoom profiles, which repeat the 320 and 1280 px layouts.
 - Snapshots are captured up to 2,400 px tall; markers below that are listed in the panel only.
