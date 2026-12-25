@@ -167,8 +167,6 @@
 .workspace .model-picker:active:not(:disabled) { background: transparent; box-shadow: none; transform: scale(.97); }
 .model-picker:focus-visible { outline-color: var(--accent); }
 .send-actions { display: flex; align-items: center; gap: 12px; flex: none; }
-.composer .primary.send-action { display: inline-flex; gap: 0; }
-.composer .send-action-content { display: block; position: relative; }
 .composer .send-action-state { position: absolute; inset: 0; display: inline-flex; align-items: center; justify-content: center; gap: 9px; pointer-events: none; opacity: 0; transform: translateY(4px) scale(.97); transition: opacity 100ms cubic-bezier(.23,1,.32,1), transform 100ms cubic-bezier(.23,1,.32,1); }
 .composer .send-action-state[data-active=true] { position: relative; opacity: 1; transform: none; transition-duration: 160ms; }
 .composer .send-action-state svg { flex: none; }
