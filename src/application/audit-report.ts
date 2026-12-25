@@ -202,28 +202,20 @@ export function buildReport(input: {
     });
   }
 
-  for (const sample of samples.filter((item) => item.profile?.textSpacing)) {
-    const baseline = fullBase.find((item) => item.width === sample.width && item.profile && !item.profile.textSpacing);
+  const spacingClipped = samples.filter((item) => item.profile?.textSpacing).flatMap((sample) => {
+    const baseline = fullBase.find((item) => item.width === sample.width);
     const before = new Set((baseline?.measurement.issues ?? []).filter((issue) => issue.kind === "text-clipped").map((issue) => elementKey(issue.element)));
-    const fresh = occurrences("text-clipped", [sample]).filter((item) => !before.has(elementKey(item.issue.element)));
 
-    for (const items of group(fresh, (item) => elementKey(item.issue.element)).values()) {
-      const existing = findings.find((finding) => finding.kind === "text-spacing-clipped" && finding.element && elementKey(finding.element) === elementKey(items[0].issue.element));
+    return occurrences("text-clipped", [sample]).filter((item) => !before.has(elementKey(item.issue.element)));
+  });
 
-      if (existing) {
-        existing.ranges = widthRanges([...existing.ranges.flat(), sample.width], [...scanned, sample.width]);
-        existing.profiles = [...new Set([...existing.profiles, sample.profile!.id])];
-        existing.markers = [...existing.markers, ...markers(items, snapshotProfiles)];
-        continue;
-      }
-
-      add("text-spacing-clipped", items, {
-        title: "Text clipped when users increase text spacing",
-        detail: `${items[0].issue.detail ?? ""} Only with WCAG text spacing applied (taller lines, wider letters, words and paragraphs).`.trim(),
-        fixHint: "Use min-height instead of fixed heights, and avoid overflow: hidden around text.",
-        criterion: TEXT_SPACING, severity: "serious", classification: "bug",
-      });
-    }
+  for (const items of group(spacingClipped, (item) => elementKey(item.issue.element)).values()) {
+    add("text-spacing-clipped", items, {
+      title: "Text clipped when users increase text spacing",
+      detail: `${items[0].issue.detail ?? ""} Only with WCAG text spacing applied (taller lines, wider letters, words and paragraphs).`.trim(),
+      fixHint: "Use min-height instead of fixed heights, and avoid overflow: hidden around text.",
+      criterion: TEXT_SPACING, severity: "serious", classification: "bug",
+    });
   }
 
   // Target size and sticky coverage come from the full-check profiles.
