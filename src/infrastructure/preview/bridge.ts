@@ -56,7 +56,7 @@ function readPreviousBootstrap(): PreviousBootstrap {
 const params = new URLSearchParams(location.search);
 const previous = readPreviousBootstrap();
 const session = params.get("mauxiSession") ?? previous.session;
-const expectedParent = params.get("mauxiParent") ?? previous.parent ?? "null";
+const expectedParent = params.get("mauxiParent") ?? previous.parent;
 let navigationId = previous.navigationId;
 let unsafeRoute = previous.unsafeRoute;
 let lastSubmit: Event | null = null;
@@ -95,8 +95,8 @@ pickerCursorStyle.dataset.mauxiOverlay = "true";
 pickerCursorStyle.textContent = "html:root, html:root * { cursor: crosshair !important; }";
 
 function send(message: OutgoingMessage<BridgeToShellMessage>): void {
-  if (!session || window.parent === window) return;
-  window.parent.postMessage({ protocol: BRIDGE_PROTOCOL, session, generation, ...message }, expectedParent === "null" ? "*" : expectedParent);
+  if (!session || !expectedParent || window.parent === window) return;
+  window.parent.postMessage({ protocol: BRIDGE_PROTOCOL, session, generation, ...message }, expectedParent);
 }
 
 const SENSITIVE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
