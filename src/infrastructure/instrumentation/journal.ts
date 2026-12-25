@@ -81,12 +81,8 @@ const JournalSchema = Type.Object({
   })),
 });
 
-const JournalIdentitySchema = Type.Object({ version: Type.Literal(1), transactionId: Type.String() });
-
-async function readJournal(file: string): Promise<InstrumentationJournal | undefined> {
+async function readJournal(file: string): Promise<InstrumentationJournal> {
   const value: unknown = JSON.parse(await readFile(file, "utf8"));
-
-  if (!Value.Check(JournalIdentitySchema, value)) return undefined;
 
   if (!Value.Check(JournalSchema, value)) throw new Error(`Invalid recovery record ${file}`);
 
@@ -127,33 +123,37 @@ export class JournalStore {
   }
 
   async read(transactionId: string): Promise<InstrumentationJournal> {
-    const file = this.pathFor(transactionId);
-    const journal = await readJournal(file);
-
-    if (!journal) throw new Error(`Invalid recovery record ${file}`);
-
-    return journal;
+    return readJournal(this.pathFor(transactionId));
   }
 
-  async list(): Promise<InstrumentationJournal[]> {
+  /** Reads every record, keeping damaged ones apart so they do not hide the rest. */
+  async scan(): Promise<{ journals: InstrumentationJournal[]; unreadable: string[] }> {
     let names: string[];
 
     try { names = await readdir(this.directory); }
-    catch (error) { if (hasErrorCode(error, "ENOENT")) return []; throw error; }
+    catch (error) { if (hasErrorCode(error, "ENOENT")) return { journals: [], unreadable: [] }; throw error; }
 
-    const files = names.filter((entry) => entry.endsWith(".json")).sort();
-    const read = await Promise.allSettled(files.map((name) => readJournal(path.join(this.directory, name))));
+    const files = names.filter((entry) => entry.endsWith(".json")).sort().map((name) => path.join(this.directory, name));
+    const read = await Promise.allSettled(files.map(readJournal));
     const journals: InstrumentationJournal[] = [];
+    const unreadable: string[] = [];
 
-    // Read concurrently, but report the first unreadable record in sorted order, as a sequential pass would.
     for (const [index, result] of read.entries()) {
-      if (result.status === "rejected") {
+      if (result.status === "fulfilled") journals.push(result.value);
+      else {
         const error: unknown = result.reason;
-        throw new Error(`Unreadable recovery record ${path.join(this.directory, files[index]!)}: ${error instanceof Error ? error.message : String(error)}`);
+        unreadable.push(`Unreadable recovery record ${files[index]}: ${error instanceof Error ? error.message : String(error)}`);
       }
-
-      if (result.value) journals.push(result.value);
     }
+
+    return { journals, unreadable };
+  }
+
+  /** Every record, or an error when any is unreadable: new setup must not start while one may still need recovery. */
+  async list(): Promise<InstrumentationJournal[]> {
+    const { journals, unreadable } = await this.scan();
+
+    if (unreadable.length) throw new Error(unreadable[0]);
 
     return journals;
   }

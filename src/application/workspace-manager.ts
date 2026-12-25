@@ -49,7 +49,11 @@ export class WorkspaceManager {
     const conflicts: string[] = [];
     let journals;
 
-    try { journals = await this.journals.list(); }
+    try {
+      const recovery = await this.journals.scan();
+      journals = recovery.journals;
+      conflicts.push(...recovery.unreadable);
+    }
     catch (error) {
       conflicts.push(error instanceof Error ? error.message : String(error));
       this.recoveryConflicts = conflicts;
