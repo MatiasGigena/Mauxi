@@ -110,11 +110,6 @@ export interface AgentSessionRequest {
   sessionId: string;
 }
 
-export interface AgentRenameRequest {
-  workspaceId: string;
-  name: string;
-}
-
 export interface AgentUndoRequest {
   workspaceId: string;
   changeSetId: string;

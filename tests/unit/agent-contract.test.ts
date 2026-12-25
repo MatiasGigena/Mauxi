@@ -326,7 +326,6 @@ describe("bundled pi host", () => {
     expect(duplicateFollowUps.every((set) => set.state !== "prepared")).toBe(true);
 
     const oldSession = latest.sessionId!;
-    await host.rename({ workspaceId: "workspace-1", name: "Fake conversation" });
     await host.newSession("workspace-1");
     expect((await host.snapshot()).sessionId).not.toBe(oldSession);
     await host.resume({ workspaceId: "workspace-1", sessionId: oldSession });

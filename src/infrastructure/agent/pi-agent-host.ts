@@ -32,7 +32,6 @@ import {
   type AgentModelRequest,
   type AgentModelView,
   type AgentProviderView,
-  type AgentRenameRequest,
   type AgentRunState,
   type AgentSendRequest,
   type AgentSessionRequest,
@@ -1288,15 +1287,6 @@ export class PiAgentHost {
     const result = await this.runtime!.switchSession(selected.path, { cwdOverride: this.cwd });
 
     if (!result.cancelled) { this.runState = "idle"; this.status = "Conversation resumed. Project files were not restored."; this.lastError = undefined; await this.publish(); }
-  }
-
-  async rename(request: AgentRenameRequest): Promise<void> {
-    this.assertWorkspace(request.workspaceId);
-    const name = request.name.trim();
-
-    if (!name || name.length > 120) throw new Error("Conversation name must be 1–120 characters.");
-    this.runtime!.session.setSessionName(name);
-    await this.publish();
   }
 
   async undo(request: AgentUndoRequest): Promise<void> {
