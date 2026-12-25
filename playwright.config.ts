@@ -4,7 +4,6 @@ export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results/workspace",
   timeout: 60_000,
-  fullyParallel: false,
   workers: 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { trace: "retain-on-failure", launchOptions: { executablePath: process.env.MAUXI_CHROMIUM_PATH || undefined } },

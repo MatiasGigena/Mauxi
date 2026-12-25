@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "tests/audit-e2e", timeout: 180_000, workers: 1, fullyParallel: false,
+  testDir: "tests/audit-e2e", timeout: 180_000, workers: 1,
   outputDir: "test-results/audit", reporter: [["list"]],
   use: { trace: "retain-on-failure" },
   webServer: [

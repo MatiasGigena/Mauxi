@@ -4,7 +4,6 @@ export default defineConfig({
   testDir: "tests/lifecycle-e2e",
   outputDir: "test-results/lifecycle",
   timeout: 90_000,
-  fullyParallel: false,
   workers: 1,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
