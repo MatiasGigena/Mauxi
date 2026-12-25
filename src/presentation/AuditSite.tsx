@@ -15,6 +15,8 @@ export function useSiteAudit(scope: AuditScope, events: { onOpen: (report: Audit
   const [report, setReport] = useState<AuditSiteReport | null>(null);
   const [page, setPage] = useState<string | null>(null);
   const [error, setError] = useState("");
+  /** The setup was closed while discovery ran: its rejection is the cancellation, not a failure. */
+  const cancelled = useRef(false);
   const latest = useRef({ report, events }); latest.current = { report, events };
 
   useEffect(() => {
@@ -31,10 +33,11 @@ export function useSiteAudit(scope: AuditScope, events: { onOpen: (report: Audit
 
   async function discover(route: string) {
     if (!window.mauxi) return;
+    cancelled.current = false;
     setMode("setup"); setDiscovery(null); setDiscovering(true); setError("");
 
     try { setDiscovery(await window.mauxi.auditDiscover({ ...scope, route })); }
-    catch (cause) { setError(errorText(cause)); }
+    catch (cause) { if (!cancelled.current) setError(errorText(cause)); }
     finally { setDiscovering(false); }
   }
 
@@ -71,7 +74,8 @@ export function useSiteAudit(scope: AuditScope, events: { onOpen: (report: Audit
   }, []);
 
   function close() {
-    if (discovering) void window.mauxi?.auditCancel();
+    if (discovering) { cancelled.current = true; void window.mauxi?.auditCancel(); }
+
     setMode("off"); setError("");
   }
 
