@@ -523,7 +523,7 @@ export class PiAgentHost {
           findings: report.findings.slice(0, 30).map((finding) => findingContext(finding, report.route)),
           resolved: report.resolved.map((finding) => ({ id: finding.id, title: finding.title })),
           // Earlier findings whose check did not fully run again: neither fixed nor confirmed.
-          unverified: (report.unverified ?? []).map((finding) => ({ id: finding.id, title: finding.title })),
+          unverified: report.unverified.map((finding) => ({ id: finding.id, title: finding.title })),
           intentionalScrollers: report.scrollers.map((scroller) => scroller.element.selector),
           interactions: report.interactions && { focusStops: report.interactions.focusStops, disclosures: report.interactions.disclosures, hovers: report.interactions.hovers, notes: report.interactions.notes.slice(0, 8) },
         };

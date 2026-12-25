@@ -108,7 +108,7 @@ test("a truncated scan keeps the finding unverified; re-running after a source f
   const lab = await readFile(LAB, "utf8");
   expect(original).toContain(PLANTED);
   expect(lab).toContain(MAIN);
-  const testIds = (findings: AuditFinding[] | undefined) => (findings ?? []).map((finding) => finding.element?.testId);
+  const testIds = (findings: AuditFinding[]) => findings.map((finding) => finding.element?.testId);
   const served = () => expect.poll(() => fetch("http://127.0.0.1:45173/src/audit-lab/AuditLab.tsx").then((response) => response.text()), { timeout: 15_000 });
 
   try {
@@ -121,7 +121,7 @@ test("a truncated scan keeps the finding unverified; re-running after a source f
     expect(testIds(truncated.resolved)).not.toContain("pricing-table");
     expect(testIds(truncated.unverified)).toContain("pricing-table");
     await page.getByRole("button", { name: /Not re-checked this run/ }).click();
-    const pricing = truncated.unverified!.find((finding) => finding.element?.testId === "pricing-table")!;
+    const pricing = truncated.unverified.find((finding) => finding.element?.testId === "pricing-table")!;
     await expect(page.locator(".unverified-group li").filter({ hasText: pricing.title })).toHaveCount(1);
     await page.screenshot({ path: testInfo.outputPath("unverified-truncated.png") });
 

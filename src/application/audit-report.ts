@@ -335,7 +335,7 @@ export function buildReport(input: {
   };
 
   // Unverified findings carry forward until they are found again or their check completes (then they are resolved).
-  const before = input.previous && input.previous.route === input.route ? [...new Map([...input.previous.unverified ?? [], ...input.previous.findings].map((finding) => [finding.id, finding])).values()] : [];
+  const before = input.previous && input.previous.route === input.route ? [...new Map([...input.previous.unverified, ...input.previous.findings].map((finding) => [finding.id, finding])).values()] : [];
   const gone = before.filter((finding) => !ids.has(finding.id));
   const resolved = gone.filter(remeasured);
   const unverified = gone.filter((finding) => !remeasured(finding));

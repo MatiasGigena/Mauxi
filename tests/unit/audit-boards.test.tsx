@@ -13,7 +13,7 @@ it("counts a finding on every tile it was seen at, wherever its marker is", () =
   };
 
   const report: AuditReport = {
-    url: "http://127.0.0.1:5173/", route: "/", durationMs: 1, widthsScanned: 1, profiles: [], scrollers: [], resolved: [],
+    url: "http://127.0.0.1:5173/", route: "/", durationMs: 1, widthsScanned: 1, profiles: [], scrollers: [], resolved: [], unverified: [],
     snapshots: ["phone-sm", "focus-phone-sm", "tablet"].map(snapshot), findings: [finding],
     summary: { bug: 1, review: 0, intentional: 0, serious: 1, moderate: 0, minor: 0 },
   };

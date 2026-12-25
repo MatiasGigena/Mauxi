@@ -5,7 +5,7 @@ import { mockDesktop } from "./fixtures";
 
 const report: AuditReport = {
   url: "http://127.0.0.1:5173/", route: "/", durationMs: 1,
-  widthsScanned: 78, profiles: [], snapshots: [], scrollers: [], resolved: [],
+  widthsScanned: 78, profiles: [], snapshots: [], scrollers: [], resolved: [], unverified: [],
   summary: { bug: 1, review: 1, intentional: 0, serious: 1, moderate: 1, minor: 0 },
   findings: [
     { id: "overflow", kind: "target-size", title: "Horizontal scroll at 320–624px", detail: "Box is 600px wide.", fixHint: "Use a fluid width.", criterion: null,

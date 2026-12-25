@@ -30,7 +30,7 @@ async function writeLab(source: string, marker: string): Promise<void> {
   await expect.poll(() => fetch("http://127.0.0.1:45173/src/audit-axe/AxeLab.tsx").then((response) => response.text()), { timeout: 15_000 }).toContain(marker);
 }
 
-const ids = (findings: AuditFinding[] | undefined) => (findings ?? []).map((finding) => finding.id);
+const ids = (findings: AuditFinding[]) => findings.map((finding) => finding.id);
 
 test("runs axe-core at every width profile and reports layout-specific violations with their width ranges", async ({}, testInfo) => {
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
@@ -125,7 +125,7 @@ test("keeps a cut-off finding unverified across runs until a complete check reso
     expect(fixed.findings.filter((finding) => finding.rule?.id === "image-alt")).toEqual([]);
     expect(ids(fixed.resolved)).toEqual(expect.arrayContaining([photo.id]));
     expect(fixed.resolved.filter((finding) => finding.element?.testId === "alt-filler")).toHaveLength(8);
-    expect(fixed.unverified ?? []).toEqual([]);
+    expect(fixed.unverified).toEqual([]);
     await expect(panel.getByRole("button", { name: /Resolved since last run/ })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Not re-checked this run/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("axe-resolved.png") });
@@ -156,6 +156,6 @@ test("keeps a contrast finding unverified when axe-core's answer for its rule be
     await expect.poll(() => fetch("http://127.0.0.1:45173/src/audit-axe/AxeLab.tsx").then((response) => response.text()), { timeout: 15_000 }).not.toContain("#ffffff");
     const restored = await rerunAudit(page);
     expect(only(restored, "mobile-tagline").id).toBe(tagline.id);
-    expect(restored.unverified ?? []).toEqual([]);
+    expect(restored.unverified).toEqual([]);
   } finally { await writeFile(LAB, original); }
 });
