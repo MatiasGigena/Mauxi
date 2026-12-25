@@ -992,7 +992,6 @@ export class PiAgentHost {
       thinkingLevel: session.thinkingLevel,
       messages: this.messageViews(),
       runState: this.runState,
-      queued: this.queued,
       status: this.status,
       error: this.checkpointFailure ? { kind: "runtime", message: `Checkpoint error: ${this.checkpointFailure}` } : this.lastError,
     };

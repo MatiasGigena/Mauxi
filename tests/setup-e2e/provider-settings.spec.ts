@@ -43,7 +43,7 @@ for (const width of [1280, 390]) {
           { id: "connected", name: "Connected provider", authenticated: true, authMethods: [{ type: "api_key", label: "API key" }] },
         ],
         models: [],
-        messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+        messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
       };
 
       const snapshot = { ...base, sessions: [{ id: "old-session", name: "Previous conversation", active: true, updatedAt: Date.now() }] };

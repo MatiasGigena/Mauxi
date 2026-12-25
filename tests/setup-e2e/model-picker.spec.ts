@@ -24,7 +24,7 @@ for (const width of [1500]) {
         ready: true, workspaceId: "test-workspace",
         providers: [{ id: "openai-codex", name: "OpenAI Codex", authenticated: true, authMethods: [] }, { id: "anthropic", name: "Anthropic", authenticated: true, authMethods: [] }, ...Array.from({ length: 14 }, (_, index) => ({ id: `other-${index}`, name: `Other provider ${index}`, authenticated: false, authMethods: [] }))],
         models: [model("openai-codex", "gpt-6-sol", "GPT-6 Sol"), model("openai-codex", "gpt-6-luna", "GPT-6 Luna"), model("openai-codex", "gpt-6-astra", "GPT-6 Astra"), model("openai-codex", "gpt-5.3-codex-spark", "GPT-5.3 Codex Spark", false), model("anthropic", "claude-opus-5-5", "Claude Opus 5.5"), model("unconfigured", "hidden", "Unavailable model", false, false)],
-        selectedModel: "openai-codex/gpt-6-sol", messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+        selectedModel: "openai-codex/gpt-6-sol", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
       };
 
       const emit = () => state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));
@@ -183,7 +183,7 @@ for (const { key, expected } of [{ key: "Home", expected: "Alpha" }, { key: "End
       const snapshot: AgentSnapshot = {
         ready: true, workspaceId: "test-workspace", providers: [{ id: "fake", name: "Fake", authenticated: true, authMethods: [] }],
         models: ["Alpha", "Middle", "Zulu"].map(name => ({ key: `fake/${name}`, provider: "fake", id: name, name, available: true, supportsImages: true, thinkingLevels: ["off"] })),
-        selectedModel: "fake/Middle", messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+        selectedModel: "fake/Middle", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
       };
 
       window.mauxi!.agentSelectModel = async ({ modelKey }) => {

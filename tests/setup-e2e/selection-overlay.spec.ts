@@ -117,7 +117,7 @@ test.beforeEach(async ({ page }) => {
     const snapshot: AgentSnapshot = {
       ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
       models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
-      selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+      selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
     };
 
     state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));

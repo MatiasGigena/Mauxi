@@ -39,7 +39,7 @@ async function openProviders(page: Page) {
     const snapshot: AgentSnapshot = {
       ready: true, workspaceId: "test-workspace",
       providers: Array.from({ length: 20 }, (_, i) => ({ id: `provider-${i}`, name: `Provider ${i}`, authenticated: false, authMethods: [{ type: "api_key", label: `Provider ${i} API key` }] })),
-      models: [], messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+      models: [], messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
     };
 
     state.emit({ type: "snapshot", snapshot });

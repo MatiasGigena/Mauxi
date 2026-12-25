@@ -70,7 +70,6 @@ export interface AgentSnapshot {
   thinkingLevel: AgentThinkingLevel;
   messages: AgentMessageView[];
   runState: AgentRunState;
-  queued: { steering: number; followUp: number };
   status: string;
   error?: { kind: "auth" | "rate-limit" | "catalog" | "capability" | "runtime"; message: string };
 }

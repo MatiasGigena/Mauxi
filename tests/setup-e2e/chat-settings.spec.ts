@@ -23,7 +23,7 @@ test("model setup expands inside chat and the send border keeps moving", async (
     const snapshot: AgentSnapshot = {
       ready: true, workspaceId: "test-workspace", providers: [{ id: "fake", name: "Fake", authenticated: true, authMethods: [{ type: "api_key", label: "API key" }] }],
       models: [{ key: "fake/one", provider: "Fake", id: "one", name: "Model One", available: true, supportsImages: true, thinkingLevels: ["off", "low"] }],
-      messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+      messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
     };
 
     const state: ChatSettingsTest = { agentSnapshot: snapshot };

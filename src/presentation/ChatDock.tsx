@@ -10,7 +10,7 @@ import { errorText } from "./error-text";
 
 const EMPTY_AGENT: AgentSnapshot = {
   ready: false, workspaceId: "", providers: [], models: [], messages: [],
-  thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Connecting to bundled pi SDK…",
+  thinkingLevel: "off", runState: "idle", status: "Connecting to bundled pi SDK…",
 };
 
 function useModalFocus(onClose: () => void, trap = true, active = true) {
