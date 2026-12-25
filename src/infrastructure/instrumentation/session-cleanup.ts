@@ -129,8 +129,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
       if (!info.isFile() || info.isSymbolicLink() || info.size > 524_288) throw new Error("Generated types path changed or exceeds its size bound; preserving it.");
       const current = await readFile(record.path, "utf8");
 
-      if (record.cleanupAfter !== undefined && current === record.cleanupAfter) {
-      } else if (current !== record.before) {
+      if (current !== record.cleanupAfter && current !== record.before) {
         let cleaned = record.cleanupAfter;
 
         if (cleaned !== undefined) {

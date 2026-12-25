@@ -264,13 +264,11 @@ export async function applyIntegration(
   }
 
   const artifactPaths = [plan.bridgePath, ...plan.createdFiles.map((artifact) => artifact.path)];
-  const [occupied, journals] = await Promise.all([Promise.all(artifactPaths.map(exists)), Promise.allSettled([store.list()])]);
+  const occupied = await Promise.all(artifactPaths.map(exists));
   const replaced = artifactPaths.find((_, index) => occupied[index]);
 
   if (replaced) throw new Error(`Refusing to replace existing artifact ${replaced}`);
-
-  if (journals[0].status === "rejected") throw journals[0].reason;
-  const unfinished = journals[0].value.filter((entry) => entry.state !== "clean");
+  const unfinished = (await store.list()).filter((entry) => entry.state !== "clean");
   const transactionId = transactionIdFor(plan);
 
   if (unfinished.length >= 64 && !unfinished.some((entry) => entry.transactionId === transactionId)) {
