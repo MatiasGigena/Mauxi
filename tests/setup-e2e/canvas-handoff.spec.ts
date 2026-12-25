@@ -24,7 +24,7 @@ test("window handoff discards old layout saves without trusting unrelated IPC se
     });
     const discovery = await oldPage.evaluate(root => window.mauxi!.inspectProjectPath(root), project);
     const next = app.waitForEvent("window");
-    const active = await oldPage.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const });
+    const active = await oldPage.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     await expect.poll(() => app.evaluate(() => !!globalThis.releaseReplacement)).toBe(true);
     const stale = defaultCanvas(); stale.camera.x = 987654;
     await oldPage.evaluate(input => window.mauxi!.saveCanvas(input), { workspaceId: active.workspaceId, canvas: stale });

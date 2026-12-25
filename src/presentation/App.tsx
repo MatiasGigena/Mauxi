@@ -52,7 +52,7 @@ export function App() {
     setBusy(true); setError("");
 
     try {
-      const active = await window.mauxi.confirmProject({ discoveryId: discovery.discoveryId, planId: selectedPlan.id, mode: "start", startPath: "/" });
+      const active = await window.mauxi.confirmProject({ discoveryId: discovery.discoveryId, planId: selectedPlan.id, startPath: "/" });
       setBootstrap((current) => ({ mode: current?.mode ?? "project", active, recoveryConflicts: current?.recoveryConflicts ?? [] }));
     } catch (reason) {
       setError(errorText(reason));

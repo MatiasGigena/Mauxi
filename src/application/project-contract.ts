@@ -60,7 +60,6 @@ export interface ActiveWorkspace {
   appRoot: string;
   origin: string;
   startPath: string;
-  ownership: "owned" | "attached";
   status: WorkspaceStatus;
   statusDetail: string;
   logs: string[];
@@ -81,6 +80,5 @@ export interface WorkspaceEvent {
 export interface ConfirmProjectRequest {
   discoveryId: string;
   planId: string;
-  mode: "start" | "attach";
   startPath?: string;
 }

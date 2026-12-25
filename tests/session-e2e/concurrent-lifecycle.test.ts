@@ -34,7 +34,7 @@ it("accepts exactly one overlapping confirmation and cleans the successful serve
 
   try {
     const discovery = await manager.inspect(root);
-    const request = { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const };
+    const request = { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id };
     const settled = await Promise.allSettled([manager.confirm(request), manager.confirm(request)]);
     const results = settled.map(result => result.status === "fulfilled" ? result : { status: result.status, reason: String(result.reason) });
     const successes = settled.filter(result => result.status === "fulfilled");
@@ -59,7 +59,7 @@ it("closes a project when close arrives during confirmation validation", async (
 
   try {
     const discovery = await manager.inspect(root);
-    const confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" });
+    const confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     const closing = manager.close();
     const [confirmed] = await Promise.all([confirmation, closing]);
     expect(manager.snapshot().active).toBeNull();
@@ -83,7 +83,7 @@ it("starts a Vite project whose initial route redirects to a local directory ind
     await mkdir(path.join(root, "login"));
     await writeFile(path.join(root, "login/index.html"), "<h1>directory login</h1>");
     const discovery = await manager.inspect(root);
-    confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start", startPath: "/login" });
+    confirmation = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, startPath: "/login" });
     const active = await Promise.race([confirmation, new Promise<never>((_resolve, reject) => { timeout = setTimeout(() => reject(new Error("Local redirect did not become ready within five seconds")), 5_000); })]);
     const response = await fetch(`${active.origin}/login`);
     const html = await response.text();

@@ -52,7 +52,7 @@ test("only the two approved previews may override embedding headers", async ({},
     let page = await app.firstWindow();
     const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), root);
     const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const });
+    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     page = await next;
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
     const active = (await page.evaluate(() => window.mauxi!.getBootstrap())).active!;

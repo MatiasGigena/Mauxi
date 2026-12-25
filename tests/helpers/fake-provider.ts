@@ -81,7 +81,7 @@ export async function launch(replies: (request: number) => Reply, { env, startPa
   const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
   const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
   const next = app.waitForEvent("window");
-  const confirm: ConfirmProjectRequest = { discoveryId: discovery.discoveryId, planId: plan.id, mode: "start" };
+  const confirm: ConfirmProjectRequest = { discoveryId: discovery.discoveryId, planId: plan.id };
 
   if (startPath) confirm.startPath = startPath;
   await page.evaluate(request => window.mauxi!.confirmProject(request), confirm);

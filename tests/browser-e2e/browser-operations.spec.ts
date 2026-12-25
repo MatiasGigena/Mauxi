@@ -17,7 +17,7 @@ for (const fixture of ["vite", "next"]) test(`${fixture}: visible hover/type/scr
     const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
     const plan = discovery.plans.find(p => p.appRoot.endsWith(`/fixtures/${fixture}`))!;
     const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id, mode: "start" as const }); page = await next;
+    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id }); page = await next;
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 60_000 }).catch(async error => {
       await writeFile(testInfo.outputPath(`${fixture}-startup-debug.json`), JSON.stringify({ shell: await page.evaluate(() => ({ text: document.body.innerText, origin: location.origin })), frames: await Promise.all(page.frames().map(f => f.evaluate(() => ({ url: location.href, origin: location.origin, ready: document.readyState, name: window.name })).catch(() => null))), bootstrap: await page.evaluate(() => window.mauxi!.getBootstrap()), stderr }, null, 2));
       throw error;

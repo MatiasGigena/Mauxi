@@ -29,7 +29,7 @@ async function start(script: string) {
   cleanups.push(async () => { await manager.close(); });
   const discovery = await manager.inspect(root);
 
-  return { manager, setup: manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" }) };
+  return { manager, setup: manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id }) };
 }
 
 const SERVER = `require("node:http").createServer((request, response) => {

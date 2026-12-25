@@ -30,7 +30,7 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
     const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
     const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id, mode: "start" as const });
+    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id });
     page = await next;
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
     const desktop = page.frameLocator('[data-testid="desktop-preview"]');

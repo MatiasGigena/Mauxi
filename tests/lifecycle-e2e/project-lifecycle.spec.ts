@@ -48,7 +48,6 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await page.evaluate(async (request) => window.mauxi!.confirmProject(request), {
     discoveryId: discovery.discoveryId,
     planId: plan!.id,
-    mode: "start" as const,
   });
   page = await workspaceWindow;
   await page.waitForLoadState("domcontentloaded");
@@ -90,7 +89,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   const reopened = await page.evaluate(async (projectRoot) => window.mauxi!.inspectProjectPath(projectRoot), root);
   expect(reopened.rememberedPlanId).toBe(plan!.id);
   const reopenedWindow = application.waitForEvent("window");
-  await page.evaluate(async (request) => window.mauxi!.confirmProject(request), { discoveryId: reopened.discoveryId, planId: reopened.rememberedPlanId!, mode: "start" as const });
+  await page.evaluate(async (request) => window.mauxi!.confirmProject(request), { discoveryId: reopened.discoveryId, planId: reopened.rememberedPlanId! });
   page = await reopenedWindow;
   await expect(page.getByRole("button", { name: "Unfocus Mobile", exact: true })).toBeVisible();
   await expectRoutes(page, false, "Mobile");

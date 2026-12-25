@@ -63,7 +63,7 @@ test("approved setup uses actual plans, commands, integration files and native I
   await expect(page.locator(".guided-intro")).toContainText("other-project");
   await expect(page.locator(".project-setup")).toHaveAttribute("data-view", "overview");
   await page.getByRole("button", { name: "Start project", exact: true }).click();
-  expect(await (await setupTest(page)).evaluate(state => state.confirms)).toEqual([{ discoveryId: "replacement", planId: "vite-dev", mode: "start", startPath: "/" }]);
+  expect(await (await setupTest(page)).evaluate(state => state.confirms)).toEqual([{ discoveryId: "replacement", planId: "vite-dev", startPath: "/" }]);
   await expect(page.locator(".project-setup")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

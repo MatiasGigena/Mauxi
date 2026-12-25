@@ -129,26 +129,22 @@ export class WorkspaceManager {
 
     if (!selectedPlan) throw new Error("Unknown launch plan.");
     const refreshed = await discoverProject(this.discovery.selectedRoot);
-    let plan = refreshed.plans.find((candidate) => candidate.id === selectedPlan.id);
+    const approvedPlan = refreshed.plans.find((candidate) => candidate.id === selectedPlan.id);
 
-    if (!plan) throw new Error("The manifest, lockfile, development script, or integration plan changed. Inspect and confirm the project again.");
-    const blocker = plan.diagnostics.find((item) => item.level === "error");
+    if (!approvedPlan) throw new Error("The manifest, lockfile, development script, or integration plan changed. Inspect and confirm the project again.");
+    const blocker = approvedPlan.diagnostics.find((item) => item.level === "error");
 
     if (blocker) throw new Error(blocker.message);
 
-    if (request.mode === "attach" && plan.framework === "next") throw new Error("Next.js needs a Mauxi-owned server to isolate and clean its build cache. Choose Start project; external servers remain untouched.");
-
     // Both probes are read-only: scanning /proc for a Next.js server and checking the port can overlap.
-    const [nextServerRunning, occupied] = await Promise.all([plan.framework === "next" && existingNextServer(plan.appRoot), isPortOccupied(plan.port)]);
+    const [nextServerRunning, occupied] = await Promise.all([approvedPlan.framework === "next" && existingNextServer(approvedPlan.appRoot), isPortOccupied(approvedPlan.port)]);
 
     if (nextServerRunning) throw new Error("This Next.js project already has a development server running. Close it before importing so it cannot compile Mauxi hooks into its own cache. Mauxi did not stop it.");
 
-    if (request.mode === "start") plan = withSessionPort(plan, occupied ? await availablePort() : plan.port);
+    const plan = withSessionPort(approvedPlan, occupied ? await availablePort() : approvedPlan.port);
     const startPath = validateStartPath(request.startPath ?? "/");
 
-    if (request.mode === "attach" && !occupied) throw new Error(`Nothing is listening on ${plan.origin}; attachment was not started.`);
-
-    const [integration, canvas] = await Promise.all([prepareIntegrationPlan(plan.appRoot, plan.framework, request.mode === "start"), this.workspaces.canvas(plan.projectRoot)]);
+    const [integration, canvas] = await Promise.all([prepareIntegrationPlan(plan.appRoot, plan.framework, true), this.workspaces.canvas(plan.projectRoot)]);
 
     const active: ActiveInternal = {
       integration,
@@ -163,7 +159,6 @@ export class WorkspaceManager {
         appRoot: plan.appRoot,
         origin: plan.origin,
         startPath,
-        ownership: request.mode === "start" ? "owned" : "attached",
         status: "preparing",
         statusDetail: "Recording recovery intent before temporary setup…",
         logs: [],
@@ -181,44 +176,38 @@ export class WorkspaceManager {
 
       if (active.closing) throw new Error("Setup was cancelled because the project is closing.");
 
-      if (request.mode === "start") {
-        active.value.status = "starting";
-        active.value.statusDetail = `Starting ${plan.commandDisplay}…`;
-        active.process = new OwnedDevProcess(
-          (line) => {
-            active.value.logs.push(line);
+      active.value.status = "starting";
+      active.value.statusDetail = `Starting ${plan.commandDisplay}…`;
+      active.process = new OwnedDevProcess(
+        (line) => {
+          active.value.logs.push(line);
 
-            if (active.value.logs.length > 400) active.value.logs.splice(0, active.value.logs.length - 400);
-          },
-          (code, signal) => {
-            if (active.closing) return;
+          if (active.value.logs.length > 400) active.value.logs.splice(0, active.value.logs.length - 400);
+        },
+        (code, signal) => {
+          if (active.closing) return;
 
-            clearBridgeTimer(active);
-            active.value.status = "failed";
-            active.value.statusDetail = `Development server exited ${signal ? `with ${signal}` : `with code ${code ?? "unknown"}`}.`;
-            this.emit();
-          },
-        );
-        active.process.start(plan, integration.runtimeDirectory ? path.join(plan.appRoot, ".mauxi/launcher.cjs") : undefined);
-      } else {
-        active.value.logs.push(`Attached to ${plan.origin}. The external process remains user-owned.`);
-      }
+          clearBridgeTimer(active);
+          active.value.status = "failed";
+          active.value.statusDetail = `Development server exited ${signal ? `with ${signal}` : `with code ${code ?? "unknown"}`}.`;
+          this.emit();
+        },
+      );
+      active.process.start(plan, path.join(plan.appRoot, ".mauxi/launcher.cjs"));
 
       active.value.status = "waiting-for-server";
       active.value.statusDetail = `Waiting for ${plan.origin}…`;
       this.emit();
       await waitForHttp(new URL(startPath, plan.origin).href, 45_000,
-        () => !this.active || this.active !== active || active.closing || (request.mode === "start" && active.process?.pid == null),
+        () => !this.active || this.active !== active || active.closing || active.process?.pid == null,
         plan.framework === "vite" ? ".mauxi/bridge.js" : undefined).catch((error: Error) => {
-          if (request.mode === "start" && !active.closing) error.message += serverOutput(active.value.logs);
+          if (!active.closing) error.message += serverOutput(active.value.logs);
           throw error;
         });
 
       if (active.closing) throw new Error("Setup was cancelled because the project is closing.");
       active.value.status = "connecting-previews";
-      active.value.statusDetail = request.mode === "attach"
-        ? "Server responded. Waiting for its preview bridge; restart the external server if its config was already loaded."
-        : "Server responded. Waiting for both preview bridges…";
+      active.value.statusDetail = "Server responded. Waiting for both preview bridges…";
       active.bridgeTimer = setTimeout(() => {
         if (active.closing || active.value.connectedPreviews.length === 2) return;
         active.value.status = "failed";

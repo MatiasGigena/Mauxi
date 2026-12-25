@@ -61,7 +61,7 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
     const agentsBefore = await readAgents();
     expect(agentsBefore !== null).toBe(kind === "next-webpack");
     const discovery = await manager.inspect(root);
-    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start", startPath: "/login" });
+    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, startPath: "/login" });
     expect(new URL(active.origin).port).not.toBe(String(address.port));
     expect(await fetch(`http://127.0.0.1:${address.port}`).then(r => r.text())).toBe("other project");
     expect(await fetch(`${active.origin}/login`).then(r => r.text())).toContain("before");
@@ -107,7 +107,7 @@ it("recovers a killed owner before removing its session and preserves subsequent
     import { WorkspaceStore } from ${JSON.stringify(path.resolve("src/infrastructure/project/workspace-store.ts"))};
     const manager = new WorkspaceManager(new JournalStore(${JSON.stringify(path.join(base, "journals"))}), new WorkspaceStore(${JSON.stringify(path.join(base, "settings"))}), ${JSON.stringify(bridge)});
     const discovery = await manager.inspect(${JSON.stringify(root)});
-    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" });
+    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     process.send(active.origin);
     setInterval(() => {}, 1000);
   `);

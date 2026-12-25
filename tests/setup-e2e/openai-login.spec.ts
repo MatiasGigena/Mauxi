@@ -36,7 +36,7 @@ test("OpenAI browser login works through the real SDK, IPC and desktop UI", asyn
     let page = await app.firstWindow();
     const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), project);
     const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const });
+    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     page = await next;
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

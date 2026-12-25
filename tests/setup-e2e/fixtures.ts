@@ -105,7 +105,7 @@ export async function mockDesktop(page: Page) {
         return {
           workspaceId: "test-workspace", projectRoot: "/projects/rondo", appRoot: "/projects/rondo",
           origin: "http://127.0.0.1:5173", startPath: "/",
-          ownership: "owned", status: "connecting-previews", statusDetail: "Waiting for previews…",
+          status: "connecting-previews", statusDetail: "Waiting for previews…",
           logs: [], connectedPreviews: [],
         } satisfies ActiveWorkspace;
       },

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { discoverProject, validateStartPath } from "../../src/infrastructure/project/discovery";
-import { environmentForExecutable, isPortOccupied, waitForHttp } from "../../src/infrastructure/project/dev-process";
+import { availablePort, environmentForExecutable, isPortOccupied, waitForHttp } from "../../src/infrastructure/project/dev-process";
 import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-resolver";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
 
@@ -25,6 +25,22 @@ async function temporaryRoot(): Promise<string> {
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-project-")); roots.push(root);
 
   return root;
+}
+
+/** A project whose `vite` command serves the preview bridge. */
+async function startableProject(port: number, journals = JournalStore) {
+  const root = await temporaryRoot();
+  await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
+  await writeFile(path.join(root, "node_modules", ".bin", "vite"), `#!/usr/bin/env node
+require("node:http").createServer((_request, response) => response.end('<script src="/.mauxi/bridge.js"></script>'))
+  .listen(Number(process.argv[process.argv.lastIndexOf("--port") + 1]), "127.0.0.1");
+`, { mode: 0o755 });
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: `vite --port ${port}` }, dependencies: { react: "19", vite: "7" } }));
+  await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
+  const bridge = path.join(root, "bridge-entry.js"); await writeFile(bridge, "// bridge\n");
+  const store = new journals(path.join(root, "state"));
+
+  return { root, store, manager: new WorkspaceManager(store, new WorkspaceStore(path.join(root, "settings")), bridge) };
 }
 
 describe("static project discovery", () => {
@@ -132,46 +148,31 @@ describe("ownership and source boundaries", () => {
     const environment = environmentForExecutable(executable, { PATH: "/usr/bin" });
     expect(environment.PATH?.split(path.delimiter)).toEqual([path.dirname(executable), "/usr/bin"]);
   });
-  it("attaches explicitly and leaves the unrelated process running on close", async () => {
-    let serverHtml = "unrelated";
-    const server = createServer((_request, response) => response.end(serverHtml));
+  it("refuses a plan whose manifest changed after it was inspected", async () => {
+    const { root, manager } = await startableProject(await availablePort());
+    const discovery = await manager.inspect(root);
+    const manifest = path.join(root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace("vite --port", "vite --host 127.0.0.1 --port"));
+    await expect(manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id })).rejects.toThrow("changed");
+  });
+
+  it("starts on a free port beside an unrelated server and leaves that server running on close", async () => {
+    const server = createServer((_request, response) => response.end("unrelated"));
     servers.push(server);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
 
     if (!Value.Check(ServerAddress, address)) throw new Error("Missing test port");
     expect(await isPortOccupied(address.port)).toBe(true);
+    const { root, manager } = await startableProject(address.port);
 
-    const root = await temporaryRoot();
-    await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
-    await writeFile(path.join(root, "node_modules", ".bin", "vite"), "");
-    const manifest = JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" } });
-    await writeFile(path.join(root, "package.json"), manifest);
-    await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
-    const bridge = path.join(root, "bridge-entry.js");
-    await writeFile(bridge, "globalThis.__mauxiBridge = true;\n");
+    try {
+      const discovery = await manager.inspect(root);
+      const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
+      expect(active.origin).not.toBe(`http://127.0.0.1:${address.port}`);
+    } finally { await manager.close(); }
 
-    const manager = new WorkspaceManager(
-      new JournalStore(path.join(root, "state", "recovery")),
-      new WorkspaceStore(path.join(root, "state", "workspaces")),
-      bridge,
-    );
-
-    const staleDiscovery = await manager.inspect(root);
-    await writeFile(path.join(root, "package.json"), manifest.replace("vite --port", "vite --host 127.0.0.1 --port"));
-    await expect(manager.confirm({ discoveryId: staleDiscovery.discoveryId, planId: staleDiscovery.plans[0].id, mode: "start" })).rejects.toThrow("changed");
-    await writeFile(path.join(root, "package.json"), manifest);
-
-    const discovery = await manager.inspect(root);
     expect(await fetch(`http://127.0.0.1:${address.port}`).then((response) => response.text())).toBe("unrelated");
-    serverHtml = '<script src="/.mauxi/bridge.js"></script>';
-    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "attach" });
-    expect(active.ownership).toBe("attached");
-    await manager.close();
-    serverHtml = "unrelated";
-
-    const body = await fetch(`http://127.0.0.1:${address.port}`).then((response) => response.text());
-    expect(body).toBe("unrelated");
     expect(await readFile(path.join(root, "vite.config.ts"), "utf8")).not.toContain("mauxi-owned:start");
   });
 
@@ -219,7 +220,7 @@ it("keeps failed setup visible when an owned file is missing but its journal exi
 
   try {
     const discovery = await manager.inspect(root);
-    await expect(manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" })).rejects.toThrow();
+    await expect(manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id })).rejects.toThrow();
     expect(manager.snapshot().active?.status).toBe("failed");
     expect(manager.snapshot().recoveryConflicts.join("\n")).toContain("Setup cleanup failed");
     const journal = (await store.list())[0];
@@ -229,26 +230,7 @@ it("keeps failed setup visible when an owned file is missing but its journal exi
   } finally { await manager.close().catch(() => undefined); }
 });
 
-/** A project whose external server already serves the preview bridge. */
-async function attachableProject(): Promise<{ root: string; bridge: string }> {
-  const server = createServer((_request, response) => response.end('<script src="/.mauxi/bridge.js"></script>'));
-  servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-
-  if (!Value.Check(ServerAddress, address)) throw new Error("Missing test port");
-  const root = await temporaryRoot();
-  await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
-  await writeFile(path.join(root, "node_modules", ".bin", "vite"), "");
-  await writeFile(path.join(root, "package.json"), JSON.stringify({ scripts: { dev: `vite --port ${address.port}` }, dependencies: { react: "19", vite: "7" } }));
-  await writeFile(path.join(root, "vite.config.ts"), "export default { plugins: [\n] };\n");
-  const bridge = path.join(root, "bridge-entry.js"); await writeFile(bridge, "// bridge\n");
-
-  return { root, bridge };
-}
-
 it("waits for an in-flight setup before closing instead of cleaning up concurrently", async () => {
-  const { root, bridge } = await attachableProject();
   const writes: string[] = [];
   let reachedApplying!: () => void; const applying = new Promise<void>((resolve) => { reachedApplying = resolve; });
   let release!: () => void; const released = new Promise<void>((resolve) => { release = resolve; });
@@ -262,12 +244,11 @@ it("waits for an in-flight setup before closing instead of cleaning up concurren
     }
   }
 
-  const store = new GatedStore(path.join(root, "state"));
-  const manager = new WorkspaceManager(store, new WorkspaceStore(path.join(root, "settings")), bridge);
+  const { root, store, manager } = await startableProject(await availablePort(), GatedStore);
 
   try {
     const discovery = await manager.inspect(root);
-    const setup = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "attach" });
+    const setup = manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     const setupResult = setup.then(() => "ready", () => "failed");
     await applying;
     let closed = false;
@@ -291,19 +272,17 @@ it("waits for an in-flight setup before closing instead of cleaning up concurren
 });
 
 it("shares one cleanup when the project is closed and the app quits at the same time", async () => {
-  const { root, bridge } = await attachableProject();
   const writes: string[] = [];
 
   class RecordingStore extends JournalStore {
     override async write(journal: Parameters<JournalStore["write"]>[0]) { writes.push(journal.state); await super.write(journal); }
   }
 
-  const store = new RecordingStore(path.join(root, "state"));
-  const manager = new WorkspaceManager(store, new WorkspaceStore(path.join(root, "settings")), bridge);
+  const { root, store, manager } = await startableProject(await availablePort(), RecordingStore);
 
   try {
     const discovery = await manager.inspect(root);
-    await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "attach" });
+    await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     const [first, second] = await Promise.all([manager.close(), manager.close()]);
     expect(first.active).toBeNull(); expect(second.active).toBeNull();
     expect(writes.filter((state) => state === "clean")).toHaveLength(1);

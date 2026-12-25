@@ -54,7 +54,7 @@ const CaptureRequestInput = Type.Object({
 
 const BrowserOwnerInput = Type.Object({ workspaceId: Type.String(), owner: Type.Union([Type.Literal("agent"), Type.Literal("human"), Type.Literal("picker")]) });
 const ProjectPathInput = boundedString(4_096);
-const ConfirmProjectInput = Type.Object({ discoveryId: boundedString(128), planId: boundedString(128), mode: Type.Union([Type.Literal("start"), Type.Literal("attach")]), startPath: Type.Optional(Type.String()) });
+const ConfirmProjectInput = Type.Object({ discoveryId: boundedString(128), planId: boundedString(128), startPath: Type.Optional(Type.String()) });
 const SaveCanvasInput = Type.Object({ workspaceId: WorkspaceIdInput, canvas: Type.Unknown() });
 const BridgeReadyInput = Type.Object({ workspaceId: WorkspaceIdInput, previewId: PreviewIdInput, generation: boundedString(128), url: boundedString(4_096) });
 const AgentLoginInput = Type.Object({ workspaceId: WorkspaceIdInput, providerId: boundedString(200), type: Type.Union([Type.Literal("api_key"), Type.Literal("oauth")]) });
