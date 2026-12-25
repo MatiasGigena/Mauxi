@@ -5,6 +5,7 @@ import { Type } from "typebox";
 import { Check } from "typebox/schema";
 import { isCanvasState, type CanvasState } from "../../application/canvas-state";
 import { atomicWrite } from "../atomic-write";
+import { hasErrorCode } from "../error-code";
 
 const StoredWorkspace = Type.Object({
   version: Type.Literal(1),
@@ -35,8 +36,13 @@ export class WorkspaceStore {
     return path.join(this.directory, `${id}.json`);
   }
   private async read(root: string): Promise<RememberedWorkspace | null> {
+    let content: string;
+
+    try { content = await readFile(this.fileFor(root), "utf8"); }
+    catch (error) { if (hasErrorCode(error, "ENOENT")) return null; throw error; }
+
     try {
-      const value: unknown = JSON.parse(await readFile(this.fileFor(root), "utf8"));
+      const value: unknown = JSON.parse(content);
 
       if (!Check(StoredWorkspace, value) || value.projectRoot !== root) return null;
       const { canvas, startPath, ...workspace } = value;

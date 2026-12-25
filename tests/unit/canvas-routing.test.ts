@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { defaultCanvas, fitBoards, fitCamera, isCanvasState, MAX_ZOOM, MIN_ZOOM, unfocus, zoomAt } from "../../src/application/canvas-state";
@@ -120,5 +120,20 @@ it("persists layout through the existing workspace record without losing the pla
   expect(restored).toEqual(layout); expect(restored).not.toHaveProperty("chatHeight");
   await store.saveCanvas("/project", restored);
   expect(JSON.parse(await readFile(path.join(directory, files[0]), "utf8")).canvas).not.toHaveProperty("chatHeight");
+  await rm(directory, { recursive: true, force: true });
+});
+
+it("keeps the saved canvas when the workspace record cannot be read", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-layout-"));
+  const store = new WorkspaceStore(directory); const layout = defaultCanvas();
+  await store.remember("/project", "plan-a");
+  await store.saveCanvas("/project", layout);
+  const record = path.join(directory, (await readdir(directory))[0]); const aside = `${record}.aside`;
+  await rename(record, aside);
+  await symlink(record, record);
+  await expect(store.remember("/project", "plan-b")).rejects.toMatchObject({ code: "ELOOP" });
+  await rename(aside, record);
+  await store.remember("/project", "plan-b");
+  expect(await store.canvas("/project")).toEqual(layout);
   await rm(directory, { recursive: true, force: true });
 });
