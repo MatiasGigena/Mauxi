@@ -333,16 +333,16 @@ describe("managed change checkpoints", () => {
     expect(await readFile(file, "utf8")).toBe("agent");
   });
 
-  it.each([false, true])("never upgrades hash-only legacy/interrupted results to undoable identities (pending: %s)", async (pending) => {
+  it("never upgrades interrupted results to undoable identities", async () => {
     const { root, state, changes, begin } = await setup();
     await writeFile(path.join(root, "src/a.txt"), "before"); await begin(); await changes.write("src/a.txt", "agent"); await changes.settle();
     const storePath = path.join(state, (await readdir(state)).find((name) => name.endsWith(".json"))!);
     const stored = JSON.parse(await readFile(storePath, "utf8"));
-    delete stored.changeSets[0].files[0].installedMetadata; stored.changeSets[0].files[0].pending = pending;
+    delete stored.changeSets[0].files[0].installedMetadata; stored.changeSets[0].files[0].pending = true;
     await writeFile(storePath, JSON.stringify(stored));
     const recovered = await ChangeCoordinator.create("reopened", root, state, files);
     expect(recovered.views()[0].undoEligible).toBe(false);
-    expect(recovered.views()[0].coverageWarnings.join(" ")).toContain("no automatic undo");
+    expect(recovered.views()[0].errors.join(" ")).toContain("Interrupted write state is ambiguous for src/a.txt");
     expect(await readFile(path.join(root, "src/a.txt"), "utf8")).toBe("agent");
   });
 

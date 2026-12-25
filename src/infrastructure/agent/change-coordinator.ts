@@ -333,15 +333,6 @@ export class ChangeCoordinator {
 
         changed = true;
       }
-
-      for (const file of set.files) {
-        if (file.attribution === "managed" && file.beforeHash !== file.afterHash && file.installedMetadata === undefined) {
-          file.nonUndoable = true;
-          const warning = `Installed inode/metadata was not durably recorded for ${file.path}; review only, no automatic undo (legacy or interrupted checkpoint).`;
-
-          if (!set.coverageWarnings.includes(warning)) { set.coverageWarnings.push(warning); changed = true; }
-        }
-      }
     }
 
     if (this.store.activeId) { delete this.store.activeId; changed = true; }
