@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Settings2, ScanEye, Hand, TriangleAlert, X } from "lucide-react";
 import type { AgentDialog, AgentSnapshot } from "../application/agent-contract";
 import type { StoredSelection } from "../application/selection-state";
@@ -7,6 +7,7 @@ import { SelectionComposer } from "./SelectionComposer";
 import { ChatExchange, exchangeContainsError, latestExchange, type AcceptedPrompt } from "./ChatExchange";
 import { ComposerAction } from "./ComposerAction";
 import { errorText } from "./error-text";
+import { useListbox } from "./useListbox";
 
 const EMPTY_AGENT: AgentSnapshot = {
   ready: false, workspaceId: "", providers: [], models: [], messages: [],
@@ -95,120 +96,43 @@ function ModelSelect({ agent, busy, onSelect, children }: {
   const [open, setOpen] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const activeFromPointer = useRef(false);
-  const typeahead = useRef({ text: "", time: 0 });
   const selected = agent.models.find(model => model.key === agent.selectedModel);
   const available = agent.models.filter(model => model.available);
   const providerName = (provider: string) => agent.providers.find(item => item.id === provider)?.name ?? provider;
   const matching = available.filter(model => `${model.name} ${model.id} ${providerName(model.provider)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const groups = [...new Set(matching.map(model => model.provider))].sort((a, b) => providerName(a).localeCompare(providerName(b)));
   const options = groups.flatMap(provider => matching.filter(model => model.provider === provider));
-  const activeIndex = Math.min(active, Math.max(0, options.length - 1));
-
-  function setExpanded(next: boolean, fromKeyboard: boolean, activeOption?: number) {
-    if (next && !available.length) return;
-    setOpen(next); setKeyboard(fromKeyboard);
-
-    if (next) { activeFromPointer.current = false; setQuery(""); setActive(activeOption ?? Math.max(0, options.findIndex(model => model.key === agent.selectedModel))); typeahead.current = { text: "", time: 0 }; }
-    else setQuery("");
-  }
+  const setExpanded = useCallback((next: boolean, fromKeyboard: boolean) => { setOpen(next); setKeyboard(fromKeyboard); setQuery(""); }, []);
 
   function choose(key: string) {
     if (busy) return;
     setExpanded(false, keyboard); onSelect(key);
-    trigger.current?.focus({ preventScroll: true });
+    listbox.trigger.current?.focus({ preventScroll: true });
   }
 
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target instanceof Node ? event.target : null)) setExpanded(false, false); };
+  const listbox = useListbox({
+    count: options.length, selected: options.findIndex(model => model.key === agent.selectedModel), open, disabled: !available.length || busy, filter: query,
+    texts: index => [options[index].name, options[index].id], onOpenChange: setExpanded, onChoose: index => choose(options[index].key),
+  });
 
-    document.addEventListener("pointerdown", outside);
-
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  useLayoutEffect(() => {
-    const option = document.getElementById(`${id}-option-${activeIndex}`);
-
-    if (!open || activeFromPointer.current || !option || !list.current) return;
-    const item = option.getBoundingClientRect(); const bounds = list.current.getBoundingClientRect();
-
-    if (item.top < bounds.top) list.current.scrollTop -= bounds.top - item.top;
-    else if (item.bottom > bounds.bottom) list.current.scrollTop += item.bottom - bounds.bottom;
-  }, [open, activeIndex, query, id]);
-
-  function keys(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (busy || event.metaKey || event.ctrlKey || event.altKey) return;
-
-    if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setExpanded(false, true);
-
-    return; }
-
-    if (event.key === "Tab") { if (open) setExpanded(false, true);
-
-    return; }
-
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-
-      if (!open) setExpanded(true, true);
-      else if (options.length) setActive((activeIndex + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-    } else if (open && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault(); event.stopPropagation();
-
-      if (options.length) choose(options[activeIndex].key);
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-
-      const index = event.key === "Home" ? 0 : options.length - 1;
-
-      if (!open) setExpanded(true, true, index);
-      else setActive(index);
-    } else if (event.key.length === 1 && event.key !== " ") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-      const now = Date.now();
-      const text = (now - typeahead.current.time < 700 ? typeahead.current.text : "") + event.key.toLowerCase();
-      const prefix = [...text].every(char => char === text[0]) ? text[0] : text;
-      const start = open ? activeIndex : options.findIndex(model => model.key === agent.selectedModel);
-      const candidates = options.map((_, offset) => (start + offset + 1) % options.length);
-      const index = candidates.find(index => options[index].name.toLowerCase().startsWith(prefix) || options[index].id.toLowerCase().startsWith(prefix));
-
-      if (!open) setExpanded(true, true, index);
-      else if (index !== undefined) setActive(index);
-      typeahead.current = { text, time: now };
-    }
-  }
-
-  return <div ref={root} className="script-control model-select" data-keyboard={keyboard} onBlur={event => {
+  return <div ref={listbox.root} className="script-control model-select" data-keyboard={keyboard} onBlur={event => {
     if (open && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false, keyboard);
   }}>
-    <button ref={trigger} type="button" className="script-select-trigger" role="combobox" disabled={!available.length || busy}
-      aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined}
-      aria-label="Model" aria-activedescendant={open && options.length ? `${id}-option-${activeIndex}` : undefined}
-      onKeyDown={keys} onClick={event => setExpanded(!open, event.detail === 0)}>
+    <button {...listbox.triggerProps} ref={listbox.trigger} aria-label="Model">
       <span title={selected && `${selected.name} (${providerName(selected.provider)})`}>{selected ? selected.name : "Choose a model"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
     <div className="model-select-content">
     {open && <div className="script-select-popup">
-      <input className="model-search" type="search" aria-label="Search models" placeholder="Search models or providers…" value={query} onChange={event => { activeFromPointer.current = false; setQuery(event.target.value); setActive(0); }} onKeyDown={event => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setExpanded(false, true); trigger.current?.focus({ preventScroll: true }); }
+      <input className="model-search" type="search" aria-label="Search models" placeholder="Search models or providers…" value={query} onChange={event => { setQuery(event.target.value); listbox.moveTo(0); }} onKeyDown={event => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setExpanded(false, true); listbox.trigger.current?.focus({ preventScroll: true }); }
 
-        if (event.key === "ArrowDown" && options.length) { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); setActive(0); }
+        if (event.key === "ArrowDown" && options.length) { event.preventDefault(); listbox.trigger.current?.focus({ preventScroll: true }); listbox.moveTo(0); }
       }} />
-      <div ref={list} className="script-select-options model-options" id={`${id}-list`} role="listbox" aria-label="Model">
+      <div ref={listbox.list} className="script-select-options model-options" id={listbox.listId} role="listbox" aria-label="Model">
         {groups.map(provider => <div className="model-group" key={provider}>
           <h3>{providerName(provider)}</h3>
-          {options.map((model, index) => model.provider === provider && <div role="option" id={`${id}-option-${index}`} className="script-select-option model-option" key={model.key}
-            aria-selected={model.key === agent.selectedModel} aria-label={`${model.name} (${providerName(provider)})${model.supportsImages ? "" : ", no image support"}`} title={model.id} data-active={index === activeIndex}
-            onPointerMove={event => { if (event.pointerType === "mouse") { activeFromPointer.current = true; setActive(index); } }} onMouseDown={event => event.preventDefault()} onClick={() => choose(model.key)}>
+          {options.map((model, index) => model.provider === provider && <div {...listbox.optionProps(index)} className="script-select-option model-option" key={model.key}
+            aria-selected={model.key === agent.selectedModel} aria-label={`${model.name} (${providerName(provider)})${model.supportsImages ? "" : ", no image support"}`} title={model.id} onClick={() => choose(model.key)}>
             <strong className="model-name">{model.name}</strong>
             {!model.supportsImages && <span className="model-capability">No image support</span>}
             {model.key === agent.selectedModel && <Check size={15} aria-hidden="true" />}
