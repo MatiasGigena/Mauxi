@@ -56,6 +56,16 @@ const panelFits = () => matchMedia("(min-width: 1100px)").matches;
 
 const sameCamera = (a: Camera, b: Camera | null) => !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom;
 
+/** Asks the host which source position a selected element was written at. */
+function resolveSelectionSource(host: NonNullable<Window["mauxi"]>, capture: SelectionCapture, active: ActiveWorkspace | undefined, fixture: Fixture) {
+  const input = {
+    hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
+    locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
+  };
+
+  return active ? host.resolveSource({ workspaceId: active.workspaceId, ...input }) : host.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
+}
+
 const emptyRuntimes = (): Record<PreviewId, Runtime> => ({ desktop: { generation: "", ready: false, route: "", safe: false }, mobile: { generation: "", ready: false, route: "", safe: false } });
 
 function previewUrl(base: string, id: PreviewId, session: string): string {
@@ -379,13 +389,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         setSelections((items) => [{ capture, status: "current" as const, interaction: message.interaction }, ...items].slice(0, 8));
 
         if (capture.source.filePath && capture.source.ownership !== "library" && window.mauxi) {
-          const input = {
-            hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
-            locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
-          };
-
-          const resolution = active ? window.mauxi.resolveSource({ workspaceId: active.workspaceId, ...input }) : window.mauxi.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
-          void resolution.then((resolved) => {
+          void resolveSelectionSource(window.mauxi, capture, active, fixture).then((resolved) => {
             setSelections((items) => items.map((item) => {
               if (item.capture.selectionId !== capture.selectionId) return item;
 
@@ -612,12 +616,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
     if (capture.source.verification === "verified" && capture.source.fileFingerprint && window.mauxi) {
       try {
-        const input = {
-          hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
-          locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
-        };
-
-        const resolved = active ? await window.mauxi.resolveSource({ workspaceId: active.workspaceId, ...input }) : await window.mauxi.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
+        const resolved = await resolveSelectionSource(window.mauxi, capture, active, fixture);
 
         if (!resolved || resolved.filePath !== capture.source.filePath || resolved.fileFingerprint !== capture.source.fileFingerprint) {
           setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
