@@ -43,6 +43,4 @@ export default defineConfig(() => ({
     signOutTrap(),
     // Mauxi development integration is inserted here.
   ],
-  server: { strictPort: true },
-  build: { outDir: "dist" },
 }));
