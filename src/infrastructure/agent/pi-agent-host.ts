@@ -327,23 +327,13 @@ export class PiAgentHost {
       },
     });
 
-    const resolveProjectPath = async (input: string): Promise<string> => {
-      const root = await realpath(this.cwd);
-      const candidate = await realpath(path.resolve(root, input));
-      const relative = path.relative(root, candidate);
-
-      if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Path is outside the open project.");
-
-      return candidate;
-    };
-
     const workspaceRead = defineTool({
       name: "workspace_read",
       label: "Read project file",
       description: "Read a bounded text file inside the open project. Paths outside the project, including Mauxi credentials, are inaccessible.",
       parameters: Type.Object({ path: Type.String({ maxLength: 4_096 }), offset: Type.Optional(Type.Integer({ minimum: 1 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 2_000 })) }),
       execute: async (_id, input) => {
-        const file = await resolveProjectPath(input.path);
+        const file = await this.resolveProjectPath(input.path);
         const info = await stat(file);
 
         if (!info.isFile() || info.size > 2 * 1024 * 1024) throw new Error("File is not a bounded text file.");
@@ -360,7 +350,7 @@ export class PiAgentHost {
       description: "List files and directories inside the open project.",
       parameters: Type.Object({ path: Type.Optional(Type.String({ maxLength: 4_096 })) }),
       execute: async (_id, input) => {
-        const directory = await resolveProjectPath(input.path ?? ".");
+        const directory = await this.resolveProjectPath(input.path ?? ".");
         const entries = (await readdir(directory, { withFileTypes: true })).slice(0, 500).map((entry) => `${entry.isDirectory() ? "d" : "f"} ${entry.name}`);
 
         return { content: [{ type: "text", text: entries.join("\n") }], details: { path: path.relative(this.cwd, directory), count: entries.length } };
@@ -373,7 +363,7 @@ export class PiAgentHost {
       description: "Search for literal text in bounded text files inside the open project. path may be a directory or a single file.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 500 }), path: Type.Optional(Type.String({ maxLength: 4_096 })) }),
       execute: async (_id, input) => {
-        const root = await resolveProjectPath(input.path ?? ".");
+        const root = await this.resolveProjectPath(input.path ?? ".");
         const results: string[] = []; let visited = 0;
 
         const excluded = (name: string) => name === "node_modules" || name === ".git" || name.startsWith(".mauxi-");
@@ -639,13 +629,21 @@ export class PiAgentHost {
     return answer === "approve";
   }
 
-  private async resolveCommandDirectory(input: string): Promise<string> {
-    if (!input || input.includes("\0")) throw new Error("Command cwd must be a project directory.");
+  private async resolveProjectPath(input: string): Promise<string> {
     const root = await realpath(this.cwd);
     const candidate = await realpath(path.resolve(root, input));
     const relative = path.relative(root, candidate);
 
-    if (relative.startsWith("..") || path.isAbsolute(relative) || !(await stat(candidate)).isDirectory()) throw new Error("Command cwd escapes the open project.");
+    if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Path is outside the open project.");
+
+    return candidate;
+  }
+
+  private async resolveCommandDirectory(input: string): Promise<string> {
+    if (!input || input.includes("\0")) throw new Error("Command cwd must be a project directory.");
+    const candidate = await this.resolveProjectPath(input);
+
+    if (!(await stat(candidate)).isDirectory()) throw new Error("Command cwd must be a project directory.");
 
     return candidate;
   }
