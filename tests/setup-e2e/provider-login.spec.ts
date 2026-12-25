@@ -91,7 +91,9 @@ test("provider choice subtitles are hidden regardless of SDK wording", async ({ 
     await provider.click();
     await expect(page.getByText("Enter your API key", { exact: true })).toBeVisible();
     await page.evaluate(({ title, message }) => {
-      window.providerLoginTest!.emit({ type: "dialog", dialog: {
+      const { emit } = window.providerLoginTest!;
+      emit({ type: "dialog-dismissed", id: "login-key" });
+      emit({ type: "dialog", dialog: {
         id: "auth-method", kind: "select", title, message, options: [
           { id: "token", label: "Bearer token" }, { id: "profile", label: "AWS profile" }, { id: "chain", label: "Existing AWS credential chain" },
         ],
@@ -217,6 +219,7 @@ test("OAuth progress uses the replacement view on a narrow screen and survives a
     const state = window.providerLoginTest!;
     window.mauxi!.openAuthUrl = async url => { state.openedUrl = url; };
 
+    state.emit({ type: "dialog-dismissed", id: "login-key" });
     state.emit({ type: "dialog", dialog: {
       id: "browser-sign-in", kind: "progress", title: "Sign in with your browser", message: "Complete sign-in, then return here.", cancellable: true,
       links: [{ url: "https://example.com/login", label: "Open sign-in page" }],
@@ -274,4 +277,48 @@ test("a login whose button is gone does not hide the agent's next question", asy
     state.emit({ type: "dialog", dialog: { id: "question", kind: "select", title: "Mauxi needs your input", message: "Which database?", options: [{ id: "a", label: "Postgres" }] } });
   });
   await expect(page.getByRole("dialog", { name: "Mauxi needs your input" }).getByText("Which database?", { exact: true })).toBeVisible();
+});
+
+test("overlapping requests are each answered, and a covered one keeps what was typed", async ({ page }) => {
+  const { provider } = await openProviders(page);
+  await provider.click();
+  const key = page.getByLabel("Enter your API key");
+  await key.fill("not-a-real-key");
+  await page.evaluate(() => {
+    const { emit } = window.providerLoginTest!;
+
+    for (const id of ["first", "second"]) emit({ type: "dialog", dialog: { id, kind: "approval", title: `Approve ${id}`, message: "Run it", operation: id, cwd: "/projects/rondo", warnings: [] } });
+    emit({ type: "dialog", dialog: { id: "question", kind: "text", title: "Mauxi needs your input", message: "Which database?" } });
+  });
+  await expect(page.locator(".permission-dialog")).toHaveCount(1);
+  await expect(page.locator(".permission-dialog pre")).toHaveText("first");
+  await page.getByRole("button", { name: "Approve once" }).click();
+  await expect(page.locator(".permission-dialog pre")).toHaveText("second");
+  await expect(key).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".permission-dialog")).toHaveCount(0);
+  await expect(key).toBeFocused();
+  await expect(key).toHaveValue("not-a-real-key");
+  await key.press("Enter");
+  const question = page.getByLabel("Which database?");
+  await expect(question).toBeFocused();
+  await question.fill("Postgres");
+  await question.press("Enter");
+  await expect(page.locator(".agent-dialog")).toHaveCount(0);
+  expect(await page.evaluate(() => window.providerLoginTest!.responses.map(({ dialogId, value, cancelled }) => ({ dialogId, value, cancelled })))).toEqual([
+    { dialogId: "first", value: "approve", cancelled: false }, { dialogId: "second", value: undefined, cancelled: true },
+    { dialogId: "login-key", value: "not-a-real-key", cancelled: false }, { dialogId: "question", value: "Postgres", cancelled: false },
+  ]);
+});
+
+test("a login prompt goes ahead of the notice the login keeps open", async ({ page }) => {
+  await openProviders(page);
+  await page.evaluate(() => {
+    const { emit } = window.providerLoginTest!;
+    emit({ type: "dialog", dialog: { id: "notice", kind: "info", title: "Provider 0", message: "Complete sign-in in your browser", cancellable: true } });
+    emit({ type: "dialog", dialog: { id: "code", kind: "manual_code", title: "Provider 0", message: "Paste the code" } });
+  });
+  await expect(page.getByLabel("Paste the code")).toBeFocused();
+  await page.evaluate(() => { window.providerLoginTest!.emit({ type: "dialog-dismissed", id: "code" }); });
+  await expect(page.getByRole("dialog", { name: "Provider 0" }).getByText("Complete sign-in in your browser")).toBeVisible();
 });

@@ -51,7 +51,7 @@ function useModalFocus(onClose: () => void, trap = true, active = true) {
   return ref;
 }
 
-function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, active = true, providerLogin = false }: { workspaceId: string; dialog: AgentDialog; onClose: () => void; inline?: boolean; active?: boolean; providerLogin?: boolean }) {
+function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, active = true, covered = false, providerLogin = false }: { workspaceId: string; dialog: AgentDialog; onClose: () => void; inline?: boolean; active?: boolean; covered?: boolean; providerLogin?: boolean }) {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -72,7 +72,7 @@ function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, activ
   }
 
   const browserApproval = dialog.kind === "approval" && dialog.title === "Approve browser action";
-  const focusRef = useModalFocus(() => void answer(true), !inline && !browserApproval, active);
+  const focusRef = useModalFocus(() => void answer(true), !inline && !browserApproval, active && !covered);
 
   return <div className={inline ? "agent-dialog-inline" : `agent-dialog-backdrop ${browserApproval ? "browser-approval" : ""}`} role="presentation">
     <section ref={focusRef} className={`agent-dialog${dialog.kind === "approval" ? " action-modal permission-dialog" : ""}`} tabIndex={-1} role="dialog" aria-modal={!inline && !browserApproval} aria-labelledby={`dialog-${dialog.id}`}>
@@ -265,7 +265,8 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
     editor.current?.blur();
   }, [minimizeRequest]);
   const [agent, setAgent] = useState<AgentSnapshot>(EMPTY_AGENT);
-  const [dialog, setDialog] = useState<AgentDialog | null>(null);
+  /** Requests waiting for an answer, oldest first: the host sends each one once and may have several open. */
+  const [dialogs, setDialogs] = useState<AgentDialog[]>([]);
   const [settings, setSettings] = useState(false);
   const [sendError, setSendError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -290,7 +291,10 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   const action = stopping ? "stopping" : stopAction ? "stop" : working ? "followUp" : "send";
   const error = sendError || agent.error?.message || "";
   const showError = !!error && !exchangeContainsError(exchange, error);
-  const inlineDialog = dialog?.kind !== "approval" ? dialog : null;
+  const approval = dialogs.find((dialog) => dialog.kind === "approval");
+  const inlineDialogs = dialogs.filter((dialog) => dialog.kind !== "approval");
+  // A login notice stays open for the whole login, so the login's own prompts go ahead of it.
+  const inlineDialog = inlineDialogs.find((dialog) => dialog.kind !== "info" && dialog.kind !== "progress") ?? inlineDialogs[0];
   const loginFocus = useRef<HTMLElement | null>(null);
   const runFocus = useRef<HTMLElement | null>(null);
   const modelPicker = useRef<HTMLButtonElement>(null);
@@ -340,9 +344,9 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
 
       if (event.type === "snapshot" && event.snapshot.workspaceId === workspaceId) setAgent(event.snapshot);
 
-      if (event.type === "dialog") setDialog(event.dialog);
+      if (event.type === "dialog") setDialogs((current) => current.some((item) => item.id === event.dialog.id) ? current.map((item) => item.id === event.dialog.id ? event.dialog : item) : [...current, event.dialog]);
 
-      if (event.type === "dialog-dismissed") setDialog((current) => current?.id === event.id ? null : current);
+      if (event.type === "dialog-dismissed") dismissDialog(event.id);
     });
 
     void window.mauxi.agentBootstrap().then((snapshot) => { if (live) setAgent(snapshot); }).catch((error) => { if (live) setSendError(errorText(error)); });
@@ -363,7 +367,7 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   }
 
   function dismissDialog(id: string) {
-    setDialog(current => current?.id === id ? null : current);
+    setDialogs(current => current.filter(item => item.id !== id));
   }
 
   function stop() {
@@ -403,10 +407,10 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   }
 
   return <>
-    <SelectionComposer selections={selections} onRemove={onRemove} onActivate={() => setMinimized(false)} expansion={dialog?.id ?? ""}
+    <SelectionComposer selections={selections} onRemove={onRemove} onActivate={() => setMinimized(false)} expansion={inlineDialog?.id ?? ""}
       contentSize={JSON.stringify([draft, exchange, working, minimized, sendError, agent.error?.message, findings.map(finding => finding.id)])}
       panel={settings && workspaceId ? <AgentSettings agent={agent} workspaceId={workspaceId} busy={busy} run={run} login={login} onClose={() => setSettings(false)} /> : null}
-      login={inlineDialog && workspaceId ? active => <AgentPromptDialog key={inlineDialog.id} workspaceId={workspaceId} dialog={inlineDialog} inline active={active} providerLogin={providerLogin} onClose={() => dismissDialog(inlineDialog.id)} /> : undefined}>
+      login={inlineDialog && workspaceId ? active => <AgentPromptDialog key={inlineDialog.id} workspaceId={workspaceId} dialog={inlineDialog} inline active={active} covered={!!approval} providerLogin={providerLogin} onClose={() => dismissDialog(inlineDialog.id)} /> : undefined}>
       {exchange && <ChatExchange exchange={exchange} running={running} hidden={minimized || settings || !!inlineDialog} />}
       {showError && <p className="send-error" role="alert" data-composer-motion="error" data-retained-motion="" data-exiting={minimized || undefined} inert={minimized} aria-hidden={minimized || undefined}>{error}</p>}
       <form className="composer" data-login={!!inlineDialog || undefined}
@@ -443,6 +447,6 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
         </div>
       </form>
     </SelectionComposer>
-    {dialog && workspaceId && dialog.kind === "approval" && <AgentPromptDialog key={dialog.id} workspaceId={workspaceId} dialog={dialog} onClose={() => dismissDialog(dialog.id)} />}
+    {approval && workspaceId && <AgentPromptDialog key={approval.id} workspaceId={workspaceId} dialog={approval} onClose={() => dismissDialog(approval.id)} />}
   </>;
 }
