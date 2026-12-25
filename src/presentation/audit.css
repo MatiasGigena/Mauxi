@@ -1,5 +1,7 @@
 .workspace { --audit-panel-width: 24rem; }
 
+.workspace :is(.width-scope, .audit-launcher, .audit-run, .audit-site, .audit-empty button, .finding-actions button, .finding-seen button, .finding-marker, .snapshot-offer button, .snapshot-crop button, .peek-bar button, .site-cancel, .site-back, .site-page-open, .site-add button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* Findings panel */
 /* Solid, not frosted: a backdrop blur is redrawn in software on every canvas change on machines without a GPU, which slowed the audit itself. */
 .audit-panel { position: absolute; z-index: 21; top: var(--rail); right: var(--rail); bottom: var(--rail); width: var(--audit-panel-width); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 1.375rem; background: var(--surface); box-shadow: inset 0 1px 0 var(--edge), var(--shadow-3); color: var(--text); }
@@ -15,13 +17,11 @@
 .workspace .audit-launcher { display: inline-flex; flex: none; align-items: center; gap: .4rem; min-height: 3rem; margin-left: auto; padding: .375rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); box-shadow: var(--floating-shadow); font-size: .75rem; font-weight: 500; pointer-events: auto; }
 @media (max-width: 640px) { .workspace .audit-launcher { padding-inline: .85rem; } .audit-launcher-label { display: none; } }
 .workspace .audit-launcher svg { color: var(--accent-text); }
-.workspace .audit-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .audit-launcher-count { min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; background: var(--severity-serious); color: var(--on-severity); font-size: .625rem; line-height: 1.25rem; text-align: center; }
 .workspace .audit-run { display: inline-flex; flex: none; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .8rem; border-radius: 999px; background: var(--inverse-bg); color: var(--inverse-fg); font-size: .75rem; font-weight: 500; transition: transform 140ms cubic-bezier(.23,1,.32,1), background-color 120ms ease; }
 /* After a run the next step is a finding, so Re-run steps back to plain text beside Audit site. */
 .workspace :is(.audit-site, .audit-run[data-quiet]) { min-height: 2rem; padding: .35rem .6rem; border-radius: 999px; background: transparent; color: var(--text-2); font-size: .75rem; font-weight: 500; }
 .workspace .audit-run[data-running] { background: var(--surface-3); color: var(--text-2); }
-.workspace .audit-run:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .audit-run:hover:not(:disabled) { transform: translateY(-1px); background: var(--inverse-hover); } .workspace .audit-run[data-running]:hover { background: var(--border); } .workspace :is(.audit-site, .audit-run[data-quiet]):hover:not(:disabled) { transform: none; background: var(--surface-3); color: var(--text); } }
 
 .audit-progress { margin: 0 1.25rem 1rem; }
@@ -37,7 +37,6 @@
 .audit-empty { padding: 0 1.25rem 1.25rem; color: var(--text-3); font-size: .8125rem; }
 .audit-empty p { margin: 0 0 1rem; line-height: 1.6; }
 .workspace .audit-empty button { min-height: 2rem; padding: .35rem .8rem; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font-size: .75rem; }
-.workspace .audit-empty button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Findings */
 .audit-findings { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .5rem .75rem 1.5rem; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
@@ -96,7 +95,6 @@
 .workspace .finding-actions .finding-fix-action { border-color: var(--inverse-bg); background: var(--inverse-bg); color: var(--inverse-fg); }
 .workspace .finding-actions .finding-fix-action:disabled { border-color: var(--border); background: var(--surface-3); color: var(--text-muted); cursor: default; }
 .workspace .finding-actions :is(.finding-ignore, .finding-help) { padding-inline: .375rem; border-color: transparent; color: var(--text-muted); }
-.workspace .finding-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .finding-actions button:hover:not(:disabled):not(.finding-fix-action) { border-color: var(--border-contrast); color: var(--text); } .workspace .finding-actions :is(.finding-ignore, .finding-help):hover:not(:disabled) { border-color: transparent; } .workspace .finding-actions .finding-fix-action:hover:not(:disabled) { transform: translateY(-1px); background: var(--inverse-hover); } }
 .audit-clean { display: flex; align-items: center; gap: .5rem; margin: 1.25rem .5rem; color: var(--audit-resolved); font-size: .8125rem; }
 
@@ -158,7 +156,6 @@
 .workspace .snapshot-offer-dismiss { justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: .75rem; background: transparent; color: var(--text-muted); }
 .workspace .snapshot-offer button:active:not(:disabled) { box-shadow: none; transform: scale(.97); }
 .workspace .snapshot-offer-show:active:not(:disabled) { background: var(--inverse-hover); }
-.workspace .snapshot-offer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
   .workspace .snapshot-offer-show:hover:not(:disabled) { background: var(--inverse-hover); }
   .workspace .snapshot-offer-show:hover:not(:disabled) svg { transform: translateX(2px); }
@@ -183,7 +180,6 @@
 .peek-bar strong { color: var(--text); font-weight: 600; }
 .workspace .peek-bar button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; padding: .25rem .7rem; border-radius: 999px; background: var(--inverse-bg); color: var(--inverse-fg); font-size: .75rem; }
 .workspace .peek-bar button:hover:not(:disabled) { background: var(--inverse-hover); }
-.workspace .peek-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .peek-bar kbd { padding: 0 .3rem; border-radius: .3rem; background: color-mix(in srgb, var(--inverse-fg) 12%, transparent); font: 600 .625rem/1.4 ui-monospace, "SFMono-Regular", Menlo, monospace; }
 .snapshot-title strong { display: flex; flex: none; align-items: baseline; gap: .375rem; min-width: 0; max-width: 100%; overflow: hidden; color: var(--text-2); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .snapshot-width { flex: none; font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
@@ -238,15 +234,12 @@
 .workspace .snapshot-crop button { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; padding: .15rem .6rem .15rem .45rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 10px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-1); pointer-events: auto; transition: opacity 120ms ease, border-color 120ms ease; }
 /* "Full page" waits for the pointer; a count of markers hidden below the crop is always shown. */
 @media (hover: hover) and (pointer: fine) { :is(.snapshot-board, .stage-tile):not(:hover):not(:focus-within) .snapshot-crop:not([data-below], [data-open]) button { opacity: 0; } }
-.workspace .snapshot-crop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .snapshot-crop button:hover { border-color: var(--text-muted); } }
 .finding-seen { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .25rem; }
 .finding-seen > span { margin-right: .25rem; color: var(--text-muted); font-size: .6875rem; }
 .workspace .finding-seen button { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; line-height: 1; min-height: 1.625rem; padding: .15rem .5rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--surface); color: var(--text-2); font-size: .625rem; }
 .workspace .finding-seen button code { color: var(--text); font-size: .625rem; font-weight: 600; line-height: 1; }
-.workspace .finding-seen button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .finding-seen button:hover { border-color: var(--border-strong); color: var(--text); } }
-.workspace .finding-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Attached findings in chat */
 .finding-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
@@ -256,7 +249,6 @@
 .workspace .finding-chip button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 4px; background: transparent; color: var(--text-faint); }
 
 /* Site audit: setup, summary and the bar above an opened page */
-.workspace .audit-site:focus-visible, .workspace .site-cancel:focus-visible, .workspace .site-back:focus-visible, .workspace .site-page-open:focus-visible, .workspace .site-add button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .site-cancel:hover, .workspace .site-add button:hover:not(:disabled) { border-color: var(--border-strong); } }
 .site-setup, .site-summary { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1.25rem 1.25rem; color: var(--text-2); font-size: .75rem; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 .site-summary { padding: 0 .75rem 1.25rem; }
@@ -342,7 +334,6 @@
 
 /* Width scope: the 320 to 1920 px ruler in the top bar, neutral at rest; it is also the slider that resizes a live preview. */
 .width-scope { position: relative; display: flex; flex: 0 1 38rem; align-items: center; gap: 1rem; margin-right: auto; min-width: 15rem; height: 3rem; padding: 0 1.25rem 0 1.125rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--floating-shadow); cursor: ew-resize; pointer-events: auto; touch-action: none; }
-.width-scope:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .width-scope[aria-disabled=true] { cursor: not-allowed; }
 .scope-track { flex: 1; min-width: 0; padding-top: .3125rem; }
 .scope-plot { position: relative; height: 1rem; }
