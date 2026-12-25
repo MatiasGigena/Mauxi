@@ -244,7 +244,7 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
     return String(element.getAttribute("aria-expanded"));
   };
 
-  const contentOf = (trigger: Element): Element | null => {
+  const controlledOf = (trigger: Element): Element | null => {
     if (trigger.tagName === "SUMMARY") return trigger.parentElement;
     const ids = (trigger.getAttribute("aria-controls") ?? "").split(/\s+/).filter(Boolean);
 
@@ -254,8 +254,10 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
       if (target) return target;
     }
 
-    return trigger.nextElementSibling;
+    return null;
   };
+
+  const contentOf = (trigger: Element) => controlledOf(trigger) ?? trigger.nextElementSibling;
 
   const POPUPS = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tree"],[role="grid"],[aria-modal="true"],dialog[open],[popover]';
   const openPopups = () => new Set([...document.querySelectorAll(POPUPS)].slice(0, 200).filter((element) => !element.closest("[data-mauxi-overlay]") && visible(element)));
@@ -503,12 +505,15 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
       if (!trigger?.isConnected || !initial) return { opened: false, reason: "the trigger left the page" };
 
       if (location.href !== initial.url) return { opened: false, urlChanged: true, reason: "activating it changed the URL" };
-      const content = contentOf(trigger);
+      const own = contentOf(trigger);
       const changed = expandedOf(trigger) !== initial.expanded;
       initial.stateless &&= !changed;
 
-      // Content that was already showing proves nothing opened; otherwise a newly shown popup elsewhere is what must close again.
-      if (initial.stateless) initial.witness = content && visible(content) && !(content === initial.content && initial.shown) ? content : [...openPopups()].find((popup) => !initial.popups.has(popup) && !within(trigger, popup)) ?? null;
+      // Content that was already showing proves nothing opened; otherwise a newly shown popup elsewhere is what opened and must close again.
+      const revealed = own && visible(own) && !(own === initial.content && initial.shown) ? own : [...openPopups()].find((popup) => !initial.popups.has(popup) && !within(trigger, popup)) ?? null;
+
+      if (initial.stateless) initial.witness = revealed;
+      const content = controlledOf(trigger) ?? revealed;
 
       if (!content || !visible(content)) return { opened: changed, reason: "it revealed no visible content", point: hitPoint(trigger) };
 

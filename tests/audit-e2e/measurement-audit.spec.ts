@@ -173,3 +173,12 @@ test("a focus style that only recolors text is subtle, a drawn border is an indi
   expect(run.focusStops).toBe(4);
   expect(run.samples.map(({ issue }) => [issue.element.testId, issue.kind, issue.variant])).toEqual([["own", "focus-not-visible", "subtle"], ["parent", "focus-not-visible", "none"]]);
 });
+
+test("a popup opened elsewhere is measured instead of the visible element after its button", async ({ page }) => {
+  const html = (width: number) => `<style>:focus{outline:2px solid red}</style><div style="overflow-x:auto"><button aria-haspopup="menu" onclick="popup.hidden=!popup.hidden">Menu</button><div data-testid="tabs" style="width:600px;height:40px">Tabs</div></div><div id="popup" data-testid="popup" role="menu" hidden style="width:${width}px">Item</div>`;
+  const fits = await interactions(page, html(100));
+  expect(fits.disclosures).toBe(1);
+  expect(fits.samples).toEqual([]);
+  const wide = await interactions(page, html(500));
+  expect(wide.samples.map(({ issue }) => [issue.kind, issue.element.testId])).toEqual([["disclosure-overflow", "popup"]]);
+});
