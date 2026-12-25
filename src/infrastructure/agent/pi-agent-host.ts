@@ -1208,43 +1208,24 @@ export class PiAgentHost {
 
     return { accepted: true }; }
 
-    if (request.behavior === "followUp") {
-      const checkpointId = await this.changes!.prepare(text);
+    const checkpointId = await this.changes!.prepare(text);
 
-      if (this.runtime!.session.isStreaming) {
-        this.queuedChangeSets.push({ prompt, checkpointId });
+    if (request.behavior === "followUp" && this.runtime!.session.isStreaming) {
+      this.queuedChangeSets.push({ prompt, checkpointId });
 
-        try { await this.runtime!.session.followUp(prompt, images); }
-        catch (error) {
-          const index = this.queuedChangeSets.findIndex((item) => item.checkpointId === checkpointId);
+      try { await this.runtime!.session.followUp(prompt, images); }
+      catch (error) {
+        const index = this.queuedChangeSets.findIndex((item) => item.checkpointId === checkpointId);
 
-          if (index >= 0) this.queuedChangeSets.splice(index, 1);
-          await this.changes!.abandonPrepared(checkpointId, "Follow-up was not accepted."); throw error;
-        }
-
-        await this.publish();
-
-        return { accepted: true };
+        if (index >= 0) this.queuedChangeSets.splice(index, 1);
+        await this.changes!.abandonPrepared(checkpointId, "Follow-up was not accepted."); throw error;
       }
-
-      await this.activatePrepared(checkpointId);
-      let settleAcceptance!: (accepted: boolean) => void;
-      const accepted = new Promise<boolean>((resolve) => { settleAcceptance = resolve; });
-      // pi calls preflightResult only once it has accepted the prompt (started, queued or handled); a rejection throws.
-      void this.runtime!.session.prompt(prompt, { images, preflightResult: () => settleAcceptance(true) }).catch((error) => {
-        const failure = classifyError(error); this.lastError = failure; this.runState = "error"; this.status = failure.message; settleAcceptance(false);
-        this.reportCheckpoint(this.changes!.settle(true, failure.message));
-      });
-      const result = await accepted;
-
-      if (!result) { this.browser?.revoke("Provider did not accept the follow-up"); await this.changes!.settle(true, "The provider did not accept this follow-up."); }
 
       await this.publish();
 
-      return { accepted: result };
+      return { accepted: true };
     }
 
-    const checkpointId = await this.changes!.prepare(text);
     await this.activatePrepared(checkpointId);
     let settleAcceptance!: (accepted: boolean) => void;
     const accepted = new Promise<boolean>((resolve) => { settleAcceptance = resolve; });
