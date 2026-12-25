@@ -110,6 +110,11 @@ export async function stopSessionProcess(journal: InstrumentationJournal): Promi
   if (await liveGroup(pid)) throw new Error("Session processes are still running; cache preserved.");
 }
 
+/** The runtime directory is built here and renamed into place, so it never exists without its owner file. */
+export function stagedRuntime(runtime: { path: string; token: string }): string {
+  return `${runtime.path}-${runtime.token}`;
+}
+
 export async function cleanSessionFiles(journal: InstrumentationJournal, store: JournalStore): Promise<void> {
   const runtime = journal.runtime;
 
@@ -157,6 +162,8 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
     record.cleaned = true;
     await store.write(journal);
   }
+
+  await rm(stagedRuntime(runtime), { recursive: true, force: true });
 
   if (await missing(runtime.path)) {
     if (runtime.created) throw new Error("Session cache moved or removed; preserving recovery data.");

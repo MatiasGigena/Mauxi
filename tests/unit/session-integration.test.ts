@@ -1,11 +1,11 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, expect, it } from "vitest";
-import { applyIntegration, cleanupIntegration, prepareIntegrationPlan } from "../../src/infrastructure/instrumentation/plan";
+import { applyIntegration, cleanupIntegration, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
 import { JournalStore, type InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
-import { stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
+import { stagedRuntime, stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
 
 const roots: string[] = [];
 
@@ -105,6 +105,28 @@ it("refuses to reuse a cache directory or follow an integration symlink", async 
   const external = path.join(roots[0], "external"); await mkdir(external);
   await symlink(external, path.join(root, ".mauxi"));
   await expect(applyIntegration(plan, store, bridge)).rejects.toThrow("symlink");
+});
+
+it("recovers a setup that failed while claiming its session cache", async () => {
+  const { root, store, plan, bridge } = await setup();
+
+  class UnclaimedStore extends JournalStore {
+    override async write(journal: InstrumentationJournal) {
+      await super.write(journal);
+
+      // Leaves the directory as a full disk would: created, with an owner file that was never filled in.
+      if (journal.state === "applying" && !journal.runtime!.created) {
+        await mkdir(stagedRuntime(journal.runtime!), { recursive: true });
+        await writeFile(path.join(stagedRuntime(journal.runtime!), "owner"), "");
+      }
+    }
+  }
+
+  await expect(applyIntegration(plan, new UnclaimedStore(store.directory), bridge)).rejects.toThrow("EEXIST");
+  const cleaned = await cleanupIntegration(transactionIdFor(plan), store);
+  expect(cleaned.conflicts).toEqual([]);
+  await expect(access(path.join(root, ".mauxi"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await applyIntegration(plan, store, bridge)).state).toBe("applied");
 });
 
 it("preserves a user edit to a generated declaration rather than restoring the whole file", async () => {

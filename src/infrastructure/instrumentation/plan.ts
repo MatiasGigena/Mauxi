@@ -1,5 +1,5 @@
 import { addSessionIntegration, type SessionPatch } from "./session";
-import { cleanSessionFiles, stopSessionProcess } from "./session-cleanup";
+import { cleanSessionFiles, stagedRuntime, stopSessionProcess } from "./session-cleanup";
 import { randomUUID } from "node:crypto";
 import { parse } from "@babel/parser";
 import type { Node } from "@babel/types";
@@ -377,9 +377,10 @@ export async function applyIntegration(
   await store.write(journal);
 
   if (journal.runtime) {
-    await mkdir(path.dirname(journal.runtime.path), { recursive: true });
-    await mkdir(journal.runtime.path);
-    await writeFile(path.join(journal.runtime.path, "owner"), journal.runtime.token, { flag: "wx", mode: 0o600 });
+    const staged = stagedRuntime(journal.runtime);
+    await mkdir(staged, { recursive: true });
+    await writeFile(path.join(staged, "owner"), journal.runtime.token, { flag: "wx", mode: 0o600 });
+    await rename(staged, journal.runtime.path);
     journal.runtime.created = true;
     await store.write(journal);
   }
