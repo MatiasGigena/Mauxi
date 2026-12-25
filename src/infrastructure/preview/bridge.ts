@@ -125,7 +125,7 @@ function boundedText(element: Element): string {
 
 function safeHtml(element: Element): string {
   const clone = cloneElement(element);
-  const sensitive = [...(clone.matches(SENSITIVE_SELECTOR) ? [clone] : []), ...clone.querySelectorAll(SENSITIVE_SELECTOR)];
+  const sensitive = [...(isSensitiveElement(element) ? [clone] : []), ...clone.querySelectorAll(SENSITIVE_SELECTOR)];
 
   for (const node of sensitive) {
     node.removeAttribute("value"); node.removeAttribute("checked"); node.removeAttribute("selected");
