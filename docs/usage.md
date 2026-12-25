@@ -56,7 +56,7 @@ The packaged interface is served from an ephemeral `127.0.0.1` port so ordinary 
 
 **No Mauxi-operated cloud sync or analytics backend.** Local-first is not offline: configured providers receive prompts, code/context and images; project pages (in the previews and in audits) and approved commands can use the network or reach production systems.
 
-Inherited SDK behavior at pin 0.86.1:
+Inherited SDK behavior:
 
 - Mauxi creates `ModelRuntime` with `allowModelNetwork: false` (no initial model-catalog network refresh). The explicit **Refresh models** action requests network access. Authentication/login/token refresh and provider availability checks may still contact the configured providers; disabling catalog refresh is not an offline firewall.
 - The SDK can discover credentials from the process environment/provider-supported sources in addition to Mauxi's profile. Launch with a clean environment for isolated testing; Mauxi does not import/mutate the terminal's pi profile automatically.
