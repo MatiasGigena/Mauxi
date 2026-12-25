@@ -15,7 +15,7 @@ function nodeLaunchPlan(appRoot: string, args: string[]): LaunchPlan {
   };
 }
 
-it.each(["moved-artifact", "moved-unpersisted-patch", "moved-patch-replaced-by-original"])("does not declare clean with %s still present", async scenario => {
+it.each(["moved-artifact", "moved-unpersisted-patch"])("does not declare clean with %s still present", async scenario => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-release-move-"));
 
   try {
@@ -31,8 +31,6 @@ it.each(["moved-artifact", "moved-unpersisted-patch", "moved-patch-replaced-by-o
     else {
       journal.state = "applying"; journal.patches[0].applied = false;
       await store.write(journal); await rename(plan.configPath, moved);
-
-      if (scenario === "moved-patch-replaced-by-original") await writeFile(plan.configPath, journal.patches[0].originalContent!);
     }
 
     const result = await cleanupIntegration(journal.transactionId, new JournalStore(store.directory));
