@@ -60,6 +60,7 @@ const session = params.get("mauxiSession") ?? previous.session;
 const expectedParent = params.get("mauxiParent") ?? previous.parent ?? "null";
 let navigationId = previous.navigationId;
 let unsafeRoute = previous.unsafeRoute;
+let lastSubmit: Event | null = null;
 let reportedUrl: string | null = null;
 let reportedSafe = true;
 let routeRevision = 0;
@@ -554,13 +555,13 @@ window.addEventListener("popstate", reportRoute);
 
 window.addEventListener("hashchange", reportRoute);
 
-function markFormNavigation() { unsafeRoute = true; saveBootstrap(); }
+function markFormNavigation(event: Event | null) { unsafeRoute = true; lastSubmit = event; saveBootstrap(); }
 
 const nativeSubmit = HTMLFormElement.prototype.submit;
 
 HTMLFormElement.prototype.submit = function () {
   if (selectionEnabled) return;
-  const previousUnsafe = unsafeRoute; markFormNavigation();
+  const previousUnsafe = unsafeRoute; markFormNavigation(null);
 
   try { return nativeSubmit.call(this); } catch (error) { unsafeRoute = previousUnsafe; saveBootstrap(); throw error; }
 };
@@ -569,7 +570,7 @@ document.addEventListener("submit", (event) => { if (selectionEnabled) { cancelP
 
 return; }
 
-markFormNavigation(); }, true);
+markFormNavigation(event); }, true);
 
 document.addEventListener("keyup", (event) => {
   if (canvasControlsEnabled && event.code === "Space") send({ kind: "canvas-shortcut", action: "space-end" });
@@ -626,6 +627,9 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("click", (event) => {
   if (!selectionEnabled && event.target instanceof Element) {
+    // The page cancelled its last submit, so a navigation after this click is not that form's.
+    if (lastSubmit?.defaultPrevented) { unsafeRoute = false; lastSubmit = null; saveBootstrap(); }
+
     const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
 
     if (!anchor) return;

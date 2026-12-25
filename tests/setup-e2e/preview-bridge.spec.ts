@@ -67,3 +67,18 @@ test("cycling overlaps over a same-origin iframe never leaves the picked documen
   await expect.poll(async () => (await latest(page, "selection"))?.capture.element.tag).toBe("iframe");
   expect(errors).toEqual([]);
 });
+
+test("a form the page handles itself does not mark the next click's navigation as form-originated", async ({ page }) => {
+  const frame = await openBridge(page, `<form id="search"><button>Search</button></form><form id="results"><button>Results</button></form><button id="about">About</button>
+    <script>
+      search.addEventListener("submit", event => event.preventDefault());
+      results.addEventListener("submit", event => { event.preventDefault(); setTimeout(() => history.pushState(null, "", "/results"), 50); });
+      about.addEventListener("click", () => history.pushState(null, "", "/about"));
+    </script>`);
+
+  await frame.getByRole("button", { name: "Results" }).click();
+  await expect.poll(() => latest(page, "route")).toMatchObject({ url: `${ORIGIN}/results`, safe: false });
+  await frame.getByRole("button", { name: "Search" }).click();
+  await frame.getByRole("button", { name: "About" }).click();
+  await expect.poll(() => latest(page, "route")).toMatchObject({ url: `${ORIGIN}/about`, safe: true });
+});
