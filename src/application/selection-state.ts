@@ -1,5 +1,5 @@
 import selection, { type BendList, type BendSel } from "./generated/selection.mjs";
-import type { ElementFingerprint, SelectionCapture } from "./preview-contract";
+import type { SelectionCapture } from "./preview-contract";
 
 export type SelectionStatus = "current" | "stale";
 
@@ -37,16 +37,6 @@ export function selectionMarkerIds(selections: readonly StoredSelection[], previ
 
 export function selectionCapturePaths(selections: readonly StoredSelection[]): string[] {
   return [...new Set(selections.flatMap(({ capture }) => capture.screenshot.status === "captured" && capture.screenshot.path ? [capture.screenshot.path] : []))];
-}
-
-export function fingerprintsMatch(original: ElementFingerprint, current: ElementFingerprint): boolean {
-  if (original.instanceKey !== current.instanceKey || original.tag !== current.tag) return false;
-
-  if (original.sourceKey !== current.sourceKey) return false;
-
-  if (original.testId || current.testId) return original.testId === current.testId && original.text === current.text;
-
-  return original.text === current.text;
 }
 
 export function markSelectionsAfterRouteChange(
