@@ -10,7 +10,7 @@ import type { DiscoveryRequest } from "../../src/infrastructure/audit/route-disc
 
 declare global { var auditDiscovery: (request: DiscoveryRequest) => Promise<RouteDiscovery>; }
 
-test("plain page links remain discoverable when the same route also has a download link", async ({}, testInfo) => {
+test("plain and SVG page links are discovered, even when the same route also has a download link", async ({}, testInfo) => {
   const requests: string[] = [];
 
   const server = createServer((request, response) => {
@@ -20,6 +20,7 @@ test("plain page links remain discoverable when the same route also has a downlo
 
     if (route === "/download-first") response.end('<a download href="/guide.html">Save guide</a><a href="/guide.html">Read guide</a><a download href="/offline.html">Offline only</a>');
     else if (route === "/plain-first") response.end('<a href="/guide.html">Read guide</a><a download href="/guide.html">Save guide</a><a download href="/offline.html">Offline only</a>');
+    else if (route === "/svg-link") response.end('<a href="/chapter.html">Chapter</a><svg><a href="/offline-map.html"><text y="20">Map</text></a></svg>');
     else if (route === "/guide.html") response.end('<h1>Guide</h1><a href="/chapter.html">Chapter</a>');
     else response.end("<h1>Chapter</h1>");
   });
@@ -58,6 +59,8 @@ test("plain page links remain discoverable when the same route also has a downlo
     }
 
     expect(requests).not.toContain("/offline.html");
+    const svg = await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: `${origin}/svg-link`, origin, depth: 1 });
+    expect(svg).toMatchObject({ truncated: false, routes: [{ route: "/svg-link" }, { route: "/chapter.html" }, { route: "/offline-map.html" }] });
   } finally {
     await application?.close();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

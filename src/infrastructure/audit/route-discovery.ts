@@ -13,16 +13,17 @@ const PAGE_LIMIT_MS = 10_000;
 function collectLinks(limit: number): PageLinks {
   const anchors = Array.from(document.querySelectorAll("a[href], area[href]"));
   const links: PageLinks["links"] = [];
+  // An SVG link's href is not resolved; an HTML link resolves it against the page like the browser does.
+  const resolver = document.createElement("a");
 
   for (const anchor of anchors) {
-    if (links.length >= limit) break;
+    if (links.length >= limit) return { links, truncated: true };
+    resolver.setAttribute("href", anchor.getAttribute("href") ?? "");
 
-    if (!(anchor instanceof HTMLAnchorElement) && !(anchor instanceof HTMLAreaElement)) continue;
-
-    if (anchor.href.length <= 4_096) links.push({ href: anchor.href, download: anchor.hasAttribute("download") });
+    if (resolver.href.length <= 4_096) links.push({ href: resolver.href, download: anchor.hasAttribute("download") });
   }
 
-  return { links, total: anchors.length };
+  return { links, truncated: false };
 }
 
 const COLLECT = `(${collectLinks.toString()})(${LINKS_PER_PAGE})`;
@@ -93,7 +94,7 @@ export async function discoverRoutes(window: BrowserWindow, request: DiscoveryRe
       continue;
     }
 
-    if (links.total > links.links.length) truncated = true;
+    if (links.truncated) truncated = true;
 
     for (const link of links.links) {
       const verdict = linkVerdict(link.href, request.origin, link.download);

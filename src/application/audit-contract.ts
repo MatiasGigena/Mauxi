@@ -261,7 +261,7 @@ export function formatRanges(ranges: Array<[number, number]>): string {
 
 const PageLinksSchema = Type.Object({
   links: Type.Array(Type.Object({ href: text(4_096), download: Type.Boolean() }), { maxItems: 400 }),
-  total: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
+  truncated: Type.Boolean(),
 });
 
 export type PageLinks = Static<typeof PageLinksSchema>;
