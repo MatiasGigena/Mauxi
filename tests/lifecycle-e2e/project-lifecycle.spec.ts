@@ -1,12 +1,13 @@
 import { toggleRoutes, closeProject, expectRoutes } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 let application: ElectronApplication;
 let page: Page;
 let originalConfig = "";
+let state = "";
 const root = path.resolve(".");
 const configPath = path.resolve("fixtures/vite/vite.config.ts");
 
@@ -19,7 +20,7 @@ async function portIsFree(): Promise<boolean> {
 
 test.beforeAll(async () => {
   originalConfig = await readFile(configPath, "utf8");
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-lifecycle-e2e-"));
+  state = await mkdtemp(path.join(os.tmpdir(), "mauxi-lifecycle-e2e-"));
   application = await electron.launch({
     args: [path.resolve("dist-electron/main.js")],
     env: {
@@ -38,6 +39,8 @@ test.afterAll(async () => {
   await application?.close().catch(() => undefined);
 
   if (originalConfig) await writeFile(configPath, originalConfig);
+
+  if (state) await rm(state, { recursive: true, force: true });
 });
 
 test("confirms, starts, connects, and safely closes one project", async () => {

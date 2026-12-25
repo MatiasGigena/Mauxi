@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { writeFile } from "node:fs/promises";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { AuditSiteReport } from "../../src/application/audit-contract";
@@ -14,12 +12,11 @@ const ToolMessages = Type.Object({ messages: Type.Array(Type.Object({ role: Type
 
 test("the agent audits several routes in one batch and unsafe routes are refused", async ({}, testInfo) => {
   test.setTimeout(240_000);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-site-"));
 
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("responsive_audit", JSON.stringify({ routes: ["/audit-lab-about.html", "/api/logout"] })),
     toolCall("responsive_audit", JSON.stringify({ routes: ["/audit-lab-about.html", "/audit-lab-blog.html#top"] })),
-  ][request - 1] ?? text("The about page is clean; the journal has one reflow bug at 320–576px."), {}, "/audit-lab.html");
+  ][request - 1] ?? text("The about page is clean; the journal has one reflow bug at 320–576px."), { startPath: "/audit-lab.html" });
 
   try {
     await page.getByLabel("Message", { exact: true }).fill("Check the about and journal pages for responsive bugs");
@@ -48,12 +45,11 @@ test("the agent audits several routes in one batch and unsafe routes are refused
 
 test("the agent cannot audit an excluded route, even when the user audited it last", async ({}, testInfo) => {
   test.setTimeout(240_000);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-excluded-"));
 
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("responsive_audit", "{}"),
     toolCall("responsive_audit", JSON.stringify({ route: "/api/logout" })),
-  ][request - 1] ?? text("Both audits were refused as excluded routes."), {}, "/audit-lab.html");
+  ][request - 1] ?? text("Both audits were refused as excluded routes."), { startPath: "/audit-lab.html" });
 
   try {
     const active = (await page.evaluate(() => window.mauxi!.getBootstrap())).active!;
@@ -80,10 +76,9 @@ test("the agent cannot audit an excluded route, even when the user audited it la
 
 test("stopping the agent mid-batch cancels its site audit and frees the audit for the user", async ({}, testInfo) => {
   test.setTimeout(240_000);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-stop-"));
   const routes = ["/audit-lab.html", "/audit-lab-about.html", "/audit-lab-blog.html"];
 
-  const { page, requests, close } = await launch(state, request => request === 1 ? toolCall("responsive_audit", JSON.stringify({ routes })) : text("Stopped."), {}, "/audit-lab.html");
+  const { page, requests, close } = await launch(request => request === 1 ? toolCall("responsive_audit", JSON.stringify({ routes })) : text("Stopped."), { startPath: "/audit-lab.html" });
 
   try {
     const active = (await page.evaluate(() => window.mauxi!.getBootstrap())).active!;
@@ -112,13 +107,12 @@ test("stopping the agent mid-batch cancels its site audit and frees the audit fo
 
 test("the panel shows the agent's own audit running, and its Stop cancels it", async ({}, testInfo) => {
   test.setTimeout(240_000);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-agent-panel-"));
   // The second audit is held back, so the panel is seen idle between the two agent runs.
   const later: Reply = (response, request) => { setTimeout(() => toolCall("responsive_audit", "{}")(response, request), 5_000); };
 
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("responsive_audit", JSON.stringify({ route: "/audit-cards.html" })), later,
-  ][request - 1] ?? text("The re-run was cancelled."), {}, "/audit-lab.html");
+  ][request - 1] ?? text("The re-run was cancelled."), { startPath: "/audit-lab.html" });
 
   try {
     const panel = page.getByRole("complementary", { name: "Responsive audit" });

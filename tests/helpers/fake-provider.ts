@@ -1,6 +1,7 @@
 import { _electron as electron, expect } from "@playwright/test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -38,7 +39,11 @@ export const unavailable: Reply = response => {
   response.end(JSON.stringify({ error: { message: "Service unavailable", type: "server_error" } }));
 };
 
-export async function launch(state: string, replies: (request: number) => Reply, env: Record<string, string> = {}, startPath?: string, modelName = "Recovery local fake") {
+interface LaunchOptions { env?: Record<string, string>; startPath?: string; modelName?: string }
+
+/** Opens the Vite fixture on the fake model, with a temporary profile that close() deletes. */
+export async function launch(replies: (request: number) => Reply, { env, startPath, modelName = "Recovery local fake" }: LaunchOptions = {}) {
+  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-provider-"));
   const requests: string[] = [];
 
   const server = createServer((request, response) => {
@@ -74,6 +79,7 @@ export async function launch(state: string, replies: (request: number) => Reply,
   const close = async () => {
     await app.close();
     server.closeAllConnections(); server.close();
+    await rm(state, { recursive: true, force: true });
   };
 
   return { page, requests, close };

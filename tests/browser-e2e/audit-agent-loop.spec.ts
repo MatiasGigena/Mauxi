@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { launch, text, toolCall } from "../helpers/fake-provider";
 
@@ -11,13 +10,12 @@ const FIXED = "max-width: 600px; flex-wrap: wrap;";
 test("the agent fixes an attached audit finding and verifies it with responsive_audit", async ({}, testInfo) => {
   const original = await readFile(LAB_CSS, "utf8");
   expect(original).toContain(PLANTED);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-agent-"));
 
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("responsive_audit", JSON.stringify({ route: "/audit-lab.html" })),
     toolCall("workspace_edit", JSON.stringify({ path: "src/audit-lab/audit-lab.css", oldText: PLANTED, newText: FIXED })),
     toolCall("responsive_audit", "{}"),
-  ][request - 1] ?? text("The pricing row now wraps, and responsive_audit reports the overflow as resolved."), {}, "/audit-lab.html");
+  ][request - 1] ?? text("The pricing row now wraps, and responsive_audit reports the overflow as resolved."), { startPath: "/audit-lab.html" });
 
   try {
     // The workspace audited the lab when it opened.
@@ -52,7 +50,7 @@ test("the agent fixes an attached audit finding and verifies it with responsive_
     await page.screenshot({ path: testInfo.outputPath("agent-fixed-finding.png") });
     await writeFile(testInfo.outputPath("agent-requests.json"), JSON.stringify(requests.map((body) => body.slice(0, 20_000)), null, 2));
   } finally {
-    await close();
     await writeFile(LAB_CSS, original);
+    await close();
   }
 });

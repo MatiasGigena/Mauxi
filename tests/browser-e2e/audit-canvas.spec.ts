@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { writeFile } from "node:fs/promises";
 import { AUDIT_PROFILES, sweepWidths } from "../../src/application/audit-contract";
 import { showSnapshots } from "../helpers/entry-audit";
 import { launch, text } from "../helpers/fake-provider";
@@ -70,8 +68,7 @@ async function still(locator: import("@playwright/test").Locator) {
 // the canvas in stage mode: every tile moves to a grid beside the previews and the finding's snapshots go large on the
 // stage, where a "Seen at" chip locates one and its tile opens in place; Esc returns to the sheet.
 test("audit sheet and stage: lanes, tile sizes, crops, finding spotlight, staging and locating a finding's tile", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-canvas-"));
-  const { page, close } = await launch(state, () => text("No browser actions needed."), {}, "/audit-lab.html", "Local model");
+  const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html", modelName: "Local model" });
   const evidence: Array<{ step: string; sheet: SheetState }> = [];
 
   /** Records the sheet for a step and rewrites the evidence file, so a failing step still leaves what it measured. */
@@ -273,6 +270,5 @@ test("audit sheet and stage: lanes, tile sizes, crops, finding spotlight, stagin
     await page.screenshot({ path: testInfo.outputPath("09-refitted-full-page.png") });
   } finally {
     await close();
-    await rm(state, { recursive: true, force: true });
   }
 });

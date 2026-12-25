@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { sweepWidths } from "../../src/application/audit-contract";
 import { showSnapshots } from "../helpers/entry-audit";
@@ -56,8 +55,7 @@ const previewWidth = (page: Page, id: "desktop" | "mobile") => page.locator(`[da
 test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", async ({}, testInfo) => {
   const original = await readFile(LAB_CSS, "utf8");
   expect(original).toContain(PLANTED);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-peek-"));
-  const { page, close } = await launch(state, () => text("No browser actions needed."), {}, "/audit-lab.html", "Local model");
+  const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html", modelName: "Local model" });
   const evidence: Array<{ step: string; data: object }> = [];
   const save = () => writeFile(testInfo.outputPath("audit-peek-evidence.json"), JSON.stringify(evidence, null, 2));
 
@@ -176,6 +174,5 @@ test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", 
     await save();
     await writeFile(LAB_CSS, original);
     await close();
-    await rm(state, { recursive: true, force: true });
   }
 });

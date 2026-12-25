@@ -1,12 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { writeFile } from "node:fs/promises";
 import { launch, text } from "../helpers/fake-provider";
 
 test("Show at is refused while the agent holds browser control, even on the audited route", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-show-"));
-  const { page, close } = await launch(state, () => text("No browser actions needed."), {}, "/audit-lab.html");
+  const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html" });
 
   try {
     // The workspace audited the lab when it opened.
@@ -45,6 +42,5 @@ test("Show at is refused while the agent holds browser control, even on the audi
     await writeFile(testInfo.outputPath("show-control.json"), JSON.stringify({ title, before, refusedNotice: "Take back control to show this finding in the Mobile preview." }, null, 2));
   } finally {
     await close();
-    await rm(state, { recursive: true, force: true });
   }
 });
