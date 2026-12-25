@@ -319,6 +319,7 @@ export class PiAgentHost {
 
     this.changes = changes;
     this.modelRuntime = modelRuntime;
+    watchStreamIdle(modelRuntime, this.streamIdleMs);
 
     const askQuestion = defineTool({
       name: "ask_question",
@@ -750,7 +751,6 @@ export class PiAgentHost {
     this.queuedChangeSets.splice(0); this.dequeuedBehavior = undefined;
     this.queued = { steering: 0, followUp: 0 };
     this.unsubscribe = session.subscribe((event) => this.onSessionEvent(event));
-    watchStreamIdle(session, this.streamIdleMs);
   }
 
   /** Stops the run for a host budget and reports that reason instead of the provider's abort text. */

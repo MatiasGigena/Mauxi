@@ -105,4 +105,10 @@ describe("agent run lifecycle", () => {
     await host.stop("workspace-1");
     await vi.waitFor(async () => expect((await host.snapshot()).error?.message).toBe("Checkpoint error: disk full"));
   });
+
+  it("leaves credential resolution for conversation summaries to the model runtime", async () => {
+    const { host } = await setup(answer);
+    const session = host["runtime"]!.session;
+    expect(await session["_getSummarizationRequestAuth"](session.model!)).not.toHaveProperty("apiKey");
+  });
 });

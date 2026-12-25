@@ -1,14 +1,10 @@
-import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
-type StreamFn = AgentSession["agent"]["streamFunction"];
-
-type Stream = Awaited<ReturnType<StreamFn>>;
+type Stream = ReturnType<ModelRuntime["streamSimple"]>;
 
 type StreamEvent = Stream extends AsyncIterable<infer Event> ? Event : never;
 
 type AssistantMessage = Awaited<ReturnType<Stream["result"]>>;
-
-const watched = new WeakSet<StreamFn>();
 
 export function stallMessage(idleMs: number): string {
   const seconds = Math.round(idleMs / 1_000);
@@ -21,15 +17,13 @@ export function stallMessage(idleMs: number): string {
  * timeout (default five minutes), so a provider that holds a stream open without sending data
  * would otherwise run into the request deadline. A stalled call ends as a retryable "timed out"
  * provider error so the session's single automatic retry can recover; caller aborts (Stop,
- * budgets) are left untouched.
+ * budgets) are left untouched. This wraps the model runtime, not the session's stream function:
+ * the SDK recognises that function by identity to let the runtime resolve credentials for summaries.
  */
-export function watchStreamIdle(session: AgentSession, idleMs: number): void {
-  const agent = session.agent;
+export function watchStreamIdle(runtime: ModelRuntime, idleMs: number): void {
+  const inner = runtime.streamSimple.bind(runtime);
 
-  if (watched.has(agent.streamFunction)) return;
-  const inner = agent.streamFunction;
-
-  const watchedFn: StreamFn = async (model, context, options) => {
+  runtime.streamSimple = (model, context, options) => {
     const stall = new AbortController();
     const signal = options?.signal ? AbortSignal.any([options.signal, stall.signal]) : stall.signal;
     const message = stallMessage(idleMs);
@@ -47,11 +41,7 @@ export function watchStreamIdle(session: AgentSession, idleMs: number): void {
     };
 
     arm();
-    let source: Stream;
-
-    try { source = await inner(model, context, { ...options, signal }); }
-    catch (error) { clearTimeout(timer); throw error; }
-
+    const source = inner(model, context, { ...options, signal });
     // SAFETY: providers return pi-ai's AssistantMessageEventStream, whose constructor takes no arguments;
     // pi-ai is not a direct dependency, so the class is reached through the instance.
     const output = new (source.constructor as new () => Stream)();
@@ -93,7 +83,4 @@ export function watchStreamIdle(session: AgentSession, idleMs: number): void {
 
     return output;
   };
-
-  watched.add(watchedFn);
-  agent.streamFunction = watchedFn;
 }
