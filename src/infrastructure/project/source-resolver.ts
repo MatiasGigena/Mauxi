@@ -88,14 +88,12 @@ export async function resolveWorkspaceSource(
   if (columnNumber != null && (!Number.isInteger(columnNumber) || columnNumber < 0 || columnNumber > 1_000_000)) throw new Error("Invalid source column");
   const canonicalRoot = await realpath(root);
   const normalizedHint = hint.replace(/^file:\/\//, "").split(/[?#]/)[0];
-  const candidates: string[] = [];
-  const absoluteHint = path.isAbsolute(normalizedHint);
-  const virtualProjectPath = /^\/(?:src|app|pages|components)\//.test(normalizedHint);
-  const direct = virtualProjectPath ? path.resolve(canonicalRoot, normalizedHint.slice(1)) : absoluteHint ? path.resolve(normalizedHint) : path.resolve(canonicalRoot, normalizedHint);
+  const isInsideRoot = (candidate: string) => candidate === canonicalRoot || candidate.startsWith(`${canonicalRoot}${path.sep}`);
+  // Bundlers report project files as "/src/App.tsx", which looks just like an absolute path in a project stored under /src.
+  const readings = /^\/(?:src|app|pages|components)\//.test(normalizedHint) ? [normalizedHint, normalizedHint.slice(1)] : [normalizedHint];
+  const candidates = readings.map((reading) => path.resolve(canonicalRoot, reading)).filter(isInsideRoot);
 
-  if (absoluteHint && !virtualProjectPath && !(direct === canonicalRoot || direct.startsWith(`${canonicalRoot}${path.sep}`))) return null;
-
-  if (direct === canonicalRoot || direct.startsWith(`${canonicalRoot}${path.sep}`)) candidates.push(direct);
+  if (path.isAbsolute(normalizedHint) && !candidates.length) return null;
 
   const basename = path.basename(normalizedHint);
 
@@ -126,7 +124,7 @@ export async function resolveWorkspaceSource(
     try {
       const canonical = await realpath(candidate);
 
-      if (!(canonical === canonicalRoot || canonical.startsWith(`${canonicalRoot}${path.sep}`))) return null;
+      if (!isInsideRoot(canonical)) return null;
       const file = await lstat(canonical);
 
       return file.isFile() && !file.isSymbolicLink() && file.size <= 2_097_152 ? canonical : null;
