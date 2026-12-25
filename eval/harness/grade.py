@@ -2,7 +2,7 @@
 
   python3 grade.py mechanical   probes, checks, regression-test mutation, violations, leak audit
   python3 grade.py judge        blinded judge scores (opus, no tools) on shuffled, stripped diffs
-  python3 grade.py report       results/scorecard.json and results/scorecard.md
+  python3 grade.py report       results/scorecard.json (derived, not committed) and the medians
 
 Each stage writes results/<stage>.json and can be rerun on its own.
 """

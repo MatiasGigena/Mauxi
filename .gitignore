@@ -13,3 +13,4 @@ fixtures/*/.mauxi/
 .mauxi-package-smoke-state/
 *.log
 eval/results/raw/
+eval/results/scorecard.json

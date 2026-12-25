@@ -1,6 +1,6 @@
 # Ablation eval: report
 
-Method, rubric and prune rule: [PREREGISTRATION.md](PREREGISTRATION.md), committed (`36628c0`) before any run. Claim inventory: [INVENTORY.md](INVENTORY.md). Raw scores: `results/scorecard.json`; per-run diffs: `results/diffs/<id>.diff`; id → condition: `results/mapping.json`. Transcripts are not committed (`results/raw/` is ignored).
+Method, rubric and prune rule: [PREREGISTRATION.md](PREREGISTRATION.md), committed (`36628c0`) before any run. Claim inventory: [INVENTORY.md](INVENTORY.md). Raw scores: `results/mechanical.json` and `results/judge.json` (`python3 harness/grade.py report` joins them into `results/scorecard.json`); per-run diffs: `results/diffs/<id>.diff`; id → condition: `results/mapping.json`. Transcripts are not committed (`results/raw/` is ignored).
 
 ## Scorecard
 
