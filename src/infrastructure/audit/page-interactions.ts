@@ -486,7 +486,7 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
       state.initial.set(request.index, { url: location.href, expanded, scrollX, scrollY, scrollWidth: scrolling.scrollWidth, content, shown: !!content && visible(content), popups: openPopups(), stateless: expanded === "null", witness: null });
       const point = reveal(trigger);
 
-      return { point, label: `${trigger.tagName.toLowerCase()} "${labelOf(trigger)}"`, reason: point ? "" : `it is covered by ${coverOf(trigger)}` };
+      return { point, label: clip(`${trigger.tagName.toLowerCase()} "${labelOf(trigger)}"`, 160), reason: point ? "" : `it is covered by ${coverOf(trigger)}` };
     }
 
     case "disclosure-measure": {
@@ -564,7 +564,7 @@ export function interactionStep(request: InteractionRequest, tools: ElementTools
       if (!pair?.trigger.isConnected) return { point: null, reason: "the trigger left the page" };
       const point = reveal(pair.trigger);
 
-      return { point, label: `${pair.trigger.tagName.toLowerCase()} "${labelOf(pair.trigger)}"`, reason: point ? "" : `it is covered by ${coverOf(pair.trigger)}` };
+      return { point, label: clip(`${pair.trigger.tagName.toLowerCase()} "${labelOf(pair.trigger)}"`, 160), reason: point ? "" : `it is covered by ${coverOf(pair.trigger)}` };
     }
 
     case "hover-measure": {

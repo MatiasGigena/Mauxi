@@ -3,7 +3,9 @@ import { build } from "esbuild";
 import { writeFile } from "node:fs/promises";
 import { AUDIT_PROFILES } from "../../src/application/audit-contract";
 import { AXE_IGNORED_INCOMPLETE, AXE_RULES } from "../../src/application/audit-axe";
+import { isInteractionResult, type InteractionRun } from "../../src/application/audit-interactions";
 import { buildReport, type AuditSample } from "../../src/application/audit-report";
+import { runInteractionPass } from "../../src/infrastructure/audit/interaction-pass";
 import type { measurePage } from "../../src/infrastructure/audit/page-audit";
 import type { AxeApi, runAxe } from "../../src/infrastructure/audit/axe-run";
 import type { elementTools } from "../../src/infrastructure/audit/page-elements";
@@ -55,6 +57,29 @@ async function samples(page: Page, html: string, axe = false): Promise<AuditSamp
   }
 
   return result;
+}
+
+/** Runs the production interaction pass on a 360px page, rejecting invalid page answers like the audit window does. */
+async function interactions(page: Page, html: string): Promise<InteractionRun> {
+  await page.setContent(html);
+  await page.addScriptTag({ content: browserSource });
+
+  return runInteractionPass({
+    step: async (request) => {
+      const result = await page.evaluate((step) => window.auditMeasurement.interactionStep(step, window.auditMeasurement.elementTools()), request);
+
+      if (!isInteractionResult(result)) throw new Error(`The page returned an invalid ${request.action} result.`);
+
+      return result;
+    },
+    press: (key) => page.keyboard.press(key),
+    click: ({ x, y }) => page.mouse.click(x, y),
+    hover: ({ x, y }) => page.mouse.move(x, y),
+    settle: (ms) => page.waitForTimeout(ms + 30),
+    resize: (width, height) => page.setViewportSize({ width, height }),
+    capture: async () => "",
+    blockedNavigations: () => 0,
+  }, [{ id: "phone", label: "Phone", width: 360, height: 640 }], new AbortController().signal, () => {});
 }
 
 const reportOf = (values: AuditSample[]) => buildReport({ url: "http://127.0.0.1/measurement", route: "/measurement", startedAt: new Date().toISOString(), durationMs: 0, samples: values, snapshots: [] });
@@ -131,4 +156,12 @@ test("a source file name with a literal percent sign is kept as the source hint"
   });
 
   expect(measurement.targets?.[0]?.source).toEqual({ component: "Home", file: "src/100%.tsx", line: null });
+});
+
+test("triggers with long labels do not stop the interaction pass", async ({ page }) => {
+  const label = "word ".repeat(40);
+  const run = await interactions(page, `<style>:focus{outline:2px solid red}</style><details><summary>${label}</summary>Fits</details><details><summary>Wide</summary><div data-testid="wide" style="width:700px">Wide content</div></details><button aria-describedby="tip">${label}</button><span id="tip" role="tooltip" style="display:none">Tip</span>`);
+  expect(run.notes.join("\n")).not.toContain("stopped");
+  expect(run.disclosures).toBe(2);
+  expect(run.samples.map((sample) => sample.issue.kind)).toEqual(["disclosure-overflow"]);
 });
