@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -74,6 +74,16 @@ describe("owned instrumentation", () => {
     await expect(prepareIntegrationPlan(root, "vite")).resolves.toMatchObject({ configPath: path.join(root, "vite.config.ts") });
     await rm(path.join(root, "vite.config.ts"));
     await expect(prepareIntegrationPlan(root, "vite")).rejects.toThrow("vite.config.cjs");
+  });
+
+  it("keeps permission bits that the umask would strip from the patched config", async () => {
+    const { plan, store, bridgeEntry } = await setup();
+    const mode = async () => (await stat(plan.configPath)).mode & 0o777;
+    await chmod(plan.configPath, 0o666);
+    const applied = await applyIntegration(plan, store, bridgeEntry);
+    expect(await mode()).toBe(0o666);
+    expect((await cleanupIntegration(applied.transactionId, store)).state).toBe("clean");
+    expect(await mode()).toBe(0o666);
   });
 
   it("cleans a setup that failed before its config patch was written", async () => {

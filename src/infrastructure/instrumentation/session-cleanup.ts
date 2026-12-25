@@ -1,6 +1,6 @@
 import { removeGeneratedChanges } from "./generated-file-merge";
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { chmod, lstat, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { InstrumentationJournal, JournalStore } from "./journal";
 import { Type } from "typebox";
@@ -155,6 +155,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
         else {
           const temporary = path.join(runtime.path, `types-restore-${randomUUID()}`);
           await writeFile(temporary, cleaned, { flag: "wx", mode: info.mode });
+          await chmod(temporary, info.mode);
           await rename(temporary, record.path);
         }
       }

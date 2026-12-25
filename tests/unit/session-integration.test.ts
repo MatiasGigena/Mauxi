@@ -1,4 +1,4 @@
-import { access, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -28,6 +28,7 @@ it("temporarily adapts Next config and removes only its own edits and private ca
   const { root, store, plan, bridge, config } = await setup();
   const beforeTypes = '/// <reference types="next" />\nimport "./build/dev/types/routes.d.ts";\n';
   await writeFile(path.join(root, "next-env.d.ts"), beforeTypes);
+  await chmod(path.join(root, "next-env.d.ts"), 0o666);
   const journal = await applyIntegration(plan, store, bridge);
   const require = createRequire(import.meta.url);
   const wrapped = require(path.join(root, "next.config.js"));
@@ -45,6 +46,7 @@ it("temporarily adapts Next config and removes only its own edits and private ca
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
   expect(await readFile(configPath, "utf8")).toBe(config.replace('distDir: "build"', 'distDir: "new-build"') + "// new user edit\n");
   expect(await readFile(path.join(root, "next-env.d.ts"), "utf8")).toBe(beforeTypes + "declare const userAddition: string;\n");
+  expect((await stat(path.join(root, "next-env.d.ts"))).mode & 0o777).toBe(0o666);
   await expect(readFile(path.join(root, "new-component.tsx"))).resolves.toBeTruthy();
   await expect(readFile(path.join(root, ".mauxi/runtime/next/cache.js"))).rejects.toMatchObject({ code: "ENOENT" });
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");

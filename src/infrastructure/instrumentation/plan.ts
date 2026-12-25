@@ -3,7 +3,7 @@ import { cleanSessionFiles, stagedRuntime, stopSessionProcess } from "./session-
 import { randomUUID } from "node:crypto";
 import { parse } from "@babel/parser";
 import type { Node } from "@babel/types";
-import { lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { JournalStore, sha256, type InstrumentationJournal } from "./journal";
 import { Type } from "typebox";
@@ -251,9 +251,10 @@ export function transactionIdFor(plan: IntegrationPlan): string {
   return sha256(plan.workspaceRoot).slice(0, 20);
 }
 
-async function atomicWrite(filePath: string, content: string | Buffer, mode?: number): Promise<void> {
+async function atomicWrite(filePath: string, content: string, mode: number): Promise<void> {
   const temporaryPath = `${filePath}.mauxi-${process.pid}-${randomUUID()}.tmp`;
   await writeFile(temporaryPath, content, { mode });
+  await chmod(temporaryPath, mode); // The umask narrows the mode passed to writeFile.
   await rename(temporaryPath, filePath);
 }
 
@@ -392,7 +393,7 @@ export async function applyIntegration(
     await store.write(journal);
   }
 
-  if (plan.patch && originalContent !== null) {
+  if (plan.patch && originalContent !== null && configMode !== undefined) {
     const latest = await readFile(plan.configPath, "utf8");
 
     if (sha256(latest) !== sha256(originalContent)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
