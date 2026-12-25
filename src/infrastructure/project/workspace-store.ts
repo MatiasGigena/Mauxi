@@ -79,7 +79,6 @@ export class WorkspaceStore {
     return this.update(root, (current) => ({ ...current, version: 1, projectRoot: root, planId, startPath }));
   }
   async saveCanvas(root: string, canvas: CanvasState): Promise<void> {
-    if (!isCanvasState(canvas)) throw new Error("Invalid canvas layout");
     const snapshot = this.currentCanvas(canvas);
 
     return this.update(root, (current) => {

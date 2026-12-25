@@ -1,7 +1,7 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
-import { isCanvasState, type CanvasState } from "./canvas-state";
+import type { CanvasState } from "./canvas-state";
 import type {
   ActiveWorkspace,
   ConfirmProjectRequest,
@@ -137,10 +137,6 @@ export class WorkspaceManager {
     const blocker = plan.diagnostics.find((item) => item.level === "error");
 
     if (blocker) throw new Error(blocker.message);
-
-    if (!plan.dependenciesPresent) throw new Error("Project dependencies are missing. Mauxi will not install them.");
-
-    if (!plan.integration.supported) throw new Error(plan.integration.summary);
 
     if (request.mode === "attach" && plan.framework === "next") throw new Error("Next.js needs a Mauxi-owned server to isolate and clean its build cache. Choose Start project; external servers remain untouched.");
 
@@ -300,7 +296,7 @@ export class WorkspaceManager {
   async saveCanvas(workspaceId: string, canvas: CanvasState): Promise<void> {
     const active = this.active;
 
-    if (!active || active.value.workspaceId !== workspaceId || !isCanvasState(canvas)) throw new Error("Invalid or stale canvas layout");
+    if (!active || active.value.workspaceId !== workspaceId) throw new Error("Stale canvas layout");
     await this.workspaces.saveCanvas(active.value.projectRoot, canvas);
     active.value.canvas = structuredClone(canvas);
   }
