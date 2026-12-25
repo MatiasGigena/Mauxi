@@ -45,15 +45,11 @@ function releaseDraftCaptures(files: string[]): void {
 /** Vertical space the peek bar takes under the top bar, kept clear so it never covers the tile it names. */
 const PEEK_BAR_SPACE = 52;
 
-/** The least px every automatic fit keeps between the boards and the top bar above and the chat below, past phone widths (24 on them). */
-const GAP = FIT_GAP;
-const FRAME = LIVE_FRAME;
-
 /** The snapshots offer's height (.snapshot-offer in audit.css): the fit keeps its slot between the top bar and the previews. */
 const OFFER_SLOT = 50;
 
 /** A live preview as fits see it: with its frame's left side and chin. */
-const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?? 0) + FRAME, lead: FRAME });
+const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?? 0) + LIVE_FRAME, lead: LIVE_FRAME });
 
 /** Whether the window has room for the audit panel beside the canvas; when it has not, the panel opens only on request. */
 const panelFits = () => matchMedia("(min-width: 1100px)").matches;
@@ -881,7 +877,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     const top = (bar ? Math.max(0, bar.bottom - rect.top) : 0) + reserve;
     // An expanded chat covers too much to fit above; the boards then go behind it like the live previews do.
     const bottom = dock?.height && dock.top - rect.top > rect.height / 2 ? dock.top - rect.top : rect.height;
-    const camera = fitCamera(boards, { ...canvasColumn(panel), height: bottom - top, gutter: 0, gap: rect.width > 640 ? GAP : 24, slot }, geometry.current.headerHeight, minZoom, maxZoom);
+    const camera = fitCamera(boards, { ...canvasColumn(panel), height: bottom - top, gutter: 0, gap: rect.width > 640 ? FIT_GAP : 24, slot }, geometry.current.headerHeight, minZoom, maxZoom);
 
     // The boards' top less the bar and the even space above and below it.
     if (slotTop) slotTop.current = top + (camera.y + Math.min(...boards.map((board) => board.y)) * camera.zoom - slot) / 2;

@@ -78,7 +78,7 @@
 .artboard[data-preview-id] { box-shadow: none; }
 .artboard[data-preview-id]::after { content: ""; position: absolute; z-index: -1; inset: 0 0 -.625rem -.625rem; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface); box-shadow: var(--live-shadow); pointer-events: none; }
 .artboard[data-preview-id] .preview-surface { overflow: hidden; border-radius: 0 0 .5rem .5rem; }
-/* The frame's left side matches its chin: the header widens over it so their corners stay one curve (Workspace.tsx FRAME). */
+/* The frame's left side matches its chin: the header widens over it so their corners stay one curve (LIVE_FRAME in canvas-state.ts). */
 .artboard[data-preview-id] > .artboard-header { margin-left: -.625rem; }
 .artboard-header { height: 3rem; display: flex; align-items: center; justify-content: space-between; gap: .3rem; padding: .25rem .5rem; background: var(--surface); border: 1px solid var(--border); border-bottom: 0; border-radius: 1.25rem 1.25rem 0 0; cursor: grab; user-select: none; touch-action: none; }
 .artboard-header .board-grip { display: flex; flex-direction: column; align-items: flex-start; padding: 0 .25rem; min-width: 0; background: transparent; cursor: grab; box-shadow: none; }

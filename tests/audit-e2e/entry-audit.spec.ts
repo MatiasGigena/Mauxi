@@ -133,7 +133,7 @@ function expectAligned(layout: Column, edges: boolean): void {
 
   if (edges) expect(Math.abs(content.x - topbar.x) + Math.abs(content.x + content.width - (topbar.x + topbar.width))).toBeLessThanOrEqual(2);
 
-  // Even vertical rhythm: the content keeps at least 40px (GAP) from the top bar; the live previews sit evenly between the
+  // Even vertical rhythm: the content keeps at least 40px (FIT_GAP) from the top bar; the live previews sit evenly between the
   // top bar and the chat, with the offer, when it is up, evenly between them too.
   const gaps = verticalGaps(layout);
   expect(gaps[0]).toBeGreaterThanOrEqual(39.5);
