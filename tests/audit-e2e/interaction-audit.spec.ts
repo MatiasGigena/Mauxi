@@ -82,7 +82,7 @@ test("audits keyboard focus, opened menus and hover content without activating n
   expect(report.axe).toMatchObject({ profiles: AUDIT_PROFILES.filter((profile) => profile.axe).map((profile) => profile.id), note: null });
   expect(report.findings.filter((finding) => finding.kind === "axe")).toEqual([]);
 
-  // The navigating triggers were never clicked: their handlers would have written to the shared session storage.
+  // The navigating triggers were never clicked: their handlers would have written to the shared local storage.
   expect(await mobile.locator("body").evaluate(() => localStorage.getItem("mauxi-fixture:navigated"))).toBeNull();
   // The filter popup has no aria-expanded and ignores a second click on its button. It was opened, and the pass saw it still
   // showing and closed it with Escape instead of trusting the unchanged (absent) aria-expanded and leaving it open.
