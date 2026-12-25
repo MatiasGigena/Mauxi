@@ -15,6 +15,7 @@ const MAX_CHANGE_SETS = 64;
 const MAX_SCAN_FILES = 2_000;
 const MAX_SCAN_BYTES = 20 * 1024 * 1024;
 export const RECOVERY_VAULT_LIMITS = { entries: 128, bytes: 128 * 1024 * 1024 } as const;
+const UNREADABLE = "unhashed:unreadable";
 const vaultTails = new Map<string, Promise<unknown>>();
 
 class MutationNotStartedError extends Error {}
@@ -376,6 +377,9 @@ export class ChangeCoordinator {
     set.baseline = Object.fromEntries(baseline);
 
     if (set.baselineIncomplete) set.coverageWarnings.push("The request baseline reached its 2,000-file or 20 MiB coverage limit; changes to files outside that snapshot may be unattributable.");
+    const unreadable = [...baseline].flatMap(([name, hash]) => (hash === UNREADABLE ? [name] : []));
+
+    if (unreadable.length) set.coverageWarnings.push(`Mauxi could not read ${unreadable.length} project path${unreadable.length === 1 ? "" : "s"} (${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", …" : ""}); changes there cannot be detected.`);
   }
 
   private undoEligible(set: StoredChangeSet): boolean {
@@ -935,10 +939,18 @@ export class ChangeCoordinator {
   private async scanWorkspace(): Promise<Map<string, string>> {
     const result = new Map<string, string>(); let files = 0; let bytes = 0;
 
-    const walk = async (directory: string, relative: string): Promise<void> => {
-      if (files >= MAX_SCAN_FILES || bytes >= MAX_SCAN_BYTES) return;
-      const parent = await this.files.open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    // An entry this user cannot read, or that vanished after readdir, must not block the whole request.
+    const openEntry = async (target: string, name: string, flags: number): Promise<FileHandle | undefined> => {
+      try { return await this.files.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | flags); }
+      catch (error) {
+        if (hasErrorCode(error, "EACCES")) result.set(displayPath(name), UNREADABLE);
+        else if (!hasErrorCode(error, "ENOENT")) throw error;
 
+        return undefined;
+      }
+    };
+
+    const walk = async (parent: FileHandle, relative: string): Promise<void> => {
       try {
         const descriptor = `/proc/self/fd/${parent.fd}`;
 
@@ -952,11 +964,18 @@ export class ChangeCoordinator {
           const target = path.join(descriptor, entry.name);
           const name = path.join(relative, entry.name);
 
-          if (entry.isDirectory()) { await walk(target, name); continue; }
+          if (entry.isDirectory()) {
+            const directory = await openEntry(target, name, constants.O_DIRECTORY);
+
+            if (directory) await walk(directory, name);
+            continue;
+          }
 
           if (!entry.isFile()) continue;
           files++;
-          const file = await this.files.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          const file = await openEntry(target, name, constants.O_NONBLOCK);
+
+          if (!file) continue;
 
           try {
             const info = await file.stat();
@@ -992,7 +1011,7 @@ export class ChangeCoordinator {
       } finally { await parent.close(); }
     };
 
-    await walk(this.root, "");
+    await walk(await this.files.open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW), "");
 
     if (files >= MAX_SCAN_FILES || bytes >= MAX_SCAN_BYTES) result.set("<coverage-limit>", `${files}:${bytes}`);
 

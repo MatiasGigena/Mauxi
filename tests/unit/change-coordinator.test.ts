@@ -175,6 +175,34 @@ describe("managed change checkpoints", () => {
     expect(changes.views()[0].state).toBe("prepared");
   });
 
+  it.each(["src/private", "src/private.txt"])("starts a request despite an unreadable %s and reports the gap", async (name) => {
+    const { root, changes, begin } = await setup();
+
+    if (name.endsWith(".txt")) await writeFile(path.join(root, name), "secret"); else await mkdir(path.join(root, name));
+    await writeFile(path.join(root, "src/z.txt"), "before");
+    hooks.beforeOpen = async (target) => {
+      if (target.endsWith(`/${path.basename(name)}`)) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    };
+
+    await begin();
+    await changes.write("src/z.txt", "agent");
+    await changes.finishCommand(await changes.checkpointCommand([]));
+    expect(changes.views()[0].coverageWarnings.join(" ")).toContain(`could not read 1 project path (${name})`);
+    expect(changes.views()[0].unexpectedPaths).toEqual([]);
+  });
+
+  it("starts a request when a file vanishes during the scan", async () => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "temporary");
+    hooks.beforeOpen = async (target) => {
+      if (target.endsWith("/a.txt")) { hooks.beforeOpen = undefined; await rm(file); }
+    };
+
+    await begin();
+    await changes.write("src/a.txt", "agent");
+    expect(changes.views()[0].files).toMatchObject([{ path: "src/a.txt", kind: "create" }]);
+  });
+
   it.each([false, true])("bounds descriptor reads when a file grows after fstat (aggregate edge: %s)", async (aggregateEdge) => {
     const { root, begin } = await setup();
     const maxFile = 2 * 1024 * 1024; const maxScan = 20 * 1024 * 1024;

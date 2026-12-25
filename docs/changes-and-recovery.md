@@ -25,7 +25,8 @@ The coordinator:
 - durably records write intent before Linux no-clobber replacement (details below);
 - blocks further managed writes if checkpoint persistence/finalization fails;
 - bounds files to 2 MiB, change sets to 10 MiB, scans to 2,000 files/20 MiB, and retained records to 64;
-- excludes Git internals, Mauxi integration, dependencies, build output, and known generated directories from source coverage.
+- excludes Git internals, Mauxi integration, dependencies, build output, and known generated directories from source coverage;
+- skips project files and folders the current user cannot read and names them in a coverage warning.
 
 A run that ends by Stop, a provider failure, or a host budget (40 model turns or five minutes) settles its active set as partial: changes already written remain for review and undo, and chat names the cause (for example "Stopped: the request reached its 5-minute limit; partial changes were kept for review."). Tool calls rejected for malformed arguments never reach the coordinator and do not mark the run as failed. A provider error that the single automatic retry recovers from does not mark it as failed either.
 
