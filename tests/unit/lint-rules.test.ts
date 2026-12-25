@@ -43,3 +43,17 @@ export type Safe = Readonly<Swapped<string, unknown>>;
   expect(output).toContain("source.ts:4:");
   expect(output).not.toContain("source.ts:5:");
 });
+
+it("asks for a SAFETY comment on the condition, not on the function around it", async () => {
+  const output = await lint("require-safety-comment-for-type-assertion", `
+// SAFETY: unrelated.
+export function check(raw: unknown) {
+  if ((raw as string).length > 0) return true;
+  // SAFETY: callers pass a string.
+  while ((raw as string).length > 0) return true;
+}
+`);
+
+  expect(output).toContain("source.ts:4:");
+  expect(output).not.toContain("source.ts:6:");
+});
