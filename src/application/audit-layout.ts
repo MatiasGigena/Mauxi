@@ -14,7 +14,7 @@ export const CAPTION = 26;
 /** Canvas units at the bottom of a cropped tile under its fade; a marker that starts there counts as below the crop. */
 export const CROP_FADE = 24;
 
-export type LaneId = "compact" | "medium" | "wide" | "stress" | "interaction";
+type LaneId = "compact" | "medium" | "wide" | "stress" | "interaction";
 
 const LANES: Array<{ id: LaneId; label: string }> = [
   { id: "compact", label: "Compact · up to 480" },
@@ -45,20 +45,20 @@ const ASPECT = 1.6;
 const TYPICAL_ZOOM = 0.2;
 
 /** id and viewport of a board; content: the height it would show uncropped (the viewport while forming, the full page after). */
-export interface SheetItem { id: string; width: number; height: number; content: number }
+interface SheetItem { id: string; width: number; height: number; content: number }
 
 /** scale: canvas units per CSS px of the snapshot; inset: screen px between the tile's canvas top and its body (Artboard.inset). */
 export interface SheetTile extends Artboard { id: string; lane: LaneId; scale: number; full: number; cropped: boolean; inset: number }
 
 /** A lane label above one line of tiles (in stage mode's grid, beside it: gutter); continued lines carry no label. */
-export interface SheetLane { id: LaneId; label: string | null; x: number; y: number; width: number; inset: number; gutter?: boolean }
+interface SheetLane { id: LaneId; label: string | null; x: number; y: number; width: number; inset: number; gutter?: boolean }
 
 /** frame: the sheet surface; its heading sits at frame.y, one live header band and top screen px below the canvas position; inset counts every screen band down to its bottom; lead, the screen px it reaches left to line up with the live previews' frames. */
 export interface Sheet { tiles: SheetTile[]; lanes: SheetLane[]; frame: Artboard & { inset: number; top: number } }
 
 const PROFILES = new Map(AUDIT_PROFILES.map((profile) => [profile.id, profile]));
 
-export function laneOf(id: string, width: number): LaneId {
+function laneOf(id: string, width: number): LaneId {
   if (/^(focus|menu|hover)-/.test(id)) return "interaction";
   const profile = PROFILES.get(id);
 
@@ -193,7 +193,7 @@ const STAGE_LINE = 5;
 export interface Stage { tiles: SheetTile[]; frame: Artboard & { inset: number; top: number } }
 
 /** grid: every tile in stage mode, in input order, with its line labels in grid.lanes; stage: the focused tiles, large. */
-export interface StageLayout { grid: Sheet; stage: Stage }
+interface StageLayout { grid: Sheet; stage: Stage }
 
 /**
  * Lays out stage mode in canvas coordinates. focus: the ids the selected finding was seen on, in input order; expanded:

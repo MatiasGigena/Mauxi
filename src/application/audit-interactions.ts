@@ -25,7 +25,7 @@ const InteractionIssueSchema = Type.Object({
 
 const PointSchema = Type.Object({ x: finite, y: finite });
 
-export const InteractionResultSchema = Type.Object({
+const InteractionResultSchema = Type.Object({
   done: Type.Optional(Type.Boolean()),
   reason: Type.Optional(text(512)),
   label: Type.Optional(text(160)),
@@ -51,7 +51,7 @@ export type InteractionRequest =
   | { action: "focus-start" | "focus-measure" | "disclosure-list" | "hover-list" | "cleanup"; index?: number }
   | { action: "disclosure-target" | "disclosure-measure" | "disclosure-check" | "disclosure-force-close" | "hover-target" | "hover-measure" | "hover-check"; index: number };
 
-export interface InteractionSample { profileId: string; width: number; height: number; issue: InteractionIssue; snapshotId: string | null }
+interface InteractionSample { profileId: string; width: number; height: number; issue: InteractionIssue; snapshotId: string | null }
 
 export interface InteractionRun { durationMs: number; profiles: string[]; focusStops: number; disclosures: number; hovers: number; notes: string[]; samples: InteractionSample[]; snapshots: AuditSnapshot[] }
 

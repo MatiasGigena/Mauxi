@@ -39,7 +39,7 @@ const PageIssueSchema = Type.Object({
 /** The page measurement lists at most this many issues; a full list may have dropped more. */
 export const PAGE_ISSUE_LIMIT = 160;
 
-export const PageMeasurementSchema = Type.Object({
+const PageMeasurementSchema = Type.Object({
   documentHeight: finite,
   pageOverflowPx: finite,
   pageClipsX: Type.Boolean(),
@@ -259,7 +259,7 @@ export function formatRanges(ranges: Array<[number, number]>): string {
   return ranges.map(([from, to]) => from === to ? `${from}px` : to >= 1920 ? `${from}px+` : `${from}–${to}px`).join(", ");
 }
 
-export const PageLinksSchema = Type.Object({
+const PageLinksSchema = Type.Object({
   links: Type.Array(Type.Object({ href: text(4_096), download: Type.Boolean() }), { maxItems: 400 }),
   total: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
 });
@@ -272,7 +272,7 @@ export function isPageLinks(value: unknown): value is PageLinks {
 
 export interface DiscoveredRoute { route: string; depth: number; from: string | null }
 
-export interface ExcludedRoute { route: string; reason: string }
+interface ExcludedRoute { route: string; reason: string }
 
 export interface RouteDiscovery {
   start: string;
@@ -282,7 +282,7 @@ export interface RouteDiscovery {
   truncated: boolean;
 }
 
-export type AuditSitePageStatus = "pending" | "running" | "done" | "failed" | "skipped";
+type AuditSitePageStatus = "pending" | "running" | "done" | "failed" | "skipped";
 
 export interface AuditSitePage {
   route: string;
