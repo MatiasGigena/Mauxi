@@ -549,6 +549,16 @@ describe("managed change checkpoints", () => {
     expect(await readFile(file, "utf8")).toBe("agent");
   });
 
+  it.each(["write", "delete"] as const)("blocks further writes when finalizing a %s fails", async (operation) => {
+    const { root, changes, begin } = await setup();
+    await writeFile(path.join(root, "src/a.txt"), "before"); await begin();
+    const persist = changes["persist"].bind(changes);
+    // A change persists its record, its recovery intent and its result before the finalization that fails here.
+    changes["persist"] = vi.fn(persist).mockImplementationOnce(persist).mockImplementationOnce(persist).mockImplementationOnce(persist).mockRejectedValueOnce(new Error("ENOSPC"));
+    await expect(operation === "write" ? changes.write("src/a.txt", "agent") : changes.delete("src/a.txt")).rejects.toThrow(/checkpoint finalization failed. Further writes are blocked: ENOSPC/);
+    await expect(changes.write("src/b.txt", "agent")).rejects.toThrow(/Managed writes are blocked/);
+  });
+
   it("undoes only the explicitly selected latest eligible change set", async () => {
     const { root, changes, begin } = await setup();
     await writeFile(path.join(root, "src/one.txt"), "one\n"); await writeFile(path.join(root, "src/two.txt"), "two\n");

@@ -950,7 +950,10 @@ export class ChangeCoordinator {
         throw error;
       }
 
-      record.pending = false; await this.persist();
+      record.pending = false;
+
+      try { await this.persist(); }
+      catch (error) { this.blockedReason = "checkpoint finalization failed after a delete"; throw new Error(`The file was deleted, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
 
       return { path: before.path, kind: "delete" };
     });
