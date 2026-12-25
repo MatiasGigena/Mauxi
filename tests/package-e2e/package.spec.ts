@@ -1,7 +1,7 @@
 import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
 import type { ChatDelta } from "../helpers/fake-provider";
 import { listen } from "../helpers/listen";
-import { BrowserTargetSchema } from "../helpers/workspace-controls";
+import { BrowserTargetSchema, selectKnownTarget } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -209,18 +209,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
             await expect.poll(() => frame.getByTestId("known-target").evaluate(node => Object.entries(node).some(([key, value]) => key.startsWith("__reactProps$") && value?.onClick instanceof Function))).toBe(true);
             await frame.getByTestId("known-target").evaluate((node, background) => { node.style.background = background; node.scrollIntoView({ block: "center" }); }, color);
             const label = side === "desktop" ? "Desktop" : "Mobile";
-            await page.getByRole("button", { name: `Select in ${label}`, exact: true }).click();
-            await expect.poll(() => frame.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
-            const frameBox = await page.getByTestId(`${side}-preview`).boundingBox();
-
-            const target = await frame.getByTestId("known-target").evaluate(node => {
-              const r = node.getBoundingClientRect();
-
-              return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: innerWidth, height: innerHeight };
-            });
-
-            await page.mouse.click(frameBox!.x + target.x * frameBox!.width / target.width, frameBox!.y + target.y * frameBox!.height / target.height);
-            await expect(page.locator(".selection-chip")).toHaveCount(side === "desktop" ? 1 : 2);
+            await selectKnownTarget(page, label, side === "desktop" ? 1 : 2);
             await expect(frame.getByTestId("click-count")).toContainText("0");
             const chip = page.locator(`.selection-chip[data-selection-preview="${side}"]`);
             await expect(chip).toHaveCount(1);

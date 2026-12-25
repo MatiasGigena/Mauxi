@@ -57,6 +57,24 @@ export async function expectRoutes(page: Page, linked: boolean, preview: "Deskto
   await dialog.getByRole("button", { name: "Close actions" }).click();
 }
 
+/** Turns on Select in one preview and clicks its known target through the scaled frame; Select stays on. */
+export async function selectKnownTarget(page: Page, preview: "Desktop" | "Mobile", chips: number) {
+  const testId = `${preview.toLowerCase()}-preview`;
+  const frame = page.frameLocator(`[data-testid="${testId}"]`);
+  await page.getByRole("button", { name: `Select in ${preview}`, exact: true }).click();
+  await expect.poll(() => frame.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
+  const box = (await page.getByTestId(testId).boundingBox())!;
+
+  const point = await frame.getByTestId("known-target").evaluate(node => {
+    const r = node.getBoundingClientRect();
+
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: innerWidth, height: innerHeight };
+  });
+
+  await page.mouse.click(box.x + point.x * box.width / point.width, box.y + point.y * box.height / point.height);
+  await expect(page.locator(".selection-chip")).toHaveCount(chips, { timeout: 30_000 });
+}
+
 async function pan(page: Page, x: number, y: number) {
   const canvas = page.getByTestId("canvas");
   const bounds = (await canvas.boundingBox())!;

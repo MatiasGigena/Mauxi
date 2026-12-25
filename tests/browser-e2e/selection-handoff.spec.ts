@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { launch, text, toolCall } from "../helpers/fake-provider";
+import { selectKnownTarget } from "../helpers/workspace-controls";
 
 test("after handoff the agent receives selections, searches one file and lists targets without knowing the workspace ID", async ({}, testInfo) => {
   const { page, requests, close } = await launch(request => [
@@ -8,19 +9,7 @@ test("after handoff the agent receives selections, searches one file and lists t
   ][request - 1] ?? text("Checked the selected target."), { manualAudit: true });
 
   try {
-    const desktop = page.frameLocator('[data-testid="desktop-preview"]');
-    await page.getByRole("button", { name: "Select in Desktop", exact: true }).click();
-    await expect.poll(() => desktop.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
-    const frame = (await page.getByTestId("desktop-preview").boundingBox())!;
-
-    const point = await desktop.getByTestId("known-target").evaluate(node => {
-      const r = node.getBoundingClientRect();
-
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: innerWidth, height: innerHeight };
-    });
-
-    await page.mouse.click(frame.x + point.x * frame.width / point.width, frame.y + point.y * frame.height / point.height);
-    await expect(page.locator(".selection-chip")).toHaveCount(1);
+    await selectKnownTarget(page, "Desktop", 1);
     await page.getByRole("button", { name: "Select in Desktop", exact: true }).click();
 
     await page.getByRole("button", { name: "Give agent control", exact: true }).click();
