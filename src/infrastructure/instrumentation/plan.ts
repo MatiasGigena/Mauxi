@@ -5,11 +5,11 @@ import { parse } from "@babel/parser";
 import { lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { JournalStore, sha256, type InstrumentationJournal } from "./journal";
+import { MAX_PROJECT_FILE_BYTES, readProjectFile, type ProjectFile } from "./project-file";
 import { atomicWrite } from "../atomic-write";
 import { astNodes } from "../babel-ast";
 import { hasErrorCode } from "../error-code";
 
-const MAX_CONFIG_BYTES = 524_288;
 const VITE_ANCHOR = "    // Mauxi development integration is inserted here.\n";
 const VITE_PATCH = `    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
 
@@ -99,12 +99,10 @@ async function prepareVitePlan(root: string): Promise<IntegrationPlan> {
   const configPath = await firstExistingConfig(root);
 
   if (!configPath) throw new Error("No supported Vite configuration file was found.");
-  const file = await lstat(configPath);
 
-  if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Configuration must be a regular, non-symlink file: ${configPath}`);
+  const { content: config } = await readProjectFile(configPath, `Configuration must be a regular, non-symlink file: ${configPath}`,
+    `Configuration is larger than ${MAX_PROJECT_FILE_BYTES} bytes; Mauxi made no changes.`);
 
-  if (file.size > MAX_CONFIG_BYTES) throw new Error(`Configuration is larger than ${MAX_CONFIG_BYTES} bytes; Mauxi made no changes.`);
-  const config = await readFile(configPath, "utf8");
   let anchor = VITE_ANCHOR;
   let patch = VITE_PATCH;
 
@@ -155,12 +153,9 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
 
   if (existing.length === 1) {
     const clientPath = existing[0];
-    const file = await lstat(clientPath);
 
-    if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Instrumentation client must be a regular, non-symlink file: ${clientPath}`);
-
-    if (file.size > MAX_CONFIG_BYTES) throw new Error(`Instrumentation client is larger than ${MAX_CONFIG_BYTES} bytes; Mauxi made no changes.`);
-    const content = await readFile(clientPath, "utf8");
+    const { content } = await readProjectFile(clientPath, `Instrumentation client must be a regular, non-symlink file: ${clientPath}`,
+      `Instrumentation client is larger than ${MAX_PROJECT_FILE_BYTES} bytes; Mauxi made no changes.`);
 
     if (content.includes("mauxi-owned:start preview-bridge")) throw new Error(`${clientPath} is already instrumented`);
     const importPath = relativeModulePath(path.dirname(clientPath), bridgePath);
@@ -246,21 +241,15 @@ export async function applyIntegration(
     catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
   }
 
-  let originalContent: string | null = null;
-  let configMode: number | undefined;
+  let original: ProjectFile | null = null;
 
   if (plan.patch) {
-    const configFile = await lstat(plan.configPath);
+    original = await readProjectFile(plan.configPath, `Refusing to instrument non-regular file ${plan.configPath}`,
+      `Refusing to instrument file larger than ${MAX_PROJECT_FILE_BYTES} bytes`);
 
-    if (!configFile.isFile() || configFile.isSymbolicLink()) throw new Error(`Refusing to instrument non-regular file ${plan.configPath}`);
+    if (plan.anchor && !original.content.includes(plan.anchor)) throw new Error(`Integration anchor is missing in ${plan.configPath}`);
 
-    if (configFile.size > MAX_CONFIG_BYTES) throw new Error(`Refusing to instrument file larger than ${MAX_CONFIG_BYTES} bytes`);
-    originalContent = await readFile(plan.configPath, "utf8");
-    configMode = configFile.mode;
-
-    if (plan.anchor && !originalContent.includes(plan.anchor)) throw new Error(`Integration anchor is missing in ${plan.configPath}`);
-
-    if (originalContent.includes("mauxi-owned:start preview-bridge")) throw new Error(`${plan.configPath} is already instrumented`);
+    if (original.content.includes("mauxi-owned:start preview-bridge")) throw new Error(`${plan.configPath} is already instrumented`);
   }
 
   const artifactPaths = [plan.bridgePath, ...plan.createdFiles.map((artifact) => artifact.path)];
@@ -304,12 +293,12 @@ export async function applyIntegration(
     state: "planned",
     createdAt: now,
     updatedAt: now,
-    patches: plan.patch && originalContent !== null ? [{
+    patches: plan.patch && original ? [{
       path: plan.configPath,
-      originalHash: sha256(originalContent),
+      originalHash: sha256(original.content),
       appliedHash: null,
       ownedText: plan.patch,
-      originalContent,
+      originalContent: original.content,
       applied: false,
       writeStarted: false,
     }] : [],
@@ -329,12 +318,8 @@ export async function applyIntegration(
       const typesPath = path.join(plan.workspaceRoot, "next-env.d.ts");
       let before: string | null = null;
 
-      try {
-        const info = await lstat(typesPath);
-
-        if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_CONFIG_BYTES) throw new Error("Unsupported Next type declaration file.");
-        before = await readFile(typesPath, "utf8");
-      } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
+      try { before = (await readProjectFile(typesPath, "Unsupported Next type declaration file.")).content; }
+      catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
 
       journal.generatedTypes = { path: typesPath, before };
     }
@@ -360,21 +345,21 @@ export async function applyIntegration(
     await store.write(journal);
   }
 
-  if (plan.patch && originalContent !== null && configMode !== undefined) {
+  if (plan.patch && original) {
     const latest = await readFile(plan.configPath, "utf8");
 
-    if (sha256(latest) !== sha256(originalContent)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
+    if (sha256(latest) !== sha256(original.content)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
 
     const patched = plan.anchor === null
-      ? `${originalContent}${plan.patch}`
-      : originalContent.replace(plan.anchor, () => `${plan.anchor}${plan.patch}`);
+      ? `${original.content}${plan.patch}`
+      : original.content.replace(plan.anchor, () => `${plan.anchor}${plan.patch}`);
 
     const record = journal.patches[0];
     record.writeStarted = true;
     await store.write(journal);
 
     if (sha256(await readFile(plan.configPath, "utf8")) !== record.originalHash) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
-    await atomicWrite(plan.configPath, patched, configMode);
+    await atomicWrite(plan.configPath, patched, original.mode);
     record.applied = true;
     record.appliedHash = sha256(patched);
   }

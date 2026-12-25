@@ -5,6 +5,7 @@ import path from "node:path";
 import type { InstrumentationJournal, JournalStore } from "./journal";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { MAX_PROJECT_FILE_BYTES, readProjectFile } from "./project-file";
 import { hasErrorCode } from "../error-code";
 
 const ProcessReceiptSchema = Type.Object({ pid: Type.Integer({ minimum: 2 }), start: Type.String() });
@@ -124,10 +125,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
     const record = journal.generatedTypes;
 
     if (!(await missing(record.path))) {
-      const info = await lstat(record.path);
-
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 524_288) throw new Error("Generated types path changed or exceeds its size bound; preserving it.");
-      const current = await readFile(record.path, "utf8");
+      const { content: current, mode } = await readProjectFile(record.path, "Generated types path changed or exceeds its size bound; preserving it.");
 
       if (current !== record.cleanupAfter && current !== record.before) {
         let cleaned = record.cleanupAfter;
@@ -137,7 +135,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
         } else {
           const variants: unknown = JSON.parse(await readFile(path.join(runtime.path, "expected-types.json"), "utf8"));
 
-          if (!Value.Check(ExpectedTypesSchema, variants) || !variants.every(value => value.length < 524_288)) throw new Error("Invalid generated types receipt.");
+          if (!Value.Check(ExpectedTypesSchema, variants) || !variants.every(value => value.length < MAX_PROJECT_FILE_BYTES)) throw new Error("Invalid generated types receipt.");
           const expected = variants[current.includes(".mauxi/runtime/next/dev/") ? 1 : 0];
 
           try { cleaned = removeGeneratedChanges(current, expected, record.before ?? ""); }
@@ -153,8 +151,8 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
         if (record.before === null && cleaned === "") await rm(record.path);
         else {
           const temporary = path.join(runtime.path, `types-restore-${randomUUID()}`);
-          await writeFile(temporary, cleaned, { flag: "wx", mode: info.mode });
-          await chmod(temporary, info.mode);
+          await writeFile(temporary, cleaned, { flag: "wx", mode });
+          await chmod(temporary, mode);
           await rename(temporary, record.path);
         }
       }
