@@ -132,8 +132,7 @@
 @media (pointer: coarse) { .workspace .browser-control-action { width: 44px; min-height: 44px; } }
 .agent-dialog-backdrop.browser-approval { pointer-events: none; background: transparent; place-items: start end; padding: 4.5rem .75rem 1rem; }
 .browser-approval .agent-dialog { pointer-events: auto; max-height: min(60vh, 36rem); }
-.chat-dock { --chat-max-height: 55vh; flex: 0 0 auto; position: relative; z-index: 20; width: min(70rem, calc(100% - 48px)); max-height: var(--chat-max-height); margin-inline: auto; border: 1px solid transparent; border-radius: 20px; }
-.canvas-surface > .chat-dock { position: absolute; inset: auto var(--column-right) 32px var(--column-left); width: auto; margin-inline: 0; }
+.chat-dock { --chat-max-height: 55vh; position: absolute; z-index: 20; inset: auto var(--column-right) 32px var(--column-left); max-height: var(--chat-max-height); border: 1px solid transparent; border-radius: 20px; }
 .chat-surface { position: absolute; inset: -1px; border: 1px solid var(--border); border-radius: inherit; background: var(--surface); box-shadow: var(--floating-shadow); transform-origin: bottom center; pointer-events: none; }
 .chat-content { position: relative; max-height: calc(var(--chat-max-height) - 2px); padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; overflow: auto; border-radius: inherit; }
 .chat-content > .send-error { flex: none; margin: 0; font-size: 12px; }
@@ -175,14 +174,13 @@
 .composer .send-action-state svg { flex: none; }
 .composer .send-action[data-instant=true] .send-action-state { transition: none; }
 @media (max-width: 600px) {
-  .canvas-surface > .chat-dock { bottom: 16px; }
-  .chat-dock { width: calc(100% - 32px); border-radius: 16px; }
+  .chat-dock { bottom: 16px; border-radius: 16px; }
   .chat-content { padding: 16px; }
   .composer-toolbar { flex-wrap: wrap; }
   .send-actions { margin-left: auto; }
 }
 @media (max-height: 650px) {
-  .canvas-surface > .chat-dock { bottom: 16px; }
+  .chat-dock { bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace .model-picker:active:not(:disabled) { transform: none; }
