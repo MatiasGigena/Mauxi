@@ -655,6 +655,20 @@ describe("managed change checkpoints", () => {
     expect(recovered.views()[0].state).toBe("conflicted");
   });
 
+  it.each(["write", "delete"] as const)("rolls back the record when the file becomes unreadable before the %s", async (operation) => {
+    const { root, state, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();
+    hooks.afterRename = async (_from, to) => {
+      if (to.startsWith(state)) { hooks.afterRename = undefined; await rename(file, `${file}.moved`); await symlink("a.txt.moved", file); }
+    };
+
+    await expect(operation === "write" ? changes.write("src/a.txt", "agent") : changes.delete("src/a.txt")).rejects.toThrow(/symbolic links/);
+    expect(changes["store"].changeSets[0].files).toEqual([]);
+    await rename(`${file}.moved`, file);
+    await changes.write("src/a.txt", "agent");
+    expect(await readFile(file, "utf8")).toBe("agent");
+  });
+
   it("rejects a same-content inode replacement after revalidation", async () => {
     const { root, state, changes, begin } = await setup();
     const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();

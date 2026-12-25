@@ -879,11 +879,12 @@ export class ChangeCoordinator {
       try { await this.persist(); }
       catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no write was made: ${error instanceof Error ? error.message : String(error)}`); }
 
-      const revalidated = await this.readRelative(before.path, true);
+      try {
+        const revalidated = await this.readRelative(before.path, true).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
 
-      if (revalidated.hash !== before.hash) { restoreRecord(); await this.persist(); throw new Error(`File changed before the write could be applied: ${before.path}`); }
-
-      try { record.installedMetadata = await this.mutate(set, before.path, before.hash, content, before.metadata, before.identity); }
+        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before the write could be applied: ${before.path}`);
+        record.installedMetadata = await this.mutate(set, before.path, before.hash, content, before.metadata, before.identity);
+      }
       catch (error) {
         if (error instanceof MutationNotStartedError) { restoreRecord(); await this.persist(); }
 
@@ -935,11 +936,12 @@ export class ChangeCoordinator {
       try { await this.persist(); }
       catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no delete was made: ${error instanceof Error ? error.message : String(error)}`); }
 
-      const revalidated = await this.readRelative(before.path, false);
+      try {
+        const revalidated = await this.readRelative(before.path, false).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
 
-      if (revalidated.hash !== before.hash) { restoreRecord(); await this.persist(); throw new Error(`File changed before deletion: ${before.path}`); }
-
-      try { record.installedMetadata = await this.mutate(set, before.path, before.hash, null, before.metadata, before.identity); }
+        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before deletion: ${before.path}`);
+        record.installedMetadata = await this.mutate(set, before.path, before.hash, null, before.metadata, before.identity);
+      }
       catch (error) {
         if (error instanceof MutationNotStartedError) { restoreRecord(); await this.persist(); }
 
