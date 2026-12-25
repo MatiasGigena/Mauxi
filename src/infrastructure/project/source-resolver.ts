@@ -18,29 +18,38 @@ export interface ResolvedWorkspaceSource {
   method?: "react-grab" | "jsx-attribute";
 }
 
+/** Throws when the file cannot be parsed. */
+export function jsxElements(content: string): JSXElement[] {
+  return [...astNodes(parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] }))].filter((node) => node.type === "JSXElement");
+}
+
+export function isTag(element: JSXElement, tag: string): boolean {
+  return element.openingElement.name.type === "JSXIdentifier" && element.openingElement.name.name === tag;
+}
+
+export function hasTestId(element: JSXElement, testId: string): boolean {
+  return element.openingElement.attributes.some(attribute => {
+    if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier" || attribute.name.name !== "data-testid") return false;
+    const value = attribute.value?.type === "JSXExpressionContainer" ? attribute.value.expression : attribute.value;
+
+    return value?.type === "StringLiteral" && value.value === testId;
+  });
+}
+
 function jsxLocation(content: string, locator: SourceLocatorHint): { lineNumber: number; columnNumber: number } | null {
   if (!/^[a-z][\w:-]{0,63}$/i.test(locator.tag) || locator.testIds.length > 12) return null;
-  const elements: JSXElement[] = [];
+  let elements: JSXElement[];
 
-  try {
-    for (const node of astNodes(parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] }))) {
-      if (node.type === "JSXElement") elements.push(node);
-    }
-  } catch { return null; }
+  try { elements = jsxElements(content); } catch { return null; }
 
-  const candidates = elements.filter(element => element.openingElement.name.type === "JSXIdentifier" && element.openingElement.name.name === locator.tag);
+  const candidates = elements.filter(element => isTag(element, locator.tag));
   let matches = candidates;
 
   if (locator.testIds.length) {
     matches = [];
 
     for (const testId of locator.testIds) {
-      const anchors = elements.filter(element => element.openingElement.attributes.some(attribute => {
-        if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier" || attribute.name.name !== "data-testid") return false;
-        const value = attribute.value?.type === "JSXExpressionContainer" ? attribute.value.expression : attribute.value;
-
-        return value?.type === "StringLiteral" && value.value === testId;
-      }));
+      const anchors = elements.filter(element => hasTestId(element, testId));
 
       if (!anchors.length) continue;
 
