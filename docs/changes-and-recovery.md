@@ -23,7 +23,7 @@ The coordinator:
 - serializes writes, command coverage, finalization, and undo;
 - revalidates request baselines and expected current hashes before mutation, and fails closed for paths omitted from an incomplete bounded baseline;
 - durably records write intent before Linux no-clobber replacement (details below);
-- blocks further managed writes if checkpoint persistence/finalization fails;
+- blocks further managed writes if checkpoint persistence/finalization fails, until a later request checkpoint is persisted;
 - bounds files to 2 MiB, change sets to 10 MiB, scans to 2,000 files/20 MiB, and retained records to 64;
 - excludes Git internals, Mauxi integration, dependencies, build output, and known generated directories from source coverage;
 - skips project files and folders the current user cannot read and names them in a coverage warning.

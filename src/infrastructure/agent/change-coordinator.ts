@@ -66,7 +66,6 @@ interface ChangeStore {
   workspaceRoot: string;
   activeId?: string;
   changeSets: StoredChangeSet[];
-  blockedReason?: string;
 }
 
 const NullableString = Type.Union([Type.String(), Type.Null()]);
@@ -111,7 +110,6 @@ const ChangeStoreSchema = Type.Object({
   workspaceRoot: Type.String(),
   activeId: Type.Optional(Type.String()),
   changeSets: Type.Array(StoredChangeSetSchema),
-  blockedReason: Type.Optional(Type.String()),
 });
 
 
@@ -222,6 +220,8 @@ const nodeFileSystem: ChangeFileSystem = { open, rename, link, writeFile, stat, 
 export class ChangeCoordinator {
   private store: ChangeStore;
   private tail: Promise<unknown> = Promise.resolve();
+  /** Set while the file on disk lags this.store after a failed persist; the next persisted request checkpoint clears it. */
+  private blockedReason?: string;
 
   private constructor(
     readonly workspaceId: string,
@@ -363,7 +363,7 @@ export class ChangeCoordinator {
   }
 
   private current(): StoredChangeSet {
-    if (this.store.blockedReason) throw new Error(`Managed writes are blocked: ${this.store.blockedReason}`);
+    if (this.blockedReason) throw new Error(`Managed writes are blocked: ${this.blockedReason}`);
     const set = this.store.changeSets.find((item) => item.id === this.store.activeId);
 
     if (!set || set.state !== "active") throw new Error("No active request checkpoint. The write was blocked.");
@@ -425,7 +425,6 @@ export class ChangeCoordinator {
 
   async prepare(label: string): Promise<string> {
     return this.exclusive(async () => {
-      if (this.store.blockedReason) throw new Error(`Cannot create checkpoint: ${this.store.blockedReason}`);
       const unfinished = this.store.changeSets.filter((item) => item.state === "prepared" || item.state === "active" || item.state === "undoing");
 
       if (unfinished.length >= 8) throw new Error("Checkpoint storage has eight unfinished operations. Resolve them before sending another request.");
@@ -445,6 +444,8 @@ export class ChangeCoordinator {
 
       try { await this.persist(); }
       catch (error) { this.store.changeSets = previous; throw new Error(`Checkpoint could not be persisted; no managed writes are allowed: ${error instanceof Error ? error.message : String(error)}`); }
+
+      this.blockedReason = undefined;
 
       return set.id;
     });
@@ -490,7 +491,7 @@ export class ChangeCoordinator {
         delete this.store.activeId;
 
         try { await this.persist(); }
-        catch { this.store.blockedReason = "queued checkpoint failure could not be persisted"; }
+        catch { this.blockedReason = "queued checkpoint failure could not be persisted"; }
 
         throw error;
       }
@@ -861,7 +862,7 @@ export class ChangeCoordinator {
       set.updatedAt = new Date().toISOString();
 
       try { await this.persist(); }
-      catch (error) { restoreRecord(); this.store.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no write was made: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no write was made: ${error instanceof Error ? error.message : String(error)}`); }
 
       const revalidated = await this.readRelative(before.path, true);
 
@@ -877,7 +878,7 @@ export class ChangeCoordinator {
       record.pending = false;
 
       try { await this.persist(); }
-      catch (error) { this.store.blockedReason = "checkpoint finalization failed after a write"; throw new Error(`The file changed, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { this.blockedReason = "checkpoint finalization failed after a write"; throw new Error(`The file changed, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
 
       return { path: before.path, kind: record.kind, bytes: Buffer.byteLength(content) };
     });
@@ -917,7 +918,7 @@ export class ChangeCoordinator {
       if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error("This request exceeds the 10 MiB checkpoint limit. No delete was made."); }
 
       try { await this.persist(); }
-      catch (error) { restoreRecord(); this.store.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no delete was made: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no delete was made: ${error instanceof Error ? error.message : String(error)}`); }
 
       const revalidated = await this.readRelative(before.path, false);
 
@@ -1054,7 +1055,7 @@ export class ChangeCoordinator {
 
       try { await this.persist(); }
       catch (error) {
-        set.files = previousFiles; set.coverageWarnings = previousWarnings; this.store.blockedReason = "command checkpoint persistence failed";
+        set.files = previousFiles; set.coverageWarnings = previousWarnings; this.blockedReason = "command checkpoint persistence failed";
         throw new Error(`Command checkpoint failed; the command was not started: ${error instanceof Error ? error.message : String(error)}`);
       }
 

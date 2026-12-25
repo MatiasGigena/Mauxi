@@ -510,6 +510,21 @@ describe("managed change checkpoints", () => {
     await expect(changes.activate(next)).resolves.toBeUndefined();
   });
 
+  it("blocks writes after a failed checkpoint only until the next request checkpoint persists", async () => {
+    const { root, state, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();
+    changes["persist"] = vi.fn(changes["persist"].bind(changes)).mockRejectedValueOnce(new Error("ENOSPC"));
+    await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/no write was made: ENOSPC/);
+    await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/Managed writes are blocked/);
+    await changes.settle();
+
+    const reopened = await ChangeCoordinator.create("reopened", root, state, files);
+    await reopened.abandonPrepared(await reopened.prepare("After restart"), "Not needed");
+    await begin();
+    await changes.write("src/a.txt", "agent");
+    expect(await readFile(file, "utf8")).toBe("agent");
+  });
+
   it("undoes only the explicitly selected latest eligible change set", async () => {
     const { root, changes, begin } = await setup();
     await writeFile(path.join(root, "src/one.txt"), "one\n"); await writeFile(path.join(root, "src/two.txt"), "two\n");
