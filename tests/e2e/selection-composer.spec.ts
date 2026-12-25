@@ -16,6 +16,8 @@ async function finishMotion(page: Page) {
   });
 }
 
+declare global { interface Window { animatedProperties?: string[] } }
+
 const active = (page: Page) => page.locator('.selection-list .selection-chip');
 
 test.beforeEach(async ({ page }) => {
@@ -31,13 +33,28 @@ test('minimal badges enter/exit, resize the surface without scaling text, and ha
   const dock = page.locator('.chat-dock');
   const initialHeight = (await dock.boundingBox())!.height;
   await page.getByLabel('Message', { exact: true }).fill('Keep my draft.');
+  // Recorded as each animation starts: finished ones are gone from getAnimations() before the test can read them.
+  await dock.evaluate(node => {
+    const recorded: string[] = window.animatedProperties = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+
+      if (node.contains(this) && animation.effect instanceof KeyframeEffect) recorded.push(...animation.effect.getKeyframes().flatMap(frame => Object.keys(frame)));
+
+      return animation;
+    };
+
+    node.addEventListener('transitionrun', event => { if (event instanceof TransitionEvent) recorded.push(event.propertyName); });
+  });
   await attach(page, 'one');
   await expect(active(page)).toHaveCount(1);
   await expect(active(page)).toHaveText('Selected one');
   await expect(active(page).getByRole('button')).toHaveCount(1);
   await expect(page.getByRole('button', { name: /Inspect|Revalidate/ })).toHaveCount(0);
   expect((await dock.boundingBox())!.height).toBeGreaterThan(initialHeight);
-  const animatedProperties = await dock.evaluate(node => node.getAnimations({ subtree: true }).flatMap(animation => animation.effect instanceof KeyframeEffect ? animation.effect.getKeyframes().flatMap(frame => Object.keys(frame)) : []));
+  const animatedProperties = await page.evaluate(() => window.animatedProperties);
+  expect(animatedProperties).toContain('transform');
   expect(animatedProperties).not.toContain('height');
   expect(animatedProperties).not.toContain('width');
   await finishMotion(page);
