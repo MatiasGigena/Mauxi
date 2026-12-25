@@ -15,7 +15,6 @@ const TaskSchema = Type.Object({
   prompt: Type.String(),
   selections: Type.Array(SelectionSchema),
   agentControl: Type.Boolean(),
-  reducedMotionCheck: Type.Boolean(),
   timeoutMinutes: Type.Number(),
 });
 
@@ -220,13 +219,6 @@ async function runTask(page: Page, plan: Plan, project: Project, task: Task): Pr
   if (await takeBack.isVisible()) await takeBack.click();
   await page.waitForTimeout(3_000);
   await shot(page, plan, `${project.name}-${task.id}-after`);
-
-  if (task.reducedMotionCheck) {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForTimeout(1_500);
-    await shot(page, plan, `${project.name}-${task.id}-reduced-motion`);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-  }
 
   const changedFiles = (await git(project.path, "status", "--porcelain=v1", "--untracked-files=all", "--", ".", ...integrationPaths)).split("\n").filter(Boolean);
   await git(project.path, "add", "-A", "--", ".", ...integrationPaths);

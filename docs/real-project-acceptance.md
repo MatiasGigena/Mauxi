@@ -8,7 +8,7 @@
 
 ### Adapt the runner first
 
-[The live spec](../tests/live-acceptance/real-project.spec.ts) predates the audit. Its plan lists preview selections and a prompt per task (plus a `reducedMotionCheck` flag for an extra reduced-motion screenshot). It picks elements, sends the prompt, approves only browser actions and records a Git diff. It never opens the **Responsive audit** panel, runs **Audit site**, uses **Fix with agent**, or saves audit reports. Before the run, extend it (or perform the missing steps by hand while it records the rest) so the plan and evidence below are covered. Keep its isolated HOME, no-`pi` PATH, approval policy and lifecycle checks.
+[The live spec](../tests/live-acceptance/real-project.spec.ts) predates the audit. Its plan lists preview selections and a prompt per task. It picks elements, sends the prompt, approves only browser actions and records a Git diff. It never opens the **Responsive audit** panel, runs **Audit site**, uses **Fix with agent**, or saves audit reports. Before the run, extend it (or perform the missing steps by hand while it records the rest) so the plan and evidence below are covered. Keep its isolated HOME, no-`pi` PATH, approval policy and lifecycle checks.
 
 ### Plan
 
