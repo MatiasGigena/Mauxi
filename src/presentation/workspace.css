@@ -292,10 +292,10 @@
 .model-details[data-selector-open="true"] { position: absolute; inset: 0 0 auto; max-height: 100%; overflow: clip; }
 .chat-settings .model-select .script-select-popup { position: relative; top: auto; margin-top: 6px; }
 .model-search { width: 100%; min-width: 0; margin-bottom: 8px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font: inherit; font-size: 12px; }
-.model-options { max-height: min(16rem, 34vh); scrollbar-width: thin; }
+.model-options { scrollbar-width: thin; }
 .model-group + .model-group { margin-top: 12px; }
 .model-group h3 { margin: 0; padding: 6px 10px; color: var(--text-muted); font-size: 11px; font-weight: 500; }
-.model-select .model-option { gap: 10px; min-width: 0; padding: 9px 10px; text-align: left; }
+.model-select .model-option { min-width: 0; text-align: left; }
 .model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .model-option strong, .provider-list article > div > strong { font-size: 12px; font-weight: 500; line-height: 1.5; }
 .model-capability { color: var(--text-muted); font-size: 11px; font-weight: 400; }
