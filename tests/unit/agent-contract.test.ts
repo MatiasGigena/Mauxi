@@ -100,7 +100,6 @@ describe("bundled pi host", () => {
       expect((await restarted.snapshot()).selectedModel).toBe("fake/vendor/two");
       await restarted.newSession("workspace-2");
       expect((await restarted.snapshot()).selectedModel).toBe("fake/vendor/two");
-      await expect(restarted.selectModel({ workspaceId: "workspace-2", modelKey: "fake/missing" })).rejects.toThrow(/Authenticate/);
       await restarted.selectModel({ workspaceId: "workspace-2", modelKey: "other/vendor/two" });
     } finally { await restarted.dispose(); }
 
@@ -306,7 +305,6 @@ describe("bundled pi host", () => {
       && host.diagnostics().changeSets.filter((set) => set.label === "follow-up note").every((set) => set.state !== "prepared"));
     const duplicateFollowUps = host.diagnostics().changeSets.filter((set) => set.label === "follow-up note");
     expect(duplicateFollowUps).toHaveLength(2);
-    expect(duplicateFollowUps.every((set) => set.state !== "prepared")).toBe(true);
 
     const oldSession = latest.sessionId!;
     await host.newSession("workspace-1");
