@@ -329,7 +329,7 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
 
   if (!(await isFile(rootManifestPath))) {
     return {
-      discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: null,
+      discoveryId: randomUUID(), selectedRoot, canonicalRoot,
       plans: [], rememberedPlanId: null,
       diagnostics: [{ level: "error", code: "missing-manifest", message: "No package.json was found in the selected folder." }],
     };
@@ -422,7 +422,6 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
         packageManager: manager,
         scriptName,
         scriptCommand: rawCommand,
-        configurationFingerprint: approvalFingerprint,
         commandDisplay: command.display,
         executable: command.executable,
         args: command.args,
@@ -450,7 +449,7 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
   if (plans.length > 1) diagnostics.push({ level: "warning", code: "ambiguous-plan", message: "Multiple app roots or development scripts were found. Choose one before continuing." });
 
   return {
-    discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: rootManifestPath,
+    discoveryId: randomUUID(), selectedRoot, canonicalRoot,
     plans,
     rememberedPlanId: plans.some((plan) => plan.id === rememberedPlanId) ? rememberedPlanId : null,
     diagnostics,

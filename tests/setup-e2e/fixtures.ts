@@ -30,7 +30,7 @@ export function discovery(): ProjectDiscovery {
   const vite: LaunchPlan = {
     id: "vite-dev", label: "rondo — dev", projectRoot: "/projects/rondo", appRoot: "/projects/rondo",
     framework: "vite", packageManager: "npm", scriptName: "dev", scriptCommand: "vite",
-    configurationFingerprint: "vite-fingerprint", commandDisplay: "npm run dev", executable: "npm", args: ["run", "dev"],
+    commandDisplay: "npm run dev", executable: "npm", args: ["run", "dev"],
     origin: "http://127.0.0.1:5173", port: 5173, dependenciesPresent: true, diagnostics: [],
     integration: { supported: true, summary: "Development-only bridge.", files: [
       { action: "modify", path: "vite.config.ts", diff: "--- vite.config.ts\n+++ vite.config.ts\n- old config\n+ new config\n  context" },
@@ -41,7 +41,7 @@ export function discovery(): ProjectDiscovery {
   };
 
   return {
-    discoveryId: "first-discovery", selectedRoot: "/projects/rondo", canonicalRoot: "/projects/rondo", packageJsonPath: "/projects/rondo/package.json",
+    discoveryId: "first-discovery", selectedRoot: "/projects/rondo", canonicalRoot: "/projects/rondo",
     rememberedPlanId: null, diagnostics: [], plans: [vite, {
       ...vite, id: "next-start", label: "storefront — start", appRoot: "/projects/rondo/storefront", framework: "next", packageManager: "pnpm",
       scriptName: "start", scriptCommand: "next dev", commandDisplay: "pnpm run start", origin: "http://127.0.0.1:3000", port: 3000,

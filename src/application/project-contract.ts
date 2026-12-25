@@ -5,7 +5,6 @@ export type SupportedFramework = "vite" | "next";
 export type SupportedPackageManager = "npm" | "pnpm" | "yarn";
 
 export type WorkspaceStatus =
-  | "idle"
   | "preparing"
   | "starting"
   | "waiting-for-server"
@@ -35,7 +34,6 @@ export interface LaunchPlan {
   packageManager: SupportedPackageManager;
   scriptName: string;
   scriptCommand: string;
-  configurationFingerprint: string;
   commandDisplay: string;
   executable: string;
   args: string[];
@@ -50,7 +48,6 @@ export interface ProjectDiscovery {
   discoveryId: string;
   selectedRoot: string;
   canonicalRoot: string;
-  packageJsonPath: string | null;
   plans: LaunchPlan[];
   rememberedPlanId: string | null;
   diagnostics: ProjectDiagnostic[];
