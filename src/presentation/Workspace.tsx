@@ -386,10 +386,6 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
             verification: libraryPath ? "library" : message.capture.source.filePath ? "unverified" : "missing-or-ambiguous",
             role: "unknown",
           },
-          componentOwners: message.capture.componentOwners.map((owner) => ({
-            ...owner,
-            ownership: owner.filePath && /(^|[\\/])(?:node_modules|next[\\/]dist|react-dom)([\\/]|$)/i.test(owner.filePath) ? "library" : "unknown",
-          })),
           screenshot: { status: "pending", crop: message.capture.screenshot.crop },
         };
 

@@ -9,7 +9,6 @@ import { Check } from "typebox/schema";
 import {
   BRIDGE_PROTOCOL,
   type BridgeToShellMessage,
-  type ComponentOwner,
   type DomAncestryEntry,
   type ElementFingerprint,
   isShellMessage,
@@ -322,15 +321,6 @@ async function describe(element: Element, clientX: number, clientY: number, sele
     componentName, fileFingerprint: null, role: "unknown", ownership: "unknown", verification: "unverified",
   };
 
-  const owners: ComponentOwner[] = (context?.stack ?? []).slice(0, 32).flatMap((frame) => {
-    const componentName = frame.functionName?.replace(/^at\s+/, "").slice(0, 256);
-
-    if (!componentName || !/^[A-Z]/.test(componentName)) return [];
-    const filePath = frame.fileName?.slice(0, 1_024) ?? null;
-
-    return [{ componentName, filePath, lineNumber: frame.lineNumber ?? null, columnNumber: frame.columnNumber ?? null }];
-  }).slice(0, 16).map((owner, index) => ({ ...owner, ownership: "unknown", role: index === 0 ? "component-owner" : "caller" }));
-
   const bounds = element.getBoundingClientRect();
   const styles = getComputedStyle(element);
   const selector = boundedSelector(context?.selector ?? simpleSelector(element));
@@ -356,7 +346,7 @@ async function describe(element: Element, clientX: number, clientY: number, sele
     coordinates: { clientX, clientY, space: "preview-css-pixels" as const },
     element: { tag: fingerprint.tag, label: labelOf(element, text, 1_024), role: element.getAttribute("role")?.slice(0, 128) ?? null, text, html: safeHtml(element) },
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, source,
-    componentOwners: owners, domAncestry: ancestryFor(element), support: { status: reason ? "unsupported" as const : "supported" as const, reason },
+    domAncestry: ancestryFor(element), support: { status: reason ? "unsupported" as const : "supported" as const, reason },
     fingerprint,
     computedStyles: { display: styles.display, position: styles.position, color: styles.color, backgroundColor: styles.backgroundColor, font: styles.font, padding: styles.padding, margin: styles.margin, border: styles.border, borderRadius: styles.borderRadius, opacity: styles.opacity, zIndex: styles.zIndex },
     screenshot: { status: "pending" as const, crop },

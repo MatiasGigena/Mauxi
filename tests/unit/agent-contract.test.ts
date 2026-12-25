@@ -38,7 +38,7 @@ function selection(): StoredSelection {
       documentGeneration: "generation", url: "http://127.0.0.1:4000/account", capturedAt: "2026-01-01T00:00:00.000Z",
       viewport: { width: 1280, height: 720, deviceScaleFactor: 1 }, bounds: { x: 10, y: 20, width: 200, height: 40 },
       element: { tag: "button", label: "Save", role: null, text: "Save", html: `<button>${"x".repeat(10_000)}</button>` },
-      domAncestry: [], componentOwners: [], computedStyles: { color: "red" },
+      domAncestry: [], computedStyles: { color: "red" },
       fingerprint: { ...capture.fingerprint, instanceKey: "one", sourceKey: "src/App.tsx:4:2", text: "Save" },
       source: { filePath: "src/App.tsx", componentName: null, fileFingerprint: "abc", lineNumber: 4, columnNumber: 2, method: "react-grab", ownership: "application", verification: "verified", role: "jsx-element" },
       support: { status: "supported", reason: null }, screenshot: { status: "unavailable", crop: { x: 10, y: 20, width: 200, height: 40, space: "preview-css-pixels" }, reason: "test" },

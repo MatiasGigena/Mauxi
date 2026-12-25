@@ -9,13 +9,9 @@ const boundedString = (limit: number, min = 0) => Type.Refine(Type.String(), (va
 
 const nullableString = (limit: number) => Type.Union([Type.Null(), boundedString(limit)]);
 
-const nullableNumber = Type.Union([Type.Null(), Type.Number()]);
-
 const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
 
 const nullableInteger = (minimum: number) => Type.Union([Type.Null(), Type.Integer({ minimum, maximum: 1_000_000 })]);
-
-const ownership = Type.Union([Type.Literal("application"), Type.Literal("library"), Type.Literal("unknown")]);
 
 const boundedStringRecord = Type.Refine(
   Type.Record(Type.String(), boundedString(2_048)),
@@ -33,8 +29,8 @@ const sourceSchema = Type.Object({
   componentName: nullableString(256),
   method: Type.Union([Type.Literal("react-grab"), Type.Literal("jsx-attribute"), Type.Literal("unresolved")]),
   fileFingerprint: nullableString(128),
-  role: Type.Union([Type.Literal("jsx-element"), Type.Literal("component-owner"), Type.Literal("caller"), Type.Literal("unknown")]),
-  ownership,
+  role: Type.Union([Type.Literal("jsx-element"), Type.Literal("unknown")]),
+  ownership: Type.Union([Type.Literal("application"), Type.Literal("library"), Type.Literal("unknown")]),
   verification: Type.Union([Type.Literal("unverified"), Type.Literal("verified"), Type.Literal("missing-or-ambiguous"), Type.Literal("library")]),
 });
 
@@ -63,15 +59,6 @@ const screenshotSchema = Type.Object({
   reason: Type.Optional(boundedString(1_024)),
 });
 
-const ownerSchema = Type.Object({
-  componentName: boundedString(256),
-  filePath: nullableString(1_024),
-  lineNumber: nullableNumber,
-  columnNumber: nullableNumber,
-  role: Type.Union([Type.Literal("component-owner"), Type.Literal("caller")]),
-  ownership,
-});
-
 const ancestrySchema = Type.Object({
   tag: boundedString(64),
   label: boundedString(256),
@@ -97,7 +84,6 @@ export const captureSchema = Type.Object({
     html: boundedString(16_384),
   }),
   source: sourceSchema,
-  componentOwners: Type.Array(ownerSchema, { maxItems: 16 }),
   domAncestry: Type.Array(ancestrySchema, { maxItems: 16 }),
   support: Type.Object({ status: Type.Union([Type.Literal("supported"), Type.Literal("unsupported")]), reason: nullableString(1_024) }),
   fingerprint: fingerprintSchema,
@@ -106,8 +92,6 @@ export const captureSchema = Type.Object({
 });
 
 export type SourceLocation = Static<typeof sourceSchema>;
-
-export type ComponentOwner = Static<typeof ownerSchema>;
 
 export type DomAncestryEntry = Static<typeof ancestrySchema>;
 

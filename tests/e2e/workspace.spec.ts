@@ -149,8 +149,6 @@ test("picker refinement, instance identity, overlap and redaction", async () => 
   await expect(refinedChip).toContainText("Increment proof counter");
   const refined = await latestSelection(page);
   expect(refined.domAncestry.some(entry => entry.tag === "button")).toBe(true);
-  expect(refined.componentOwners.some(owner => owner.componentName === "ProofCard")).toBe(true);
-  expect(refined.componentOwners.some(owner => owner.componentName === "path")).toBe(false);
   await expect(refinedChip.getByRole("button")).toHaveCount(1);
   await expect(desktop().getByTestId("click-count")).toContainText("0");
   await button("Select in Desktop").click();
