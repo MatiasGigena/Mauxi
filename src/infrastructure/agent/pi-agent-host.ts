@@ -1325,7 +1325,8 @@ export class PiAgentHost {
 
     for (const pending of this.pendingDialogs.values()) pending.reject(new Error("Stopped"));
 
-    if (!this.runtime) return;
+    // Only an active run reports that it has settled, so "stopping" would never end without one.
+    if (!this.runtime || this.runtime.session.isIdle) return;
     this.runState = "stopping"; this.status = "Stopping…";
     const stopped = this.runtime.session.abort();
     await this.publish(); await stopped;

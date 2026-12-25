@@ -7,6 +7,7 @@ import { Value } from "typebox/value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
+import { ARTIFACT_LIMITS } from "../../src/infrastructure/storage/artifact-budget";
 import type { ChatDelta } from "../helpers/fake-provider";
 
 type Reply = (response: ServerResponse, request: number, body: string) => void;
@@ -82,5 +83,16 @@ describe("agent run lifecycle", () => {
     await send("loop");
     expect((await idle()).status).toContain("40-turn limit");
     expect(bodies.length).toBeLessThanOrEqual(41);
+  });
+
+  it("returns to idle when conversation storage fails between runs", async () => {
+    const { host, profile, send, idle } = await setup(answer);
+    await send("first request");
+    await idle();
+    const filler = path.join(profile, "sessions", "filler"); await mkdir(filler);
+    await Promise.all(Array.from({ length: ARTIFACT_LIMITS.sessions.files }, (_, index) => writeFile(path.join(filler, String(index)), "")));
+    await expect(host.selectModel({ workspaceId: "workspace-1", modelKey: "fake/two" })).rejects.toThrow(/Storage capacity/);
+    await vi.waitUntil(async () => (await host.snapshot()).status.startsWith("Conversation storage failed"));
+    expect((await host.snapshot()).runState).toBe("idle");
   });
 });
