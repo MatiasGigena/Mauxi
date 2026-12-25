@@ -61,9 +61,9 @@ export class WorkspaceStore {
     return isCanvasState(canvas) ? this.currentCanvas(canvas) : null;
   }
   private currentCanvas(canvas: CanvasState): CanvasState {
-    const { version, camera, boards, linked, focus } = structuredClone(canvas);
+    const { version, camera, boards, linked, focus, ignoredFindings } = structuredClone(canvas);
 
-    return { version, camera, boards, linked, focus };
+    return { version, camera, boards, linked, focus, ignoredFindings };
   }
   private update(root: string, change: (current: RememberedWorkspace | null) => RememberedWorkspace): Promise<void> {
     const write = this.writes.catch(() => undefined).then(async () => {

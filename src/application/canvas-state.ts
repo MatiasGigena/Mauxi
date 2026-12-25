@@ -38,7 +38,11 @@ export interface CanvasState {
   boards: Record<PreviewId, Artboard>;
   linked: boolean;
   focus: { previewId: PreviewId; camera: Camera; positions: Record<PreviewId, Point> } | null;
+  /** Ids of the audit findings the user hid in this project, oldest first. */
+  ignoredFindings?: string[];
 }
+
+export const IGNORED_FINDING_LIMIT = 500;
 
 export function defaultCanvas(): CanvasState {
   return {
@@ -137,10 +141,11 @@ const canvasSchema = Type.Object({
       positions: Type.Object({ desktop: pointSchema, mobile: pointSchema }),
     }),
   ]),
+  ignoredFindings: Type.Optional(Type.Array(Type.String({ maxLength: 128 }), { maxItems: IGNORED_FINDING_LIMIT })),
 });
 
 export function isCanvasState(value: unknown): value is CanvasState {
-  try { if (JSON.stringify(value).length > 4096) return false; } catch { return false; }
+  try { if (JSON.stringify(value).length > 70_000) return false; } catch { return false; }
 
   return Check(canvasSchema, value);
 }

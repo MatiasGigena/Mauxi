@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { defaultCanvas, type CanvasState } from "../../src/application/canvas-state";
 import { BRIDGE_PROTOCOL } from "../../src/application/preview-contract";
 import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
 
 type AuditEvents = { state: (running: boolean) => void; report: (report: AuditReport) => void };
 
-declare global { interface Window { auditEvents?: AuditEvents } }
+declare global { interface Window { auditEvents?: AuditEvents; savedCanvas?: CanvasState } }
 
 const finding: AuditFinding = {
   id: "target-size:1", kind: "target-size", title: "Small target", detail: "A small target", fixHint: "Enlarge it", criterion: null, severity: "moderate", classification: "review",
@@ -110,4 +111,23 @@ test("Escape cancels the element picker first, then closes the finding", async (
   await expect(card).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(card).toHaveAttribute("aria-expanded", "false");
+});
+
+test("ignored findings are saved with the project and hidden when it is reopened", async ({ page }) => {
+  await mockDesktop(page);
+  await captureAuditEvents(page);
+  await page.evaluate(canvas => {
+    const confirm = window.mauxi!.confirmProject;
+    window.mauxi!.confirmProject = async request => ({ ...await confirm(request), canvas });
+    window.mauxi!.saveCanvas = async ({ canvas }) => { window.savedCanvas = canvas; };
+  }, { ...defaultCanvas(), ignoredFindings: [finding.id] });
+  await startProject(page);
+  await page.evaluate(report => window.auditEvents!.report(report), report);
+  const ignored = page.getByRole("region", { name: "Ignored", exact: true });
+  await ignored.getByRole("button", { name: /Small target/ }).click();
+  await ignored.getByRole("button", { name: "Restore" }).click();
+  await expect(ignored).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.savedCanvas?.ignoredFindings)).toEqual([]);
+  await page.getByRole("button", { name: "Ignore", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.savedCanvas?.ignoredFindings)).toEqual([finding.id]);
 });

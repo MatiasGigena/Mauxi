@@ -105,7 +105,7 @@ describe("route-only linking", () => {
 
 it("persists layout through the existing workspace record without losing the plan", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-layout-"));
-  const store = new WorkspaceStore(directory); const layout = defaultCanvas(); layout.linked = false;
+  const store = new WorkspaceStore(directory); const layout = defaultCanvas(); layout.linked = false; layout.ignoredFindings = ["target-size:1"];
   await store.remember("/project", "plan-a");
   await Promise.all([store.saveCanvas("/project", layout), store.remember("/project", "plan-b")]);
   expect(await store.rememberedPlan("/project")).toBe("plan-b");

@@ -95,7 +95,7 @@ Discovery only follows links a visitor could open with a plain GET, and only on 
 
 Deliberate horizontal scrolling (carousels, logo rails, data tables, code blocks) is never reported as a reflow bug. A scroller counts as intentional when it has any of these signals: `scroll-snap-type` on the x axis, `aria-roledescription` mentioning carousel or slide, an ARIA role such as `region`, `tablist`, `listbox`, `toolbar` or `marquee`, class/id/data-attribute names such as `carousel`, `slider`, `swiper`, `embla`, `splide`, `rail` or `track`, a `pre`/`code` block or a `table` inside, previous/next buttons beside it, or uniformly sized items in an `overflow-x: auto` container. A scroller that still scrolls at 1440 px or wider is also treated as intentional. They are listed under **Allowed scrolling areas** and are only flagged, under **Missing accessibility**, when they are not reachable by keyboard.
 
-Anything ambiguous is classified **Needs review** rather than **Bug**. Choose **Ignore** to hide a **Needs review** or **Missing accessibility** finding for this workspace; it moves to **Ignored** and can be restored.
+Anything ambiguous is classified **Needs review** rather than **Bug**. Choose **Ignore** to hide a **Needs review** or **Missing accessibility** finding in this project, also after you reopen it; it moves to **Ignored** and can be restored.
 
 ### Deliberate negatives
 

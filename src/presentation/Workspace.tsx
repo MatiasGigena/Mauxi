@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { BRIDGE_PROTOCOL, isBridgeMessage, type PreviewId, type SelectionCapture, type ShellToBridgeMessage } from "../application/preview-contract";
-import { defaultCanvas, dragBoard, fitCamera, FIT_GAP, FIT_MIN_ZOOM, HEADER_HEIGHT, LIVE_FRAME, LABELS, MAX_ZOOM, OVERVIEW_MIN_ZOOM, PREVIEW_IDS, unfocus, zoomAt, zoomFloor, type Artboard, type Camera, type CanvasState } from "../application/canvas-state";
+import { defaultCanvas, dragBoard, fitCamera, FIT_GAP, FIT_MIN_ZOOM, HEADER_HEIGHT, IGNORED_FINDING_LIMIT, LIVE_FRAME, LABELS, MAX_ZOOM, OVERVIEW_MIN_ZOOM, PREVIEW_IDS, unfocus, zoomAt, zoomFloor, type Artboard, type Camera, type CanvasState } from "../application/canvas-state";
 import { projectRoute, RouteLink, supportedRoute, type RouteCommand } from "../application/route-link";
 import { markSelectionsAfterDocumentChange, markSelectionsAfterRouteChange, selectionCapturePaths, selectionMarkerIds, type StoredSelection } from "../application/selection-state";
 import { selectionCropToShell } from "../application/selection-geometry";
@@ -21,8 +21,6 @@ import { SnapshotOffer } from "./SnapshotOffer";
 import { CAPTION, seenOn } from "../application/audit-layout";
 import { SitePageBar, SiteSetup, SiteSummary, useSiteAudit } from "./AuditSite";
 import { findingContext, type AuditFinding, type AuditFindingContext, type AuditProgress, type AuditReport, type AuditSnapshot } from "../application/audit-contract";
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
 import logo from "./assets/logo-mauxi.png";
 import { errorText } from "./error-text";
 
@@ -61,16 +59,6 @@ const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?
 const panelFits = () => matchMedia("(min-width: 1100px)").matches;
 
 const sameCamera = (a: Camera, b: Camera | null) => !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom;
-
-const IgnoredIds = Type.Array(Type.String({ maxLength: 256 }), { maxItems: 500 });
-
-function readIgnored(key: string): Set<string> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-
-    return new Set(Check(IgnoredIds, value) ? value : []);
-  } catch { return new Set(); }
-}
 
 const emptyRuntimes = (): Record<PreviewId, Runtime> => ({ desktop: { generation: "", ready: false, route: "", safe: false }, mobile: { generation: "", ready: false, route: "", safe: false } });
 
@@ -137,13 +125,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   /** A "Show at" highlight waiting for its preview to load a newer document than `stale` and settle at the finding's width. */
   const [showing, setShowing] = useState<{ id: PreviewId; route: string; stale: string | null; deadline: number; selector: string | null; label: string } | null>(null);
   const [attachedFindings, setAttachedFindings] = useState<AuditFindingContext[]>([]);
-  const ignoredKey = `mauxi:audit-ignored:${active?.workspaceId ?? `proof:${fixture}`}`;
-  const [ignoredFindings, setIgnoredFindings] = useState(() => readIgnored(ignoredKey));
   const site = useSiteAudit(active ? { workspaceId: active.workspaceId } : { fixture }, { onOpen: showReport, onActivity: () => { if (panelFits()) setPanelOpen(true); } });
   const { reportArrived } = site;
   const session = useMemo(() => crypto.randomUUID(), [active?.workspaceId, fixture]);
   const [layout, setLayout] = useState<CanvasState>(() => active?.canvas ?? defaultCanvas());
   const layoutRef = useRef(layout); layoutRef.current = layout;
+  const ignoredFindings = useMemo(() => new Set(layout.ignoredFindings), [layout.ignoredFindings]);
   const [selecting, setSelecting] = useState<PreviewId | null>(null);
   const [activePreview, setActivePreview] = useState<PreviewId>("desktop");
   const [tools, setTools] = useState<PreviewId | null>(null);
@@ -1199,14 +1186,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   }
 
   function toggleIgnored(finding: AuditFinding) {
-    setIgnoredFindings((current) => {
-      const next = new Set(current);
+    setLayout((current) => {
+      const ignored = new Set(current.ignoredFindings);
 
-      if (next.has(finding.id)) next.delete(finding.id); else next.add(finding.id);
+      if (!ignored.delete(finding.id)) ignored.add(finding.id);
 
-      try { localStorage.setItem(ignoredKey, JSON.stringify([...next])); } catch {}
-
-      return next;
+      return { ...current, ignoredFindings: [...ignored].slice(-IGNORED_FINDING_LIMIT) };
     });
   }
 
