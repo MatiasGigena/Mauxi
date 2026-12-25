@@ -1,103 +1,9 @@
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
 
 export const BRIDGE_PROTOCOL = "mauxi-preview-v1" as const;
 
 export type PreviewId = "desktop" | "mobile";
-
-export type SourceVerification = "unverified" | "verified" | "missing-or-ambiguous" | "library";
-
-export type SourceRole = "jsx-element" | "component-owner" | "caller" | "unknown";
-
-export interface SourceLocation {
-  filePath: string;
-  lineNumber: number | null;
-  columnNumber: number | null;
-  componentName: string | null;
-  method: "react-grab" | "jsx-attribute" | "unresolved";
-  fileFingerprint: string | null;
-  role: SourceRole;
-  ownership: "application" | "library" | "unknown";
-  verification: SourceVerification;
-}
-
-export interface DomAncestryEntry {
-  tag: string;
-  label: string;
-  selector: string | null;
-  testId: string | null;
-  selected: boolean;
-}
-
-export interface ComponentOwner {
-  componentName: string;
-  filePath: string | null;
-  lineNumber: number | null;
-  columnNumber: number | null;
-  role: "component-owner" | "caller";
-  ownership: "application" | "library" | "unknown";
-}
-
-export interface ElementFingerprint {
-  selector: string | null;
-  tag: string;
-  testId: string | null;
-  text: string;
-  sourceKey: string | null;
-  instanceKey: string;
-}
-
-export interface SelectionScreenshot {
-  status: "pending" | "captured" | "unavailable";
-  crop: { x: number; y: number; width: number; height: number; space: "preview-css-pixels" };
-  path?: string;
-  width?: number;
-  height?: number;
-  capturedAt?: string;
-  reason?: string;
-}
-
-export interface SelectionCapture {
-  selectionId: string;
-  workspaceId: string;
-  previewId: PreviewId;
-  documentGeneration: string;
-  capturedAt: string;
-  url: string;
-  viewport: { width: number; height: number; deviceScaleFactor: number };
-  coordinates: { clientX: number; clientY: number; space: "preview-css-pixels" };
-  element: { tag: string; label: string; role: string | null; text: string; html: string };
-  bounds: { x: number; y: number; width: number; height: number };
-  source: SourceLocation;
-  componentOwners: ComponentOwner[];
-  domAncestry: DomAncestryEntry[];
-  support: { status: "supported" | "unsupported"; reason: string | null };
-  fingerprint: ElementFingerprint;
-  computedStyles: Record<string, string>;
-  screenshot: SelectionScreenshot;
-}
-
-export type BridgeToShellMessage =
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "canvas-shortcut"; session: string; generation: string; action: "exit" | "space" | "space-end" }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "canvas-zoom"; session: string; generation: string; deltaY: number; deltaMode: number; clientX: number; clientY: number }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "canvas-controls"; session: string; generation: string; enabled: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "selection-cancelled" | "navigation-blocked"; session: string; generation: string }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "route"; session: string; generation: string; url: string; navigationId: string | null; safe: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "ready"; session: string; generation: string; url: string; viewport: { width: number; height: number }; reactGrab: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "selection"; session: string; generation: string; interaction?: "pointer" | "keyboard"; capture: Omit<SelectionCapture, "previewId" | "workspaceId"> }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "revalidation"; session: string; generation: string; selectionId: string; status: "valid" | "stale"; reason?: string };
-
-export type ShellToBridgeMessage =
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "canvas-controls"; session: string; generation: string; enabled: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "connect"; session: string; generation: string }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "navigate"; session: string; generation: string; route: string; navigationId: string }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "reload"; session: string; generation: string }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "selection-mode"; session: string; generation: string; enabled: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "selection-markers"; session: string; generation: string; selectionIds: string[] }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "picker-visibility"; session: string; generation: string; hidden: boolean }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "picker-refine"; session: string; generation: string; action: "parent" | "child" | "overlap-next" | "overlap-previous" | "attach" }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "revalidate"; session: string; generation: string; selectionId: string; fingerprint: ElementFingerprint }
-  | { protocol: typeof BRIDGE_PROTOCOL; kind: "highlight"; session: string; generation: string; selector: string | null; label: string };
 
 const boundedString = (limit: number, min = 0) => Type.Refine(Type.String(), (value) => value.length >= min && value.length <= limit);
 
@@ -198,6 +104,16 @@ const captureSchema = Type.Object({
   screenshot: screenshotSchema,
 });
 
+export type SourceLocation = Static<typeof sourceSchema>;
+
+export type ComponentOwner = Static<typeof ownerSchema>;
+
+export type DomAncestryEntry = Static<typeof ancestrySchema>;
+
+export type ElementFingerprint = Static<typeof fingerprintSchema>;
+
+export type SelectionCapture = Static<typeof captureSchema> & { workspaceId: string; previewId: PreviewId };
+
 const envelope = {
   protocol: Type.Literal(BRIDGE_PROTOCOL),
   session: boundedString(128),
@@ -210,7 +126,7 @@ const bridgeMessageSchema = Type.Union([
     ...envelope,
     kind: Type.Literal("canvas-zoom"),
     deltaY: numberIn(-100_000, 100_000),
-    deltaMode: Type.Union([Type.Literal(0), Type.Literal(1), Type.Literal(2)]),
+    deltaMode: Type.Integer({ minimum: 0, maximum: 2 }),
     clientX: numberIn(0, 10_000),
     clientY: numberIn(0, 10_000),
   }),
@@ -247,6 +163,10 @@ const shellMessageSchema = Type.Union([
   Type.Object({ ...envelope, kind: Type.Literal("revalidate"), selectionId: boundedString(128), fingerprint: fingerprintSchema }),
   Type.Object({ ...envelope, kind: Type.Literal("highlight"), selector: nullableString(1_024), label: boundedString(160) }),
 ]);
+
+export type BridgeToShellMessage = Static<typeof bridgeMessageSchema>;
+
+export type ShellToBridgeMessage = Static<typeof shellMessageSchema>;
 
 export function isBridgeMessage(value: unknown): value is BridgeToShellMessage {
   return Check(bridgeMessageSchema, value);
