@@ -10,8 +10,7 @@ import { atomicWrite } from "../atomic-write";
 import { astNodes } from "../babel-ast";
 import { hasErrorCode } from "../error-code";
 
-const VITE_ANCHOR = "    // Mauxi development integration is inserted here.\n";
-const VITE_PATCH = `    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
+const VITE_PATCH = `\n    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
 
 function relativeModulePath(fromDirectory: string, target: string): string {
   const relative = path.relative(fromDirectory, target).split(path.sep).join("/");
@@ -75,31 +74,24 @@ async function prepareVitePlan(root: string): Promise<IntegrationPlan> {
   const { content: config } = await readProjectFile(configPath, `Configuration must be a regular, non-symlink file: ${configPath}`,
     `Configuration is larger than ${MAX_PROJECT_FILE_BYTES} bytes; Mauxi made no changes.`);
 
-  let anchor = VITE_ANCHOR;
-  let patch = VITE_PATCH;
+  const arrays: number[] = [];
 
-  if (!config.includes(anchor)) {
-    const arrays: number[] = [];
-
-    for (const node of astNodes(parse(config, { sourceType: "unambiguous", plugins: ["typescript"] }))) {
-      if (node.type === "ObjectProperty" && !node.computed
-        && ((node.key.type === "Identifier" && node.key.name === "plugins")
-          || (node.key.type === "StringLiteral" && node.key.value === "plugins"))
-        && node.value.type === "ArrayExpression") arrays.push(node.value.start!);
-    }
-
-    if (arrays.length !== 1) throw new Error("The Vite plugins array is missing or ambiguous. Mauxi made no changes.");
-    anchor = config.slice(0, arrays[0] + 1);
-    patch = `\n${VITE_PATCH}`;
+  for (const node of astNodes(parse(config, { sourceType: "unambiguous", plugins: ["typescript"] }))) {
+    if (node.type === "ObjectProperty" && !node.computed
+      && ((node.key.type === "Identifier" && node.key.name === "plugins")
+        || (node.key.type === "StringLiteral" && node.key.value === "plugins"))
+      && node.value.type === "ArrayExpression") arrays.push(node.value.start!);
   }
+
+  if (arrays.length !== 1) throw new Error("The Vite plugins array is missing or ambiguous. Mauxi made no changes.");
 
   return {
     framework: "vite",
     workspaceRoot: root,
     configPath,
     bridgePath: path.join(root, ".mauxi", "bridge.js"),
-    anchor,
-    patch,
+    anchor: config.slice(0, arrays[0] + 1),
+    patch: VITE_PATCH,
     createdFiles: [],
   };
 }

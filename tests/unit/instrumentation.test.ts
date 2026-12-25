@@ -12,7 +12,7 @@ const directories: string[] = [];
 
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
 
-const config = `import { defineConfig } from "vite";\nexport default defineConfig(({ command }) => ({\n  plugins: [\n    // Mauxi development integration is inserted here.\n  ],\n}));\n`;
+const config = `import { defineConfig } from "vite";\nexport default defineConfig(({ command }) => ({\n  plugins: [\n  ],\n}));\n`;
 
 async function setup() {
   const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-instrumentation-")); directories.push(directory);
