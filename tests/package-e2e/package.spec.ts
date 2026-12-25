@@ -1,7 +1,7 @@
 import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
 import type { ChatDelta } from "../helpers/fake-provider";
 import { listen } from "../helpers/listen";
-import { BrowserTargetSchema, selectKnownTarget } from "../helpers/workspace-controls";
+import { BrowserTargetSchema, selectKnownTarget, toggleSelect } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -198,6 +198,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
           await provider.getByRole("button", { name: "Re-authenticate" }).click();
           await page.getByRole("button", { name: "Cancel", exact: true }).click();
           await expect(page.locator(".chat-settings")).toBeVisible();
+          await expect(page.locator('input[type="password"]')).toHaveCount(0);
           await provider.getByRole("button", { name: "Re-authenticate" }).click();
           await page.locator('input[type="password"]').fill("fake-alpha-secret");
           await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -214,7 +215,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
             const chip = page.locator(`.selection-chip[data-selection-preview="${side}"]`);
             await expect(chip).toHaveCount(1);
             await expect(chip.getByRole("button", { name: /Remove selection/ })).toBeVisible();
-            await page.getByRole("button", { name: `Select in ${label}`, exact: true }).click();
+            await toggleSelect(page, label);
           }
 
           await expect(page.locator(".selection-chip")).toHaveCount(2);

@@ -64,11 +64,17 @@ export async function settled(page: Page, selector: string) {
   });
 }
 
+/** Turns Select on or off from the preview's actions menu, which offers it at every zoom; a narrow header hides its own button. */
+export async function toggleSelect(page: Page, preview: "Desktop" | "Mobile") {
+  await page.getByRole("button", { name: `${preview} actions`, exact: true }).click();
+  await page.getByRole("dialog", { name: `${preview} actions` }).getByRole("button", { name: /^(Select in|Stop selecting)/ }).click();
+}
+
 /** Turns on Select in one preview and clicks its known target through the scaled frame; Select stays on. */
 export async function selectKnownTarget(page: Page, preview: "Desktop" | "Mobile", chips: number) {
   const testId = `${preview.toLowerCase()}-preview`;
   const frame = page.frameLocator(`[data-testid="${testId}"]`);
-  await page.getByRole("button", { name: `Select in ${preview}`, exact: true }).click();
+  await toggleSelect(page, preview);
   await expect.poll(() => frame.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
   const box = (await page.getByTestId(testId).boundingBox())!;
 

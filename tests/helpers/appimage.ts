@@ -1,6 +1,7 @@
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { readdir, readlink } from "node:fs/promises";
 import path from "node:path";
+import { entryAuditSettled } from "./entry-audit";
 import { closeProject as closeWorkspace } from "./workspace-controls";
 
 export function packagedEnvironment(home: string, bin: string) {
@@ -31,10 +32,12 @@ export async function openProject(app: ElectronApplication, page: Page, root: st
   await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
   await page.getByRole("button", { name: "Open Project", exact: true }).click();
   const next = app.waitForEvent("window", { timeout: timeouts.window });
-  await page.getByRole("button", { name: /Confirm.*start/i }).click();
+  await page.getByRole("button", { name: "Start project", exact: true }).click();
   page = await next;
   await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: timeouts.bridges ?? 60_000 });
   await expect.poll(() => page.evaluate(async () => (await window.mauxi!.agentBootstrap()).ready), { timeout: timeouts.ready }).toBe(true);
+
+  await entryAuditSettled(page);
 
   return page;
 }
