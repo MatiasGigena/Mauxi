@@ -11,8 +11,8 @@ import {
 
 const action = process.argv[2];
 
-if (!new Set(["apply", "clean", "recover"]).has(action)) {
-  throw new Error("Usage: tsx scripts/instrument.ts <apply|clean|recover>");
+if (!new Set(["apply", "clean"]).has(action)) {
+  throw new Error("Usage: tsx scripts/instrument.ts <apply|clean>");
 }
 
 const stateDirectory = process.env.MAUXI_STATE_DIR ?? path.join(os.homedir(), ".config", "Mauxi", "recovery");

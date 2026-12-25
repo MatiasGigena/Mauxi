@@ -18,8 +18,6 @@
     "dev": "npm run build:host && concurrently -k -s first \"vite --host 127.0.0.1 --port 44173\" \"wait-on http://127.0.0.1:44173 && cross-env MAUXI_RENDERER_URL=http://127.0.0.1:44173 electron dist-electron/main.js\"",
     "instrument:apply": "tsx scripts/instrument.ts apply",
     "instrument:clean": "tsx scripts/instrument.ts clean",
-    "instrument:recover": "tsx scripts/instrument.ts recover",
-    "fixtures:dev": "concurrently -k -s first \"npm run dev -w @mauxi-fixture/vite\" \"npm run dev -w @mauxi-fixture/next\"",
     "fixtures:build": "npm run build -w @mauxi-fixture/vite && npm run build -w @mauxi-fixture/next",
     "verify:production": "npm run fixtures:build && tsx scripts/verify-production.ts && playwright test --config playwright.production.config.ts",
     "test": "vitest run --dir tests/unit --test-timeout=30000",
