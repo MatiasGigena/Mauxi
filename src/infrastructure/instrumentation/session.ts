@@ -1,7 +1,8 @@
 import { parse } from "@babel/parser";
-import { lstat, readFile } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 import type { IntegrationPlan } from "./plan";
+import { readProjectFile } from "./project-file";
 import { hasErrorCode } from "../error-code";
 
 export interface SessionPatch { path: string; before: string; after: string; }
@@ -70,7 +71,7 @@ export async function addSessionIntegration(plan: IntegrationPlan): Promise<Inte
     return plan;
   }
 
-  const names = ["next.config.ts", "next.config.mjs", "next.config.js"];
+  const names = ["next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js"];
 
   const present = await Promise.all(names.map((name) => lstat(path.join(plan.workspaceRoot, name)).then(() => true, (error) => {
     if (!(hasErrorCode(error, "ENOENT"))) throw error;
@@ -90,10 +91,7 @@ export async function addSessionIntegration(plan: IntegrationPlan): Promise<Inte
   }
 
   const configPath = path.join(plan.workspaceRoot, configs[0]);
-  const info = await lstat(configPath);
-
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 524_288) throw new Error("Next configuration must be a bounded regular file.");
-  const content = await readFile(configPath, "utf8");
+  const { content } = await readProjectFile(configPath, "Next configuration must be a bounded regular file.");
 
   if (content.includes("__mauxiSession") || content.includes("mauxi-owned:")) throw new Error("Next configuration already contains Mauxi integration.");
   const ast = parse(content, { sourceType: "unambiguous", plugins: ["typescript"] });

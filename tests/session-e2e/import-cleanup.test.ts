@@ -3,20 +3,19 @@ import { createServer } from "node:http";
 import { access, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { WorkspaceManager } from "../../src/application/workspace-manager";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
+import { listen } from "../helpers/listen";
+
+beforeAll(() => mkdir(path.resolve("test-results"), { recursive: true }));
 
 it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied port and cleans its session while preserving edits", async kind => {
-  await mkdir(path.resolve("test-results"), { recursive: true });
   const base = await mkdtemp(path.resolve("test-results/mauxi-import-"));
   const root = path.join(base, "project");
   const blocker = createServer((_request, response) => response.end("other project"));
-  await new Promise<void>(resolve => blocker.listen(0, "127.0.0.1", resolve));
-  const address = Value.Parse(Type.Object({ port: Type.Number() }), blocker.address());
+  const port = await listen(blocker);
   let lastState: unknown;
   const framework = kind === "vite" ? "vite" : "next";
   const manager = new WorkspaceManager(new JournalStore(path.join(base, "journals")), new WorkspaceStore(path.join(base, "settings")), path.join(base, "bridge-entry.js"));
@@ -25,7 +24,7 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
   try {
     await mkdir(root);
     await symlink(path.resolve("node_modules"), path.join(root, "node_modules"), "dir");
-    const script = framework === "vite" ? `vite --port ${address.port}` : `next dev --${kind === "next-webpack" ? "webpack" : "turbopack"} --port ${address.port}`;
+    const script = framework === "vite" ? `vite --port ${port}` : `next dev --${kind === "next-webpack" ? "webpack" : "turbopack"} --port ${port}`;
     const manifest = JSON.stringify({ name: "disposable", private: true, type: "module", scripts: { dev: script }, dependencies: { react: "19.3.0", "react-dom": "19.3.0", [framework]: framework === "next" ? "16.3.5" : "7.3.6" } }, null, 2);
     await writeFile(path.join(root, "package.json"), manifest);
     await writeFile(path.join(base, "bridge-entry.js"), "window.__sessionBridge = true;\n");
@@ -60,9 +59,9 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
     const agentsBefore = await readAgents();
     expect(agentsBefore !== null).toBe(kind === "next-webpack");
     const discovery = await manager.inspect(root);
-    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start", startPath: "/login" });
-    expect(new URL(active.origin).port).not.toBe(String(address.port));
-    expect(await fetch(`http://127.0.0.1:${address.port}`).then(r => r.text())).toBe("other project");
+    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, startPath: "/login" });
+    expect(new URL(active.origin).port).not.toBe(String(port));
+    expect(await fetch(`http://127.0.0.1:${port}`).then(r => r.text())).toBe("other project");
     expect(await fetch(`${active.origin}/login`).then(r => r.text())).toContain("before");
     await writeFile(sourceFile, (await readFile(sourceFile, "utf8")).replace("before", "after"));
     await writeFile(configFile, (await readFile(configFile, "utf8")) + "// keep this edit\n");
@@ -79,9 +78,6 @@ it.each(["vite", "next-webpack", "next-turbopack"])("imports %s with an occupied
       expect(await readdir(path.join(root, ".next"))).toEqual(["existing-cache"]);
       await expect(access(path.join(root, "instrumentation-client.js"))).rejects.toMatchObject({ code: "ENOENT" });
     }
-
-    const reopened = await manager.inspect(root);
-    expect(reopened.plans[0].startPath).toBe("/login");
   } catch (error) {
     console.error(lastState);
     throw error;
@@ -109,7 +105,7 @@ it("recovers a killed owner before removing its session and preserves subsequent
     import { WorkspaceStore } from ${JSON.stringify(path.resolve("src/infrastructure/project/workspace-store.ts"))};
     const manager = new WorkspaceManager(new JournalStore(${JSON.stringify(path.join(base, "journals"))}), new WorkspaceStore(${JSON.stringify(path.join(base, "settings"))}), ${JSON.stringify(bridge)});
     const discovery = await manager.inspect(${JSON.stringify(root)});
-    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" });
+    const active = await manager.confirm({ discoveryId: discovery.discoveryId, planId: discovery.plans[0].id });
     process.send(active.origin);
     setInterval(() => {}, 1000);
   `);

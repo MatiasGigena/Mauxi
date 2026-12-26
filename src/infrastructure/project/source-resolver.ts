@@ -1,17 +1,17 @@
 import { parse } from "@babel/parser";
-import type { JSXElement, Node } from "@babel/types";
+import type { JSXElement } from "@babel/types";
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
+import { astNodes } from "../babel-ast";
+import { isInsideRoot } from "../inside-root";
+import { IGNORED_DIRECTORIES } from "./discovery";
 
-const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 const MAX_FILES_VISITED = 20_000;
 
-export interface SourceLocatorHint { tag: string; testIds: string[] }
+interface SourceLocatorHint { tag: string; testIds: string[] }
 
-export interface ResolvedWorkspaceSource {
+interface ResolvedWorkspaceSource {
   filePath: string;
   fileFingerprint: string;
   lineNumber?: number;
@@ -19,45 +19,38 @@ export interface ResolvedWorkspaceSource {
   method?: "react-grab" | "jsx-attribute";
 }
 
-const BabelAstNode = Type.Object({ type: Type.String() });
+/** Throws when the file cannot be parsed. */
+export function jsxElements(content: string): JSXElement[] {
+  return [...astNodes(parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] }))].filter((node) => node.type === "JSXElement");
+}
 
-function isAstNode(value: unknown): value is Node {
-  return Check(BabelAstNode, value);
+export function isTag(element: JSXElement, tag: string): boolean {
+  return element.openingElement.name.type === "JSXIdentifier" && element.openingElement.name.name === tag;
+}
+
+export function hasTestId(element: JSXElement, testId: string): boolean {
+  return element.openingElement.attributes.some(attribute => {
+    if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier" || attribute.name.name !== "data-testid") return false;
+    const value = attribute.value?.type === "JSXExpressionContainer" ? attribute.value.expression : attribute.value;
+
+    return value?.type === "StringLiteral" && value.value === testId;
+  });
 }
 
 function jsxLocation(content: string, locator: SourceLocatorHint): { lineNumber: number; columnNumber: number } | null {
   if (!/^[a-z][\w:-]{0,63}$/i.test(locator.tag) || locator.testIds.length > 12) return null;
-  const elements: JSXElement[] = [];
+  let elements: JSXElement[];
 
-  try {
-    const pending: Node[] = [parse(content, { sourceType: "unambiguous", plugins: ["jsx", "typescript"] })];
+  try { elements = jsxElements(content); } catch { return null; }
 
-    while (pending.length) {
-      const node = pending.pop()!;
-
-      if (node.type === "JSXElement") elements.push(node);
-
-      for (const value of Object.values(node)) {
-        for (const child of Array.isArray(value) ? value : [value]) {
-          if (isAstNode(child)) pending.push(child);
-        }
-      }
-    }
-  } catch { return null; }
-
-  const candidates = elements.filter(element => element.openingElement.name.type === "JSXIdentifier" && element.openingElement.name.name === locator.tag);
+  const candidates = elements.filter(element => isTag(element, locator.tag));
   let matches = candidates;
 
   if (locator.testIds.length) {
     matches = [];
 
     for (const testId of locator.testIds) {
-      const anchors = elements.filter(element => element.openingElement.attributes.some(attribute => {
-        if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier" || attribute.name.name !== "data-testid") return false;
-        const value = attribute.value?.type === "JSXExpressionContainer" ? attribute.value.expression : attribute.value;
-
-        return value?.type === "StringLiteral" && value.value === testId;
-      }));
+      const anchors = elements.filter(element => hasTestId(element, testId));
 
       if (!anchors.length) continue;
 
@@ -88,18 +81,15 @@ export async function resolveWorkspaceSource(
   if (columnNumber != null && (!Number.isInteger(columnNumber) || columnNumber < 0 || columnNumber > 1_000_000)) throw new Error("Invalid source column");
   const canonicalRoot = await realpath(root);
   const normalizedHint = hint.replace(/^file:\/\//, "").split(/[?#]/)[0];
-  const candidates: string[] = [];
-  const absoluteHint = path.isAbsolute(normalizedHint);
-  const virtualProjectPath = /^\/(?:src|app|pages|components)\//.test(normalizedHint);
-  const direct = virtualProjectPath ? path.resolve(canonicalRoot, normalizedHint.slice(1)) : absoluteHint ? path.resolve(normalizedHint) : path.resolve(canonicalRoot, normalizedHint);
+  // Bundlers report project files as "/src/App.tsx", which looks just like an absolute path in a project stored under /src.
+  const readings = /^\/(?:src|app|pages|components)\//.test(normalizedHint) ? [normalizedHint, normalizedHint.slice(1)] : [normalizedHint];
+  const candidates = readings.map((reading) => path.resolve(canonicalRoot, reading)).filter((candidate) => isInsideRoot(canonicalRoot, candidate));
 
-  if (absoluteHint && !virtualProjectPath && !(direct === canonicalRoot || direct.startsWith(`${canonicalRoot}${path.sep}`))) return null;
-
-  if (direct === canonicalRoot || direct.startsWith(`${canonicalRoot}${path.sep}`)) candidates.push(direct);
+  if (path.isAbsolute(normalizedHint) && !candidates.length) return null;
 
   const basename = path.basename(normalizedHint);
 
-  if (!/^[\w.@()-]+\.(tsx?|jsx?)$/.test(basename)) return null;
+  if (!/^[\w.@()[\]-]+\.(tsx?|jsx?)$/.test(basename)) return null;
   let visited = 0;
 
   async function walk(directory: string): Promise<void> {
@@ -108,7 +98,7 @@ export async function resolveWorkspaceSource(
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (visited++ >= MAX_FILES_VISITED) return;
 
-      if (SKIP.has(entry.name) || entry.isSymbolicLink()) continue;
+      if (IGNORED_DIRECTORIES.has(entry.name) || entry.isSymbolicLink()) continue;
       const candidate = path.join(directory, entry.name);
 
       if (entry.isDirectory()) await walk(candidate);
@@ -126,10 +116,10 @@ export async function resolveWorkspaceSource(
     try {
       const canonical = await realpath(candidate);
 
-      if (!(canonical === canonicalRoot || canonical.startsWith(`${canonicalRoot}${path.sep}`))) return null;
+      if (!isInsideRoot(canonicalRoot, canonical)) return null;
       const file = await lstat(canonical);
 
-      return file.isFile() && !file.isSymbolicLink() && file.size <= 2_097_152 ? canonical : null;
+      return file.isFile() && file.size <= 2_097_152 ? canonical : null;
     } catch { return null; }
   }));
 

@@ -1,5 +1,5 @@
 import type { AxeResults, RunOptions } from "axe-core";
-import type { AxeRun, AxeRunOptions } from "../../application/audit-axe";
+import type { AxeRuleResult, AxeRun, AxeRunOptions } from "../../application/audit-axe";
 
 export interface AxeApi { version: string; run(context: Document, options: RunOptions): Promise<AxeResults> }
 
@@ -10,8 +10,6 @@ export interface AxeApi { version: string; run(context: Document, options: RunOp
  * so it must stay self-contained: no imports, no module-level values, no helpers declared outside this function.
  */
 export async function runAxe(axe: AxeApi, options: AxeRunOptions): Promise<AxeRun> {
-  type Result = AxeRun["results"][number];
-
   const started = performance.now();
   const clip = (value: string, limit: number) => value.length <= limit ? value : value.slice(0, limit - 1) + "…";
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -25,15 +23,14 @@ export async function runAxe(axe: AxeApi, options: AxeRunOptions): Promise<AxeRu
     }), timeout]);
   } finally { clearTimeout(timer); }
 
-  const results: Result[] = [];
+  const results: AxeRuleResult[] = [];
   // Rules with inconclusive nodes left out by ignoredIncomplete: their elements were not decided, so they are not passing.
   const ignored: string[] = [];
-  const overLimit: string[] = [];
   const outcomes = [["violation", raw.violations], ["incomplete", raw.incomplete]] as const;
 
   for (const [outcome, list] of outcomes) {
     for (const result of list) {
-      const nodes: Result["nodes"] = [];
+      const nodes: AxeRuleResult["nodes"] = [];
       let total = 0;
 
       for (const node of result.nodes) {
@@ -49,22 +46,16 @@ export async function runAxe(axe: AxeApi, options: AxeRunOptions): Promise<AxeRu
 
         if (nodes.length >= options.maxNodes) continue;
         // Targets inside shadow roots are nested arrays; they are joined with " >>> " for display and are not resolved.
-        const nested = node.target.length !== 1 || Array.isArray(node.target[0]);
-        const target = nested ? node.target.flat().join(" >>> ") : String(node.target[0]);
+        const target = node.target.flat().join(" >>> ");
         const message = checks.find((check) => check.message)?.message ?? result.help;
         nodes.push({ target: clip(target, 1_024), message: clip(message, 600), impact: node.impact ?? null });
       }
 
       if (!total) continue;
 
-      if (results.length >= options.maxResults) {
-        if (overLimit.length < 64 && !overLimit.includes(clip(result.id, 64))) overLimit.push(clip(result.id, 64));
-        continue;
-      }
-
       results.push({ rule: clip(result.id, 64), outcome, impact: result.impact ?? null, tags: result.tags.slice(0, 32).map((tag) => clip(tag, 64)), help: clip(result.help, 512), helpUrl: clip(result.helpUrl, 512), total, nodes });
     }
   }
 
-  return { version: clip(String(axe.version), 32), durationMs: Math.round(performance.now() - started), results, ignored, overLimit };
+  return { version: clip(String(axe.version), 32), durationMs: Math.round(performance.now() - started), results, ignored };
 }

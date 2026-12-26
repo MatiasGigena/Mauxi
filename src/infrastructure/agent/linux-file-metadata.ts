@@ -2,18 +2,8 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
-
-export interface LinuxFileMetadata {
-  mode: number;
-  uid: number;
-  gid: number;
-  atimeNs: string;
-  mtimeNs: string;
-  identity: string;
-  changeIdentity: string;
-}
 
 export const LinuxFileMetadataSchema = Type.Object({
   mode: Type.Integer(),
@@ -24,6 +14,8 @@ export const LinuxFileMetadataSchema = Type.Object({
   identity: Type.String(),
   changeIdentity: Type.String(),
 });
+
+export type LinuxFileMetadata = Static<typeof LinuxFileMetadataSchema>;
 
 export const METADATA_LIMITATION = "Managed files preserve ordinary Linux ownership and permissions; caller-visible xattrs/ACLs/security labels and unsupported filesystem flags are refused. Linux hides trusted.* xattrs from unprivileged users: their absence cannot be verified. This is not an OS sandbox.";
 

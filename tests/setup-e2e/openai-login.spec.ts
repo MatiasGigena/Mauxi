@@ -1,7 +1,7 @@
-import { _electron as electron, expect, test } from "@playwright/test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { rm } from "node:fs/promises";
+import { startProject } from "../helpers/workspace-controls";
+import { launchWithViteProject } from "./vite-project";
 
 type OpenAiLoginTest = { urls: string[]; failBrowser: boolean; tokenRequests: number };
 
@@ -10,18 +10,7 @@ declare global {
 }
 
 test("OpenAI browser login works through the real SDK, IPC and desktop UI", async ({}, testInfo) => {
-  const temp = await mkdtemp(path.join(os.tmpdir(), "mauxi-openai-desktop-"));
-  const project = path.join(temp, "project");
-  await mkdir(project);
-  await writeFile(path.join(project, "package.json"), JSON.stringify({ name: "login-test", scripts: { dev: "vite" }, devDependencies: { vite: "7.3.6" }, dependencies: { react: "19.3.0" } }));
-  await writeFile(path.join(project, "vite.config.ts"), 'import { defineConfig } from "vite"; export default defineConfig({ plugins: [] });');
-  await writeFile(path.join(project, "index.html"), '<html><body><h1>Login test workspace</h1></body></html>');
-  await symlink(path.resolve("node_modules"), path.join(project, "node_modules"), "dir");
-
-  const app = await electron.launch({
-    args: [path.resolve("dist-electron/main.js")],
-    env: { ...process.env, MAUXI_TEST_MODE: "1", MAUXI_PROOF: "0", MAUXI_RENDERER_URL: "", MAUXI_STATE_DIR: path.join(temp, "recovery"), XDG_CONFIG_HOME: path.join(temp, "config") },
-  });
+  const { temp, project, app } = await launchWithViteProject();
 
   try {
     await app.evaluate(({ shell }) => {
@@ -45,11 +34,7 @@ test("OpenAI browser login works through the real SDK, IPC and desktop UI", asyn
         throw new Error("External network disabled in login test");
       };
     });
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), project);
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: discovery.plans[0].id, mode: "start" as const });
-    page = await next;
+    const page = await startProject(app, project);
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.getByRole("button", { name: "Models & providers", exact: true }).click();

@@ -19,7 +19,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
     expect(bounds.y).toBeCloseTo(surface.y, 0);
     expect(bounds.height).toBeCloseTo(surface.height, 0);
     const board = page.getByRole("region", { name: "Desktop artboard", exact: true });
-    let boardBounds = await board.boundingBox();
     const dockBounds = (await dock.boundingBox())!;
     const bottomGap = viewport.width <= 600 || viewport.height <= 650 ? 16 : 32;
     expect(viewport.height - dockBounds.y - dockBounds.height).toBeCloseTo(bottomGap, 0);
@@ -29,7 +28,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
     await canvas.evaluate((node, deltaY) => node.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true })), -reach);
     const preview = (await page.getByTestId("desktop-preview").boundingBox())!;
     expect(preview.y + preview.height).toBeGreaterThan(dockBounds.y + dockBounds.height);
-    boardBounds = await board.boundingBox();
+    const boardBounds = await board.boundingBox();
     expect(await dock.evaluate(node => {
       const box = node.getBoundingClientRect();
 
@@ -42,7 +41,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1280, height: 600
       const emit = (event: AgentEvent) => state.agentListeners.forEach(listener => listener(event));
       emit({ type: "snapshot", snapshot: {
         ready: true, workspaceId: "test-workspace", providers: Array.from({ length: 20 }, (_, i) => ({ id: String(i), name: `Provider ${i}`, authenticated: false, authMethods: [{ type: "api_key", label: `Sign in ${i}` }] })),
-        models: [], messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+        models: [], messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
       } });
       window.mauxi!.agentLogin = async () => { emit({ type: "dialog", dialog: { id: "overlay-login", kind: "secret", title: "Provider 0", message: "Enter API key" } }); };
 

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { JournalStore, type InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
-import { applyIntegration, cleanupIntegration, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
+import { applyIntegration, cleanupIntegration, prepareIntegrationPlan } from "../../src/infrastructure/instrumentation/plan";
 
 const [root, directory, bridge, framework, operation, boundary, when, ownedSession] = process.argv.slice(2);
 
@@ -20,17 +20,12 @@ class CrashStore extends JournalStore {
   }
 }
 
-const supportedFramework = framework === "vite" || framework === "next" ? framework : undefined;
-
-if (!supportedFramework) throw new Error(`Unsupported framework: ${framework}`);
-
-const plan = await prepareIntegrationPlan(root, supportedFramework, ownedSession === "owned").catch(() => undefined);
 const store = new CrashStore(directory);
 
 if (operation === "apply") {
-  if (!plan) throw new Error("No disposable integration plan");
+  const plan = await prepareIntegrationPlan(root, framework === "next" ? "next" : "vite", ownedSession === "owned");
   await applyIntegration(plan, store, bridge);
 } else {
-  const journal = (await store.list())[0];
-  await cleanupIntegration(journal?.transactionId ?? transactionIdFor(plan!), store);
+  const [journal] = await store.list();
+  await cleanupIntegration(journal.transactionId, store);
 }

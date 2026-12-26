@@ -1,9 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
 import { AUDIT_PROFILES, sweepWidths } from "../../src/application/audit-contract";
-import { showSnapshots } from "../helpers/entry-audit";
+import { showSnapshots, stable } from "../helpers/entry-audit";
 import { launch, text } from "../helpers/fake-provider";
 
 interface Box { x: number; y: number; width: number; height: number }
@@ -58,20 +56,14 @@ const inside = (box: Box, area: Box) => box.x >= area.x - .5 && box.y >= area.y 
 const overlap = (a: Box, b: Box) => a.x < b.x + b.width - .5 && b.x < a.x + a.width - .5 && a.y < b.y + b.height - .5 && b.y < a.y + a.height - .5;
 
 /** Waits until a locator's screen box stops changing (the camera finished flying). */
-async function still(locator: import("@playwright/test").Locator) {
-  let last = "";
-  await expect.poll(async () => { const now = JSON.stringify(await locator.boundingBox()); const same = now === last; last = now;
-
-    return same; }, { intervals: [150], timeout: 10_000 }).toBe(true);
-}
+const still = (locator: Locator) => stable(() => locator.boundingBox());
 
 // The canvas after the Vite audit lab's entry audit: one audit sheet under elevated live previews, tiles of three sizes in
 // lanes, captions that lead with the width, a width scope and a spotlight that follow the panel. Selecting a finding puts
 // the canvas in stage mode: every tile moves to a grid beside the previews and the finding's snapshots go large on the
 // stage, where a "Seen at" chip locates one and its tile opens in place; Esc returns to the sheet.
 test("audit sheet and stage: lanes, tile sizes, crops, finding spotlight, staging and locating a finding's tile", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-canvas-"));
-  const { page, close } = await launch(state, () => text("No browser actions needed."), {}, "/audit-lab.html", "Local model");
+  const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html", modelName: "Local model" });
   const evidence: Array<{ step: string; sheet: SheetState }> = [];
 
   /** Records the sheet for a step and rewrites the evidence file, so a failing step still leaves what it measured. */
@@ -273,6 +265,5 @@ test("audit sheet and stage: lanes, tile sizes, crops, finding spotlight, stagin
     await page.screenshot({ path: testInfo.outputPath("09-refitted-full-page.png") });
   } finally {
     await close();
-    await rm(state, { recursive: true, force: true });
   }
 });

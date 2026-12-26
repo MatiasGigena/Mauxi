@@ -1,10 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, lstat, readFile, realpath, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import type {
   IntegrationPreview,
   LaunchPlan,
@@ -15,11 +13,11 @@ import type {
 } from "../../application/project-contract";
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
+import { isInsideRoot } from "../inside-root";
 import { previewIntegrationPlan } from "../instrumentation/plan";
 
-const execFileAsync = promisify(execFile);
 const MAX_MANIFEST_BYTES = 1_048_576;
-const IGNORED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
+export const IGNORED_DIRECTORIES = new Set(["node_modules", ".git", ".next", "dist", "build", ".mauxi"]);
 
 interface PackageManifest {
   name: string | null;
@@ -28,14 +26,11 @@ interface PackageManifest {
   packages: Record<string, string>;
   packageManager: string | null;
   workspaces: string[];
-  startPath: string;
-  startPathError: string | null;
 }
 
 const ManifestObject = Type.Record(Type.String(), Type.Unknown());
 const ManifestText = Type.String();
 const ManifestList = Type.Array(Type.Unknown());
-const WorkspaceObject = Type.Object({ packages: Type.Optional(Type.Unknown()) });
 
 function isText(value: unknown): value is string {
   return Check(ManifestText, value);
@@ -68,11 +63,7 @@ function textList(record: Static<typeof ManifestObject>, key: string): string[] 
 function workspacePatterns(manifest: Static<typeof ManifestObject>): string[] {
   const workspaces = manifest.workspaces;
 
-  if (isManifestList(workspaces)) return workspaces.filter(isText);
-
-  if (Check(WorkspaceObject, workspaces)) return textList(workspaces, "packages");
-
-  return [];
+  return isManifestObject(workspaces) ? textList(workspaces, "packages") : textList(manifest, "workspaces");
 }
 
 export function validateStartPath(value: string): string {
@@ -85,18 +76,6 @@ export function validateStartPath(value: string): string {
   return url.pathname;
 }
 
-function projectStartPath(manifest: Static<typeof ManifestObject>): string {
-  if (manifest.mauxi === undefined) return "/";
-  const config = manifest.mauxi;
-
-  if (!isManifestObject(config)) throw new Error("package.json mauxi must be an object.");
-  const value = config.startPath ?? "/";
-
-  if (!isText(value)) throw new Error("The initial route must be a local path such as /login, without an origin, query or fragment.");
-
-  return validateStartPath(value);
-}
-
 function parseManifest(source: string, filePath: string): PackageManifest {
   let value: unknown;
 
@@ -104,11 +83,6 @@ function parseManifest(source: string, filePath: string): PackageManifest {
   catch (error) { throw new Error(`${filePath} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`); }
 
   if (!isManifestObject(value)) throw new Error(`Invalid package.json: ${filePath}`);
-  let startPath = "/";
-  let startPathError: string | null = null;
-
-  try { startPath = projectStartPath(value); }
-  catch (error) { startPathError = String(error); }
 
   return {
     name: isText(value.name) ? value.name : null,
@@ -117,8 +91,6 @@ function parseManifest(source: string, filePath: string): PackageManifest {
     packages: { ...textRecord(value, "dependencies"), ...textRecord(value, "devDependencies") },
     packageManager: isText(value.packageManager) ? value.packageManager : null,
     workspaces: workspacePatterns(value),
-    startPath,
-    startPathError,
   };
 }
 
@@ -133,7 +105,7 @@ async function isFile(filePath: string): Promise<boolean> {
 async function readManifest(filePath: string): Promise<PackageManifest> {
   const file = await lstat(filePath);
 
-  if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Manifest must be a regular file: ${filePath}`);
+  if (!file.isFile()) throw new Error(`Manifest must be a regular file: ${filePath}`);
 
   if (file.size > MAX_MANIFEST_BYTES) throw new Error(`Manifest is larger than ${MAX_MANIFEST_BYTES} bytes: ${filePath}`);
 
@@ -160,10 +132,6 @@ async function detectPackageManager(root: string, manifest: PackageManifest): Pr
   if (await isFile(path.join(root, "yarn.lock"))) return "yarn";
 
   return "npm";
-}
-
-function isInsideRoot(root: string, candidate: string): boolean {
-  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
 }
 
 async function canonicalWorkspaceCandidate(root: string, candidate: string): Promise<string | null> {
@@ -291,26 +259,13 @@ function detectedPort(command: string, framework: SupportedFramework): number {
   return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : framework === "vite" ? 5173 : 3000;
 }
 
-async function gitStatus(root: string): Promise<{ repository: boolean; dirty: boolean | null }> {
-  try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--untracked-files=normal"], {
-      cwd: root,
-      timeout: 5_000,
-      maxBuffer: 1_048_576,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-    });
-
-    return { repository: true, dirty: stdout.length > 0 };
-  } catch { return { repository: false, dirty: null }; }
-}
-
 async function configurationFingerprint(appRoot: string, projectRoot: string, manager: SupportedPackageManager, framework: SupportedFramework): Promise<string> {
   const lockName = manager === "pnpm" ? "pnpm-lock.yaml" : manager === "yarn" ? "yarn.lock" : "package-lock.json";
 
   const frameworkFiles = framework === "vite"
     ? ["vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"]
     : [
-      "next.config.ts", "next.config.mjs", "next.config.js",
+      "next.config.ts", "next.config.mts", "next.config.mjs", "next.config.js",
       "instrumentation-client.ts", "instrumentation-client.js", "instrumentation-client.tsx", "instrumentation-client.jsx",
       "src/instrumentation-client.ts", "src/instrumentation-client.js", "src/instrumentation-client.tsx", "src/instrumentation-client.jsx",
     ];
@@ -366,15 +321,13 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
 
   if (!rootStat.isDirectory()) throw new Error("Choose a project folder, not a file.");
 
-  // git status is a subprocess with a 5 s timeout; start it now so it overlaps the filesystem probes below.
-  const git = gitStatus(canonicalRoot);
   const diagnostics: ProjectDiagnostic[] = [];
   const rootManifestPath = path.join(canonicalRoot, "package.json");
 
   if (!(await isFile(rootManifestPath))) {
     return {
-      discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: null,
-      git: await git, plans: [], rememberedPlanId: null,
+      discoveryId: randomUUID(), selectedRoot, canonicalRoot,
+      plans: [], rememberedPlanId: null,
       diagnostics: [{ level: "error", code: "missing-manifest", message: "No package.json was found in the selected folder." }],
     };
   }
@@ -434,9 +387,6 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
       const command = commandFor(manager, managerExecutable ?? manager, scriptName);
       const port = detectedPort(rawCommand, framework);
       const planDiagnostics: ProjectDiagnostic[] = [];
-      const startPath = manifest.startPath;
-
-      if (manifest.startPathError !== null) planDiagnostics.push({ level: "error", code: "invalid-start-path", message: manifest.startPathError });
 
       if (!managerExecutable) planDiagnostics.push({ level: "error", code: "missing-toolchain", message: `${manager} was not found in PATH or the supported Linux user tool locations.` });
 
@@ -469,12 +419,10 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
         packageManager: manager,
         scriptName,
         scriptCommand: rawCommand,
-        configurationFingerprint: approvalFingerprint,
         commandDisplay: command.display,
         executable: command.executable,
         args: command.args,
         origin: `http://127.0.0.1:${port}`,
-        startPath,
         port,
         dependenciesPresent: installed,
         integration,
@@ -498,8 +446,8 @@ export async function discoverProject(selectedPath: string, rememberedPlanId: st
   if (plans.length > 1) diagnostics.push({ level: "warning", code: "ambiguous-plan", message: "Multiple app roots or development scripts were found. Choose one before continuing." });
 
   return {
-    discoveryId: randomUUID(), selectedRoot, canonicalRoot, packageJsonPath: rootManifestPath,
-    git: await git, plans,
+    discoveryId: randomUUID(), selectedRoot, canonicalRoot,
+    plans,
     rememberedPlanId: plans.some((plan) => plan.id === rememberedPlanId) ? rememberedPlanId : null,
     diagnostics,
   };

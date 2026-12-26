@@ -24,7 +24,6 @@ export const VISIBLE_BROWSER_SCRIPT = String.raw`function(request, approvedTarge
       state.nodes.set(id, { node, fingerprint: fingerprint(node) });
       const r = node.getBoundingClientRect(), s = getComputedStyle(node);
       entries.push({ target: id, tag: node.tagName.toLowerCase(), text: text(node), testId: (node.getAttribute('data-testid') || '').slice(0, 120),
-        sourceHint: (node.getAttribute('data-mauxi-source') || '').slice(0, 512),
         bounds: { x:r.x, y:r.y, width:r.width, height:r.height },
         style: { display:s.display, position:s.position, color:s.color, backgroundColor:s.backgroundColor, font:s.font, padding:s.padding, gap:s.gap, borderRadius:s.borderRadius } });
     } while (node = walker.nextNode());

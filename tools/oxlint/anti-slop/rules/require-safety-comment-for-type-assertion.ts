@@ -7,11 +7,19 @@ type TypeAssertion = ESTree.TSAsExpression | ESTree.TSTypeAssertion;
 const DEFAULT_SAFETY_MARKERS = ["SAFETY"] as const;
 
 const commentOwnerKinds = new Set([
+  "DoWhileStatement",
   "ExpressionStatement",
+  "ForInStatement",
+  "ForOfStatement",
+  "ForStatement",
+  "FunctionDeclaration",
+  "IfStatement",
   "PropertyDefinition",
   "ReturnStatement",
+  "SwitchStatement",
   "ThrowStatement",
   "VariableDeclaration",
+  "WhileStatement",
 ]);
 
 function isConstAssertion(node: TypeAssertion): boolean {

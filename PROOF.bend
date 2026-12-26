@@ -22,15 +22,12 @@ def cap_step(b: Bool, -t: List<Bool>, -m: Nat, n: Nat,
       %ih(k) : {1n+List.length(&1, Bool, S.Selection.cap(t, k)) == 1n+_ : Nat}
       {==}
 
-def markers_len(xs: List<S.Sel>, n: Nat, +p: String, +g: String) -> {List.length(&1, Bool, S.Selection.markers(xs, n, p, g)) == List.length(&1, S.Sel, xs) : Nat}:
+def Laws.markers_aligned(xs, n, p, g):
   match xs:
     case Nil{}:
       {==}
     case Con{s, t}:
-      cap_step(S.Selection.live(p, g, s), S.Selection.live_mask(t, p, g), List.length(&1, S.Sel, t), n, k => markers_len(t, k, p, g))
-
-def Laws.markers_aligned(xs, n, p, g):
-  markers_len(xs, n, p, g)
+      cap_step(S.Selection.live(p, g, s), S.Selection.live_mask(t, p, g), List.length(&1, S.Sel, t), n, k => Laws.markers_aligned(t, k, p, g))
 
 def Laws.route_aligned(xs, p):
   match xs:

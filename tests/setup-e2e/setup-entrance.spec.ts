@@ -1,17 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discovery, mockDesktop, selectScript } from "./fixtures";
-
+import { discovery, mockDesktop, selectScript, setupTest } from "./fixtures";
 
 declare global {
   interface Window { setupEntranceStarts?: number }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 async function captureEntrance(page: Page) {

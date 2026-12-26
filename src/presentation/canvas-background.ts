@@ -2,7 +2,7 @@ export const CANVAS_GRID_SIZE = 320;
 export const CANVAS_TRAIL_SPEED = 140;
 export const CANVAS_TRAIL_LENGTH = 240;
 
-export interface GridEdge { x: number; y: number; length: number; angle: number; start: number }
+interface GridEdge { x: number; y: number; length: number; angle: number; start: number }
 
 export interface CanvasViewBounds { x: number; y: number; width: number; height: number }
 
@@ -16,7 +16,6 @@ export function canvasTrailGeometry(width: number, height: number, views: Canvas
   const key = (x: number, y: number) => `${x},${y}`;
 
   for (const view of views) {
-    if (![view.x, view.y, view.width, view.height].every(Number.isFinite) || view.width <= 0 || view.height <= 0) continue;
     const left = Math.max(0, view.x); const top = Math.max(0, view.y);
     const right = Math.min(width, view.x + view.width); const bottom = Math.min(height, view.y + view.height);
 
@@ -85,8 +84,6 @@ export function canvasTrailGeometry(width: number, height: number, views: Canvas
     if (area > largestArea) { largestArea = area; outline = points; }
   }
 
-  if (!outline.length) return null;
-
   const corners = outline.filter(([x, y], i) => {
     const prev = outline[(i + outline.length - 1) % outline.length];
     const next = outline[(i + 1) % outline.length];
@@ -106,10 +103,7 @@ export function canvasTrailGeometry(width: number, height: number, views: Canvas
     return edge;
   });
 
-  const trailLength = Math.min(CANVAS_TRAIL_LENGTH, total * .45);
-  const initialHead = Math.min(edges[0].length, trailLength);
-
-  return { edges, total, trailLength, initialHead };
+  return { edges, total };
 }
 
 export type CanvasTrailGeometry = NonNullable<ReturnType<typeof canvasTrailGeometry>>;

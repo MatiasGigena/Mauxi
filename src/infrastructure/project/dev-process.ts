@@ -6,14 +6,14 @@ import { Type } from "typebox";
 import { Check } from "typebox/schema";
 import type { LaunchPlan } from "../../application/project-contract";
 import { hasErrorCode } from "../error-code";
+import { signalGroup } from "../process-group";
 
-const MAX_LOG_LINES = 400;
 const MAX_LINE_LENGTH = 4_000;
 const ListeningAddress = Type.Object({ port: Type.Number() });
 
-export async function isPortOccupied(port: number, host = "127.0.0.1"): Promise<boolean> {
+export async function isPortOccupied(port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = net.createConnection({ port, host });
+    const socket = net.createConnection({ port, host: "127.0.0.1" });
     const finish = (occupied: boolean) => { socket.destroy(); resolve(occupied); };
 
     socket.setTimeout(500);
@@ -38,13 +38,11 @@ export function environmentForExecutable(executable: string, base: NodeJS.Proces
 export class OwnedDevProcess {
   private child: ChildProcess | null = null;
   private groupId: number | null = null;
-  private readonly lines: string[] = [];
-  private pending = "";
+  private readonly pending = { stdout: "", stderr: "" };
 
   constructor(private readonly onLog: (line: string) => void, private readonly onExit: (code: number | null, signal: NodeJS.Signals | null) => void) {}
 
   get pid(): number | null { return this.child?.pid ?? null; }
-  get logs(): string[] { return [...this.lines]; }
 
   start(plan: LaunchPlan, sessionLauncher?: string): void {
     if (this.child || this.groupId) throw new Error("The owned development process is already running.");
@@ -62,33 +60,30 @@ export class OwnedDevProcess {
     this.child = child;
     this.groupId = child.pid ?? null;
 
-    const collect = (chunk: Buffer | string) => {
-      const pieces = String(chunk).split("\n");
+    for (const name of ["stdout", "stderr"] as const) {
+      child[name]?.setEncoding("utf8").on("data", (chunk: string) => {
+        const pieces = chunk.split("\n");
 
-      for (let index = 0; index < pieces.length; index++) {
-        this.pending += pieces[index].slice(0, MAX_LINE_LENGTH - this.pending.length);
+        for (let index = 0; index < pieces.length; index++) {
+          this.pending[name] += pieces[index].slice(0, MAX_LINE_LENGTH - this.pending[name].length);
 
-        if (index < pieces.length - 1) { this.addLine(this.pending.replace(/\r$/, "")); this.pending = ""; }
-      }
-    };
+          if (index < pieces.length - 1) { this.addLine(this.pending[name].replace(/\r$/, "")); this.pending[name] = ""; }
+        }
+      }).once("end", () => {
+        if (this.pending[name]) this.addLine(this.pending[name]);
+        this.pending[name] = "";
+      });
+    }
 
-    child.stdout?.on("data", collect);
-    child.stderr?.on("data", collect);
     child.once("error", (error) => this.addLine(`Failed to start: ${error.message}`));
     child.once("exit", (code, signal) => {
-      if (this.pending) this.addLine(this.pending);
-      this.pending = "";
       this.child = null;
       this.onExit(code, signal);
     });
   }
 
   private addLine(value: string): void {
-    const line = value.slice(0, MAX_LINE_LENGTH);
-    this.lines.push(line);
-
-    if (this.lines.length > MAX_LOG_LINES) this.lines.splice(0, this.lines.length - MAX_LOG_LINES);
-    this.onLog(line);
+    this.onLog(value.slice(0, MAX_LINE_LENGTH));
   }
 
   async stop(timeoutMs = 5_000): Promise<void> {
@@ -96,21 +91,12 @@ export class OwnedDevProcess {
 
     if (!pid) return;
 
-    const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
-      try { process.kill(-pid, signal);
-
-      return true; }
-      catch (error) { if (!hasErrorCode(error, "ESRCH")) throw error;
-
-      return false; }
-    };
-
-    if (signalGroup("SIGTERM")) {
+    if (signalGroup(pid, "SIGTERM")) {
       const deadline = Date.now() + timeoutMs;
 
-      while (Date.now() < deadline && signalGroup(0)) await new Promise(resolve => setTimeout(resolve, 25));
+      while (Date.now() < deadline && signalGroup(pid, 0)) await new Promise(resolve => setTimeout(resolve, 25));
 
-      if (signalGroup(0)) signalGroup("SIGKILL");
+      if (signalGroup(pid, 0)) signalGroup(pid, "SIGKILL");
     }
 
     this.groupId = null;

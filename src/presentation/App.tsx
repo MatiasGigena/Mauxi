@@ -52,7 +52,7 @@ export function App() {
     setBusy(true); setError("");
 
     try {
-      const active = await window.mauxi.confirmProject({ discoveryId: discovery.discoveryId, planId: selectedPlan.id, mode: "start", startPath: "/" });
+      const active = await window.mauxi.confirmProject({ discoveryId: discovery.discoveryId, planId: selectedPlan.id, startPath: "/" });
       setBootstrap((current) => ({ mode: current?.mode ?? "project", active, recoveryConflicts: current?.recoveryConflicts ?? [] }));
     } catch (reason) {
       setError(errorText(reason));
@@ -64,23 +64,14 @@ export function App() {
 
   if (bootstrap?.mode === "proof") return <Workspace />;
 
-  if (bootstrap?.active) return (
-    <>
-      <Workspace active={bootstrap.active} onClose={async () => { if (!window.mauxi) return; const result = await window.mauxi.closeProject(); setDiscovery(null); setBusy(false); setError(""); setBootstrap(current => ({ mode: current?.mode ?? "project", ...result })); }} />
-      {error && <div className="floating-error" role="alert">{error}</div>}
-    </>
-  );
+  if (bootstrap?.active) return <Workspace active={bootstrap.active} onClose={async () => { if (!window.mauxi) return; const result = await window.mauxi.closeProject(); setDiscovery(null); setBusy(false); setError(""); setBootstrap(current => ({ mode: current?.mode ?? "project", ...result })); }} />;
 
   return (
     <main className={`launch-screen${discovery ? " has-setup" : " is-empty"}`}>
       <button type="button" className="theme-toggle" aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
         {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
       </button>
-      {discovery ? (
-        <h1 className="launch-brand setup-brand"><img className="launch-logo" src={logoText} alt="Mauxi" /></h1>
-      ) : (
-        <h1 className="launch-brand"><img className="launch-logo" src={logoText} alt="Mauxi" /></h1>
-      )}
+      <h1 className={`launch-brand${discovery ? " setup-brand" : ""}`}><img className="launch-logo" src={logoText} alt="Mauxi" /></h1>
       <section className={discovery ? "launch-setup" : "launch-entry"} aria-busy={busy}>
         {bootstrap?.recoveryConflicts.length ? (
           <div className="recovery-warning" role="alert"><strong>Recovery needs attention</strong>{bootstrap.recoveryConflicts.map((item) => <p key={item}>{item}</p>)}</div>

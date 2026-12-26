@@ -1,11 +1,10 @@
 import { toggleRoutes } from "../helpers/workspace-controls";
 import { expect, test, type Page, type FrameLocator } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import type { AgentSendRequest, AgentSnapshot } from "../../src/application/agent-contract";
+import type { AgentSendRequest } from "../../src/application/agent-contract";
 import type { BrowserState } from "../../src/application/browser-contract";
 import type { BridgeToShellMessage } from "../../src/application/preview-contract";
-import { mockDesktop } from "./fixtures";
-
+import { idleAgent, mockDesktop, setupTest } from "./fixtures";
 
 type CaptureChrome = { hover: boolean; markers: boolean };
 
@@ -27,14 +26,6 @@ declare global {
     inspectCaptureChrome?: (id: string) => Promise<CaptureChrome>;
     selectionOverlayActions?: number;
   }
-}
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
 }
 
 const preview = (page: Page, id = "desktop") => page.frameLocator(`[data-testid="${id}-preview"]`);
@@ -102,7 +93,7 @@ test.beforeEach(async ({ page }) => {
 
       if (state.fail) throw new Error("Synthetic capture failure");
 
-      return { path: `/test-capture-${index}.png`, width: 100, height: 100 };
+      return { path: `/test-capture-${index}.png` };
     };
 
     window.mauxi!.releaseCaptures = async paths => { state.released.push(...paths); };
@@ -113,15 +104,7 @@ test.beforeEach(async ({ page }) => {
   });
   await page.getByRole("button", { name: "Start project", exact: true }).click();
   await expect(page.locator(".bridge-ready")).toHaveCount(2);
-  await (await setupTest(page)).evaluate(state => {
-    const snapshot: AgentSnapshot = {
-      ready: true, workspaceId: "test-workspace", sessionId: "session", providers: [],
-      models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
-      selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
-    };
-
-    state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot }));
-  });
+  await (await setupTest(page)).evaluate((state, snapshot) => state.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot })), idleAgent);
 });
 
 test("picker cursor overrides button, link and nested SVG cursors and restores page styles on exit", async ({ page }) => {
@@ -322,7 +305,7 @@ test("stale bridge messages cannot clear marks and browser ownership hides them 
     }
   });
   await expect(markers(frame)).toBeVisible();
-  const state: BrowserState = { workspaceId: "test-workspace", generation: 1, revision: 1, owner: "agent", releasing: false, activity: "Testing", remaining: 10, evidence: [] };
+  const state: BrowserState = { workspaceId: "test-workspace", generation: 1, revision: 1, owner: "agent", releasing: false, activity: "Testing", remaining: 10 };
   await page.evaluate(state => window.overlayTest!.browserState!(state), state);
   await expect(markers(frame)).toHaveCount(0);
   await expect(chips(page)).toHaveCount(1);

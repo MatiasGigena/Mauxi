@@ -1,11 +1,11 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, expect, it } from "vitest";
-import { applyIntegration, cleanupIntegration, prepareIntegrationPlan } from "../../src/infrastructure/instrumentation/plan";
+import { applyIntegration, cleanupIntegration, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
 import { JournalStore, type InstrumentationJournal } from "../../src/infrastructure/instrumentation/journal";
-import { stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
+import { stagedRuntime, stopSessionProcess } from "../../src/infrastructure/instrumentation/session-cleanup";
 
 const roots: string[] = [];
 
@@ -28,6 +28,7 @@ it("temporarily adapts Next config and removes only its own edits and private ca
   const { root, store, plan, bridge, config } = await setup();
   const beforeTypes = '/// <reference types="next" />\nimport "./build/dev/types/routes.d.ts";\n';
   await writeFile(path.join(root, "next-env.d.ts"), beforeTypes);
+  await chmod(path.join(root, "next-env.d.ts"), 0o666);
   const journal = await applyIntegration(plan, store, bridge);
   const require = createRequire(import.meta.url);
   const wrapped = require(path.join(root, "next.config.js"));
@@ -45,6 +46,7 @@ it("temporarily adapts Next config and removes only its own edits and private ca
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
   expect(await readFile(configPath, "utf8")).toBe(config.replace('distDir: "build"', 'distDir: "new-build"') + "// new user edit\n");
   expect(await readFile(path.join(root, "next-env.d.ts"), "utf8")).toBe(beforeTypes + "declare const userAddition: string;\n");
+  expect((await stat(path.join(root, "next-env.d.ts"))).mode & 0o777).toBe(0o666);
   await expect(readFile(path.join(root, "new-component.tsx"))).resolves.toBeTruthy();
   await expect(readFile(path.join(root, ".mauxi/runtime/next/cache.js"))).rejects.toMatchObject({ code: "ENOENT" });
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
@@ -69,9 +71,8 @@ it.each([
   expect(dev.agentRules).toBe(expected);
 });
 
-it.each([
-  'export default async function config() { return { reactStrictMode: true }; }\n',
-])("restores ESM export syntax while preserving new source edits: %s", async config => {
+it("restores ESM export syntax while preserving new source edits", async () => {
+  const config = "export default async function config() { return { reactStrictMode: true }; }\n";
   const { root, store, bridge } = await setup();
   await rm(path.join(root, "next.config.js"));
   await writeFile(path.join(root, "next.config.mjs"), config);
@@ -83,6 +84,20 @@ it.each([
   await writeFile(path.join(root, "next.config.mjs"), source + "// user work\n");
   expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
   expect(await readFile(path.join(root, "next.config.mjs"), "utf8")).toBe(config + "// user work\n");
+});
+
+it("wraps a next.config.mts instead of adding a config that Next would load before it", async () => {
+  const { root, store, bridge } = await setup();
+  await rm(path.join(root, "next.config.js"));
+  const file = path.join(root, "next.config.mts");
+  const config = 'import type { NextConfig } from "next";\nexport default { basePath: "/docs" } satisfies NextConfig;\n';
+  await writeFile(file, config);
+  const plan = await prepareIntegrationPlan(root, "next", true);
+  const journal = await applyIntegration(plan, store, bridge);
+  await expect(readFile(path.join(root, "next.config.mjs"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(file, "utf8")).toContain("__mauxiSession(");
+  expect((await cleanupIntegration(journal.transactionId, store)).state).toBe("clean");
+  expect(await readFile(file, "utf8")).toBe(config);
 });
 
 it("preserves a modified wrapper and reports a repeatable cleanup conflict", async () => {
@@ -105,6 +120,28 @@ it("refuses to reuse a cache directory or follow an integration symlink", async 
   const external = path.join(roots[0], "external"); await mkdir(external);
   await symlink(external, path.join(root, ".mauxi"));
   await expect(applyIntegration(plan, store, bridge)).rejects.toThrow("symlink");
+});
+
+it("recovers a setup that failed while claiming its session cache", async () => {
+  const { root, store, plan, bridge } = await setup();
+
+  class UnclaimedStore extends JournalStore {
+    override async write(journal: InstrumentationJournal) {
+      await super.write(journal);
+
+      // Leaves the directory as a full disk would: created, with an owner file that was never filled in.
+      if (journal.state === "applying" && !journal.runtime!.created) {
+        await mkdir(stagedRuntime(journal.runtime!), { recursive: true });
+        await writeFile(path.join(stagedRuntime(journal.runtime!), "owner"), "");
+      }
+    }
+  }
+
+  await expect(applyIntegration(plan, new UnclaimedStore(store.directory), bridge)).rejects.toThrow("EEXIST");
+  const cleaned = await cleanupIntegration(transactionIdFor(plan), store);
+  expect(cleaned.conflicts).toEqual([]);
+  await expect(access(path.join(root, ".mauxi"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect((await applyIntegration(plan, store, bridge)).state).toBe("applied");
 });
 
 it("preserves a user edit to a generated declaration rather than restoring the whole file", async () => {

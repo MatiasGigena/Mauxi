@@ -175,6 +175,34 @@ describe("managed change checkpoints", () => {
     expect(changes.views()[0].state).toBe("prepared");
   });
 
+  it.each(["src/private", "src/private.txt"])("starts a request despite an unreadable %s and reports the gap", async (name) => {
+    const { root, changes, begin } = await setup();
+
+    if (name.endsWith(".txt")) await writeFile(path.join(root, name), "secret"); else await mkdir(path.join(root, name));
+    await writeFile(path.join(root, "src/z.txt"), "before");
+    hooks.beforeOpen = async (target) => {
+      if (target.endsWith(`/${path.basename(name)}`)) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+    };
+
+    await begin();
+    await changes.write("src/z.txt", "agent");
+    await changes.finishCommand(await changes.checkpointCommand([]));
+    expect(changes.views()[0].coverageWarnings.join(" ")).toContain(`could not read 1 project path (${name})`);
+    expect(changes.views()[0].unexpectedPaths).toEqual([]);
+  });
+
+  it("starts a request when a file vanishes during the scan", async () => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "temporary");
+    hooks.beforeOpen = async (target) => {
+      if (target.endsWith("/a.txt")) { hooks.beforeOpen = undefined; await rm(file); }
+    };
+
+    await begin();
+    await changes.write("src/a.txt", "agent");
+    expect(changes.views()[0].files).toMatchObject([{ path: "src/a.txt", kind: "create" }]);
+  });
+
   it.each([false, true])("bounds descriptor reads when a file grows after fstat (aggregate edge: %s)", async (aggregateEdge) => {
     const { root, begin } = await setup();
     const maxFile = 2 * 1024 * 1024; const maxScan = 20 * 1024 * 1024;
@@ -305,16 +333,16 @@ describe("managed change checkpoints", () => {
     expect(await readFile(file, "utf8")).toBe("agent");
   });
 
-  it.each([false, true])("never upgrades hash-only legacy/interrupted results to undoable identities (pending: %s)", async (pending) => {
+  it("never upgrades interrupted results to undoable identities", async () => {
     const { root, state, changes, begin } = await setup();
     await writeFile(path.join(root, "src/a.txt"), "before"); await begin(); await changes.write("src/a.txt", "agent"); await changes.settle();
     const storePath = path.join(state, (await readdir(state)).find((name) => name.endsWith(".json"))!);
     const stored = JSON.parse(await readFile(storePath, "utf8"));
-    delete stored.changeSets[0].files[0].installedMetadata; stored.changeSets[0].files[0].pending = pending;
+    delete stored.changeSets[0].files[0].installedMetadata; stored.changeSets[0].files[0].pending = true;
     await writeFile(storePath, JSON.stringify(stored));
     const recovered = await ChangeCoordinator.create("reopened", root, state, files);
     expect(recovered.views()[0].undoEligible).toBe(false);
-    expect(recovered.views()[0].coverageWarnings.join(" ")).toContain("no automatic undo");
+    expect(recovered.views()[0].errors.join(" ")).toContain("Interrupted write state is ambiguous for src/a.txt");
     expect(await readFile(path.join(root, "src/a.txt"), "utf8")).toBe("agent");
   });
 
@@ -375,12 +403,45 @@ describe("managed change checkpoints", () => {
     await expect(readFile(path.join(outsideDirectory, "escaped.txt"), "utf8")).rejects.toThrow();
   });
 
+  it("names the encoding when it refuses a file that is not UTF-8", async () => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/latin1.txt"); const bytes = Buffer.from([0x63, 0xe9, 0x0a]); await writeFile(file, bytes); await begin();
+    await expect(changes.edit("src/latin1.txt", "c", "k")).rejects.toThrow(/Only UTF-8 text files/);
+    await expect(changes.delete("src/latin1.txt")).rejects.toThrow(/Only UTF-8 text files/);
+    expect(await readFile(file)).toEqual(bytes);
+  });
+
+  it("accepts project names that merely start with two dots", async () => {
+    const { root, changes, begin } = await setup();
+    await mkdir(path.join(root, "..data")); await writeFile(path.join(root, "..data/a.txt"), "before"); await begin();
+    await changes.write("..data/a.txt", "agent"); await changes.write("..top.txt", "agent");
+    expect(await readFile(path.join(root, "..data/a.txt"), "utf8")).toBe("agent");
+    await expect(changes.write("..", "bad")).rejects.toThrow(/escapes/);
+    await expect(changes.write("../a.txt", "bad")).rejects.toThrow(/escapes/);
+  });
+
   it("does not absorb an external edit made after the request baseline", async () => {
     const { root, changes, begin } = await setup();
     const file = path.join(root, "src/a.txt"); await writeFile(file, "baseline\n"); await begin();
     await writeFile(file, "user changed this while the agent worked\n");
     await expect(changes.write("src/a.txt", "agent overwrite\n")).rejects.toThrow(/after this request checkpoint/i);
     expect(await readFile(file, "utf8")).toContain("user changed");
+  });
+
+  it.each(["edit", "delete"])("allows %s of an untouched file in a folder the scan skips, but not of one changed since", async (operation) => {
+    const { root, changes, begin } = await setup();
+    const file = path.join(root, "src/release/page.tsx"); await mkdir(path.dirname(file)); await writeFile(file, "before");
+    const late = path.join(root, "src/release/late.tsx"); await writeFile(late, "before");
+    // Let the filesystem's coarse clock tick, so these files are older than the baseline.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const id = await begin();
+    await writeFile(late, "before, then the user");
+    const apply = (name: string) => operation === "edit" ? changes.edit(name, "before", "agent") : changes.delete(name);
+    await expect(apply("src/release/late.tsx")).rejects.toThrow(/do not scan, and it changed after this request started/);
+    expect(await readFile(late, "utf8")).toBe("before, then the user");
+    await apply("src/release/page.tsx");
+    await changes.settle(); await changes.undo(id);
+    expect(await readFile(file, "utf8")).toBe("before");
   });
 
   it("fails closed for paths omitted by an incomplete bounded baseline", async () => {
@@ -482,6 +543,31 @@ describe("managed change checkpoints", () => {
     await expect(changes.activate(next)).resolves.toBeUndefined();
   });
 
+  it("blocks writes after a failed checkpoint only until the next request checkpoint persists", async () => {
+    const { root, state, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();
+    changes["persist"] = vi.fn(changes["persist"].bind(changes)).mockRejectedValueOnce(new Error("ENOSPC"));
+    await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/no write was made: ENOSPC/);
+    await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/Managed writes are blocked/);
+    await changes.settle();
+
+    const reopened = await ChangeCoordinator.create("reopened", root, state, files);
+    await reopened.abandonPrepared(await reopened.prepare("After restart"), "Not needed");
+    await begin();
+    await changes.write("src/a.txt", "agent");
+    expect(await readFile(file, "utf8")).toBe("agent");
+  });
+
+  it.each(["write", "delete"] as const)("blocks further writes when finalizing a %s fails", async (operation) => {
+    const { root, changes, begin } = await setup();
+    await writeFile(path.join(root, "src/a.txt"), "before"); await begin();
+    const persist = changes["persist"].bind(changes);
+    // A change persists its record, its recovery intent and its result before the finalization that fails here.
+    changes["persist"] = vi.fn(persist).mockImplementationOnce(persist).mockImplementationOnce(persist).mockImplementationOnce(persist).mockRejectedValueOnce(new Error("ENOSPC"));
+    await expect(operation === "write" ? changes.write("src/a.txt", "agent") : changes.delete("src/a.txt")).rejects.toThrow(/checkpoint finalization failed. Further writes are blocked: ENOSPC/);
+    await expect(changes.write("src/b.txt", "agent")).rejects.toThrow(/Managed writes are blocked/);
+  });
+
   it("undoes only the explicitly selected latest eligible change set", async () => {
     const { root, changes, begin } = await setup();
     await writeFile(path.join(root, "src/one.txt"), "one\n"); await writeFile(path.join(root, "src/two.txt"), "two\n");
@@ -569,6 +655,20 @@ describe("managed change checkpoints", () => {
     expect(recovered.views()[0].state).toBe("conflicted");
   });
 
+  it.each(["write", "delete"] as const)("rolls back the record when the file becomes unreadable before the %s", async (operation) => {
+    const { root, state, changes, begin } = await setup();
+    const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();
+    hooks.afterRename = async (_from, to) => {
+      if (to.startsWith(state)) { hooks.afterRename = undefined; await rename(file, `${file}.moved`); await symlink("a.txt.moved", file); }
+    };
+
+    await expect(operation === "write" ? changes.write("src/a.txt", "agent") : changes.delete("src/a.txt")).rejects.toThrow(/symbolic links/);
+    expect(changes["store"].changeSets[0].files).toEqual([]);
+    await rename(`${file}.moved`, file);
+    await changes.write("src/a.txt", "agent");
+    expect(await readFile(file, "utf8")).toBe("agent");
+  });
+
   it("rejects a same-content inode replacement after revalidation", async () => {
     const { root, state, changes, begin } = await setup();
     const file = path.join(root, "src/a.txt"); await writeFile(file, "before"); await begin();
@@ -582,22 +682,17 @@ describe("managed change checkpoints", () => {
     expect(await readFile(path.join((await recoveries(state))[0], "displaced"), "utf8")).toBe("before");
   });
 
-  it.each([false, true])("does not clobber a concurrent arrival at installation (creating: %s)", async (creating) => {
+  it("does not clobber a concurrent arrival when installing a new file", async () => {
     const { root, state, changes, begin } = await setup();
-    const file = path.join(root, "src/a.txt");
-
-    if (!creating) await writeFile(file, "before"); await begin();
+    const file = path.join(root, "src/a.txt"); await begin();
     hooks.beforeLink = async (from) => {
       if (from.endsWith("/replacement")) { hooks.beforeLink = undefined; await writeFile(file, "external arrival"); }
     };
 
     await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/stopped safely/);
-
-    if (creating) expect(await readFile(file, "utf8")).toBe("external arrival");
+    expect(await readFile(file, "utf8")).toBe("external arrival");
     const [directory] = await recoveries(state);
     expect(await readFile(path.join(directory, "replacement"), "utf8")).toBe("agent");
-
-    if (!creating) expect(await readFile(path.join(directory, "displaced"), "utf8")).toBe("external arrival");
   });
 
   it("preserves an external arrival after the atomic exchange", async () => {
@@ -662,7 +757,6 @@ describe("managed change checkpoints", () => {
     hooks.afterRename = async (_from, to) => { if (to.endsWith("/displaced")) throw new Error("interrupted after displacement"); };
 
     await expect(changes.write("src/a.txt", "agent")).rejects.toThrow(/stopped safely/);
-    hooks.afterRename = hooks.beforeLink = undefined;
     const recovered = await ChangeCoordinator.create("reopened", root, state, files);
     expect(recovered.views()[0].errors.join(" ")).toContain("Interrupted mutation");
     const [recovery] = await recoveries(state);
@@ -812,6 +906,15 @@ describe("managed change checkpoints", () => {
       expect((await stat(path.join(directory, "displaced"))).size).toBe(RECOVERY_VAULT_LIMITS.bytes + 1);
       expect(await recoveries(state)).toHaveLength(1);
     } finally { await writer.close(); }
+  });
+
+  it.each([{ version: 2 }, { workspaceRoot: "/another/project" }, { changeSets: null }])("refuses to open, and never overwrites, a store it does not recognize: %j", async (damage) => {
+    const { root, state, changes } = await setup();
+    await changes.prepare("Recorded request");
+    const storePath = path.join(state, (await readdir(state)).find((name) => name.endsWith(".json"))!);
+    const damaged = JSON.stringify({ ...JSON.parse(await readFile(storePath, "utf8")), ...damage }); await writeFile(storePath, damaged);
+    await expect(ChangeCoordinator.create("reopened", root, state, files)).rejects.toThrow(/Checkpoint recovery is unavailable: .*was left unchanged/);
+    expect(await readFile(storePath, "utf8")).toBe(damaged);
   });
 
   it("prunes completed records so the bounded store does not permanently disable requests", async () => {

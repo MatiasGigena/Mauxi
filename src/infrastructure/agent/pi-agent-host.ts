@@ -15,7 +15,6 @@ import {
   SessionManager,
   SettingsManager,
   type AgentSession,
-  type AgentToolResult,
   type AgentSessionEvent,
   type AgentSessionRuntime,
   type CreateAgentSessionRuntimeFactory,
@@ -33,7 +32,6 @@ import {
   type AgentModelRequest,
   type AgentModelView,
   type AgentProviderView,
-  type AgentRenameRequest,
   type AgentRunState,
   type AgentSendRequest,
   type AgentSessionRequest,
@@ -41,19 +39,19 @@ import {
   type AgentSnapshot,
   type AgentThinkingLevel,
   type AgentThinkingRequest,
-  type AgentToolActivityView,
   type AgentUndoRequest,
 } from "../../application/agent-contract";
 import { ChangeCoordinator } from "./change-coordinator";
 import { RESPONSIVE_WORKFLOW, visibleUserText, WORKING_MESSAGES, REQUEST_PREFIX } from "../../application/agent-guidance";
 import { BROWSER_OPERATIONS, type BrowserPort, type BrowserRequest, type BrowserActionTarget } from "../../application/browser-contract";
 import { hasErrorCode } from "../error-code";
+import { isInsideRoot } from "../inside-root";
 import { watchStreamIdle } from "./stream-watchdog";
 import { findingContext, formatRanges, type AuditReport, type AuditSiteReport } from "../../application/audit-contract";
 import { mergeRanges, SITE_ROUTE_LIMIT } from "../../application/audit-site";
 
 /** The signal cancels the run or batch this call started; an already-aborted signal starts nothing. */
-export interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site?(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
+interface AuditPort { run(route?: string, signal?: AbortSignal): Promise<AuditReport>; site(routes: string[], signal?: AbortSignal): Promise<AuditSiteReport> }
 
 /** Settles with the work, or rejects as soon as the signal aborts; the work's own cancellation runs behind it. */
 function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -103,16 +101,6 @@ function messageText(message: AgentMessage): string {
   return texts.join("\n");
 }
 
-function boundedJson(value: AgentToolResult | AgentToolResult["details"], max = 12_000): string {
-  try {
-    const text = JSON.stringify(value, (key, item) => /(?:api.?key|password|secret|token|credential)/i.test(key) ? "[redacted]" : item, 2);
-
-    return text.length > max ? `${text.slice(0, max)}\n…` : text;
-  } catch {
-    return "Output could not be displayed.";
-  }
-}
-
 function classifyError(cause: unknown): NonNullable<AgentSnapshot["error"]> {
   const raw = cause instanceof Error ? cause.message : String(cause);
   const message = raw.replace(/(?:sk-|key-|token-)[A-Za-z0-9_.-]{8,}/g, "[redacted]").slice(0, 1_000);
@@ -144,10 +132,6 @@ function supportedThinking(model: { reasoning: boolean; thinkingLevelMap?: Parti
 
 export async function executeCommand(executable: string, args: string[], directory: FileHandle, limits = { timeoutMs: 120_000, killGraceMs: 2_000 }, signal?: AbortSignal): Promise<{ output: string; exitCode: number }> {
   signal?.throwIfAborted();
-
-  if (process.platform !== "linux") throw new Error("Managed command process groups require Linux.");
-
-  if (![limits.timeoutMs, limits.killGraceMs].every((value) => Number.isFinite(value) && value > 0)) throw new Error("Invalid command deadline.");
   const cwd = `/proc/${process.pid}/fd/${directory.fd}`;
 
   return new Promise((resolve, reject) => {
@@ -176,7 +160,7 @@ export async function executeCommand(executable: string, args: string[], directo
 
     const finish = (error?: Error) => {
       if (finished) return; finished = true;
-      clearTimeout(timer); clearTimeout(hardDeadline); clearTimeout(cleanupTimer);
+      clearTimeout(timer); clearTimeout(cleanupTimer);
       signal?.removeEventListener("abort", onAbort);
       child.stdout.destroy(); child.stderr.destroy();
       let start = 0;
@@ -202,7 +186,6 @@ export async function executeCommand(executable: string, args: string[], directo
 
     child.stdout.on("data", append); child.stderr.on("data", append);
     const timer = setTimeout(() => { timedOut = true; cleanup(); }, limits.timeoutMs);
-    const hardDeadline = setTimeout(() => { timedOut = true; signalGroup("SIGKILL"); finish(); }, limits.timeoutMs + limits.killGraceMs);
     child.once("error", (error) => { signalGroup("SIGKILL"); finish(error); });
     child.once("exit", (code, signal) => {
       if (finished) return;
@@ -218,8 +201,6 @@ export async function executeCommand(executable: string, args: string[], directo
       else cleanup();
     });
     signal?.addEventListener("abort", onAbort, { once: true });
-
-    if (signal?.aborted) onAbort();
   });
 }
 
@@ -232,20 +213,19 @@ export class PiAgentHost {
   private unsubscribe?: () => void;
   private listeners = new Set<(event: AgentEvent) => void>();
   private providers: AgentProviderView[] = [];
-  private activities = new Map<string, AgentToolActivityView>();
   private pendingDialogs = new Map<string, PendingDialog>();
   private loginController?: AbortController;
   private runState: AgentRunState = "idle";
   private status = "Choose a provider and model to begin.";
   private lastError?: AgentSnapshot["error"];
-  private queued = { steering: 0, followUp: 0 };
+  private queuedFollowUps = 0;
   private initPromise?: Promise<void>;
   private publishQueued = false;
   private readonly sessionDir: string;
   private readonly captureRoot: string;
   private changes?: ChangeCoordinator;
   private readonly queuedChangeSets: Array<{ prompt: string; checkpointId: string }> = [];
-  private dequeuedBehavior?: "steer" | "followUp";
+  private followUpDequeued = false;
   private checkpointFailure?: string;
   private runHadFailure = false;
   private runTurns = 0;
@@ -254,6 +234,8 @@ export class PiAgentHost {
   private runStopReason?: string;
   private pendingModelFailure?: AgentMessage;
   private readonly hiddenMessages = new WeakSet<AgentMessage>();
+  /** Ids follow the message itself: compaction shortens the list, so its positions get reused. */
+  private readonly messageIds = new WeakMap<AgentMessage, string>();
   private readonly messageNotices = new WeakMap<AgentMessage, { text: string; replace: boolean }>();
   private workingMessage(): string { return WORKING_MESSAGES[Math.floor(Math.random() * WORKING_MESSAGES.length)]; }
 
@@ -319,6 +301,7 @@ export class PiAgentHost {
 
     this.changes = changes;
     this.modelRuntime = modelRuntime;
+    watchStreamIdle(modelRuntime, this.streamIdleMs);
 
     const askQuestion = defineTool({
       name: "ask_question",
@@ -347,23 +330,13 @@ export class PiAgentHost {
       },
     });
 
-    const resolveProjectPath = async (input: string): Promise<string> => {
-      const root = await realpath(this.cwd);
-      const candidate = await realpath(path.resolve(root, input));
-      const relative = path.relative(root, candidate);
-
-      if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("Path is outside the open project.");
-
-      return candidate;
-    };
-
     const workspaceRead = defineTool({
       name: "workspace_read",
       label: "Read project file",
       description: "Read a bounded text file inside the open project. Paths outside the project, including Mauxi credentials, are inaccessible.",
       parameters: Type.Object({ path: Type.String({ maxLength: 4_096 }), offset: Type.Optional(Type.Integer({ minimum: 1 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 2_000 })) }),
       execute: async (_id, input) => {
-        const file = await resolveProjectPath(input.path);
+        const file = await this.resolveProjectPath(input.path);
         const info = await stat(file);
 
         if (!info.isFile() || info.size > 2 * 1024 * 1024) throw new Error("File is not a bounded text file.");
@@ -380,7 +353,7 @@ export class PiAgentHost {
       description: "List files and directories inside the open project.",
       parameters: Type.Object({ path: Type.Optional(Type.String({ maxLength: 4_096 })) }),
       execute: async (_id, input) => {
-        const directory = await resolveProjectPath(input.path ?? ".");
+        const directory = await this.resolveProjectPath(input.path ?? ".");
         const entries = (await readdir(directory, { withFileTypes: true })).slice(0, 500).map((entry) => `${entry.isDirectory() ? "d" : "f"} ${entry.name}`);
 
         return { content: [{ type: "text", text: entries.join("\n") }], details: { path: path.relative(this.cwd, directory), count: entries.length } };
@@ -393,7 +366,7 @@ export class PiAgentHost {
       description: "Search for literal text in bounded text files inside the open project. path may be a directory or a single file.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 500 }), path: Type.Optional(Type.String({ maxLength: 4_096 })) }),
       execute: async (_id, input) => {
-        const root = await resolveProjectPath(input.path ?? ".");
+        const root = await this.resolveProjectPath(input.path ?? ".");
         const results: string[] = []; let visited = 0;
 
         const excluded = (name: string) => name === "node_modules" || name === ".git" || name.startsWith(".mauxi-");
@@ -535,7 +508,6 @@ export class PiAgentHost {
         this.auditsRun++;
 
         if (input.routes) {
-          if (!this.audit.site) throw new Error("Site audits are unavailable in this workspace.");
           const site = await untilAborted(this.audit.site(input.routes, signal), signal);
           const pages = site.pages.map((page) => ({ route: page.route, status: page.status, summary: page.summary, bugWidths: formatRanges(mergeRanges(page.bugRanges)), resolved: page.resolved, error: page.error ?? null }));
 
@@ -551,7 +523,7 @@ export class PiAgentHost {
           findings: report.findings.slice(0, 30).map((finding) => findingContext(finding, report.route)),
           resolved: report.resolved.map((finding) => ({ id: finding.id, title: finding.title })),
           // Earlier findings whose check did not fully run again: neither fixed nor confirmed.
-          unverified: (report.unverified ?? []).map((finding) => ({ id: finding.id, title: finding.title })),
+          unverified: report.unverified.map((finding) => ({ id: finding.id, title: finding.title })),
           intentionalScrollers: report.scrollers.map((scroller) => scroller.element.selector),
           interactions: report.interactions && { focusStops: report.interactions.focusStops, disclosures: report.interactions.disclosures, hovers: report.interactions.hovers, notes: report.interactions.notes.slice(0, 8) },
         };
@@ -660,13 +632,20 @@ export class PiAgentHost {
     return answer === "approve";
   }
 
-  private async resolveCommandDirectory(input: string): Promise<string> {
-    if (!input || input.includes("\0")) throw new Error("Command cwd must be a project directory.");
+  private async resolveProjectPath(input: string): Promise<string> {
     const root = await realpath(this.cwd);
     const candidate = await realpath(path.resolve(root, input));
-    const relative = path.relative(root, candidate);
 
-    if (relative.startsWith("..") || path.isAbsolute(relative) || !(await stat(candidate)).isDirectory()) throw new Error("Command cwd escapes the open project.");
+    if (!isInsideRoot(root, candidate)) throw new Error("Path is outside the open project.");
+
+    return candidate;
+  }
+
+  private async resolveCommandDirectory(input: string): Promise<string> {
+    if (!input || input.includes("\0")) throw new Error("Command cwd must be a project directory.");
+    const candidate = await this.resolveProjectPath(input);
+
+    if (!(await stat(candidate)).isDirectory()) throw new Error("Command cwd must be a project directory.");
 
     return candidate;
   }
@@ -683,7 +662,7 @@ export class PiAgentHost {
       if (directory === canonicalRoot) break;
       const parent = path.dirname(directory);
 
-      if (parent === directory || !directory.startsWith(`${canonicalRoot}${path.sep}`)) break;
+      if (parent === directory || !isInsideRoot(canonicalRoot, directory)) break;
     }
 
     const candidates = [
@@ -703,11 +682,10 @@ export class PiAgentHost {
       if (!item) continue;
 
       if ("error" in item) throw item.error;
-      const relative = path.relative(canonicalRoot, item.canonical);
 
-      if (relative.startsWith("..") || path.isAbsolute(relative) || seen.has(item.canonical)) continue;
+      if (!isInsideRoot(canonicalRoot, item.canonical) || seen.has(item.canonical)) continue;
       seen.add(item.canonical);
-      inputs.push({ canonical: item.canonical, relative });
+      inputs.push({ canonical: item.canonical, relative: path.relative(canonicalRoot, item.canonical) });
     }
 
     const infos = await Promise.all(inputs.map(({ canonical }) => stat(canonical)));
@@ -746,11 +724,8 @@ export class PiAgentHost {
 
   private async bindSession(session: AgentSession): Promise<void> {
     this.unsubscribe?.();
-    this.activities.clear();
-    this.queuedChangeSets.splice(0); this.dequeuedBehavior = undefined;
-    this.queued = { steering: 0, followUp: 0 };
+    this.queuedChangeSets.splice(0); this.followUpDequeued = false; this.queuedFollowUps = 0;
     this.unsubscribe = session.subscribe((event) => this.onSessionEvent(event));
-    watchStreamIdle(session, this.streamIdleMs);
   }
 
   /** Stops the run for a host budget and reports that reason instead of the provider's abort text. */
@@ -771,10 +746,15 @@ export class PiAgentHost {
   private onSessionEvent(event: AgentSessionEvent): void {
     switch (event.type) {
       case "agent_start":
-        this.runState = "working"; this.status = this.workingMessage(); this.auditsRun = 0; this.lastError = undefined; this.runHadFailure = false;
-        this.runTurns = 0; this.browser?.resetBudget(); clearTimeout(this.runDeadline);
+        this.runState = "working"; this.status = this.workingMessage(); this.lastError = undefined; this.runHadFailure = false;
         this.runStopReason = undefined; this.pendingModelFailure = undefined;
-        this.runDeadline = setTimeout(() => this.stopForBudget(`the request reached its ${RUN_DEADLINE_MS / 60_000}-minute limit`), RUN_DEADLINE_MS);
+
+        // The SDK starts the agent again after a retry or compaction; the request keeps its limits until it settles.
+        if (!this.runDeadline) {
+          this.runTurns = 0; this.auditsRun = 0; this.browser?.resetBudget();
+          this.runDeadline = setTimeout(() => this.stopForBudget(`the request reached its ${RUN_DEADLINE_MS / 60_000}-minute limit`), RUN_DEADLINE_MS);
+        }
+
         break;
       case "turn_start":
         if (++this.runTurns > RUN_TURN_LIMIT) this.stopForBudget(`the request reached its ${RUN_TURN_LIMIT}-turn limit`);
@@ -793,7 +773,9 @@ export class PiAgentHost {
       }
 
       case "agent_settled": {
-        clearTimeout(this.runDeadline); this.browser?.revoke("Agent finished; you control the previews");
+        clearTimeout(this.runDeadline); this.runDeadline = undefined; this.browser?.revoke("Agent finished; you control the previews");
+        // An aborted run leaves undelivered messages in the SDK queue, and the next run would send them.
+        this.runtime!.session.clearQueue(); this.followUpDequeued = false;
         const partial = this.runState === "stopping" || this.runState === "error" || this.runHadFailure;
         const stopReason = this.runStopReason; this.runStopReason = undefined;
 
@@ -806,13 +788,9 @@ export class PiAgentHost {
         }
 
         this.runState = "idle"; this.runHadFailure = false; this.status = stopReason ?? (partial ? "Stopped or failed with partial changes retained for review." : "Ready");
-        void this.changes?.settle(partial, partial ? "Execution stopped or failed; partial changes were retained." : undefined)
-          .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
-          .finally(() => this.schedulePublish());
+        this.reportCheckpoint(this.changes!.settle(partial, partial ? "Execution stopped or failed; partial changes were retained." : undefined));
 
-        for (const queued of this.queuedChangeSets.splice(0)) {
-          void this.changes?.abandonPrepared(queued.checkpointId, "Queued follow-up did not run.").finally(() => this.schedulePublish());
-        }
+        for (const queued of this.queuedChangeSets.splice(0)) this.reportCheckpoint(this.changes!.abandonPrepared(queued.checkpointId, "Queued follow-up did not run."));
 
         break;
       }
@@ -824,37 +802,22 @@ export class PiAgentHost {
 
       break;
       case "queue_update":
-        if (event.steering.length < this.queued.steering) this.dequeuedBehavior = "steer";
-        else if (event.followUp.length < this.queued.followUp) this.dequeuedBehavior = "followUp";
-        this.queued = { steering: event.steering.length, followUp: event.followUp.length };
+        if (event.followUp.length < this.queuedFollowUps) this.followUpDequeued = true;
+        this.queuedFollowUps = event.followUp.length;
         break;
       case "message_start": {
         if (event.message.role === "user") {
-          const behavior = this.dequeuedBehavior; this.dequeuedBehavior = undefined;
+          const followUp = this.followUpDequeued; this.followUpDequeued = false;
 
-          if (behavior === "followUp") {
+          if (followUp) {
             const text = messageText(event.message);
             const index = this.queuedChangeSets.findIndex((item) => item.prompt === text);
             const queued = index >= 0 ? this.queuedChangeSets.splice(index, 1)[0] : undefined;
 
-            if (queued) {
-              void this.changes?.switchToPrepared(queued.checkpointId)
-                .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
-                .finally(() => this.schedulePublish());
-            }
+            if (queued) this.reportCheckpoint(this.changes!.switchToPrepared(queued.checkpointId));
           }
         }
 
-        break;
-      }
-
-      case "tool_execution_start":
-        this.activities.set(event.toolCallId, { id: event.toolCallId, name: event.toolName, status: "running", input: boundedJson(event.args) });
-        break;
-      case "tool_execution_update": {
-        const current = this.activities.get(event.toolCallId);
-
-        if (current) this.activities.set(event.toolCallId, { ...current, output: boundedJson(event.partialResult) });
         break;
       }
 
@@ -871,8 +834,6 @@ export class PiAgentHost {
           this.lastError = { kind: "runtime", message: `The ${event.toolName} operation failed. The agent received the details; partial changes may remain.` };
         }
 
-        const current = this.activities.get(event.toolCallId);
-        this.activities.set(event.toolCallId, { id: event.toolCallId, name: event.toolName, input: current?.input, output: boundedJson(event.result), status: event.isError ? "error" : "done" });
         break;
       }
 
@@ -890,6 +851,13 @@ export class PiAgentHost {
     this.schedulePublish();
   }
 
+  /** Publishes once a checkpoint update nobody awaits has finished, with the failure if it could not be saved. */
+  private reportCheckpoint(update: Promise<void>): void {
+    void update
+      .catch((error) => { this.checkpointFailure = error instanceof Error ? error.message : String(error); })
+      .finally(() => this.schedulePublish());
+  }
+
   private schedulePublish(): void {
     if (this.publishQueued) return;
     this.publishQueued = true;
@@ -897,8 +865,7 @@ export class PiAgentHost {
   }
 
   private async refreshProviderViews(): Promise<void> {
-    if (!this.modelRuntime) return;
-    this.providers = await Promise.all(this.modelRuntime.getProviders().map(async (provider) => {
+    this.providers = await Promise.all(this.modelRuntime!.getProviders().map(async (provider) => {
       let auth: Awaited<ReturnType<ModelRuntime["checkAuth"]>>;
 
       try { auth = await this.modelRuntime!.checkAuth(provider.id, { signal: AbortSignal.timeout(8_000) }); }
@@ -915,10 +882,9 @@ export class PiAgentHost {
   }
 
   private modelViews(): AgentModelView[] {
-    if (!this.modelRuntime) return [];
-    const available = new Set(this.modelRuntime.getAvailableSnapshot().map((model) => `${model.provider}/${model.id}`));
+    const available = new Set(this.modelRuntime!.getAvailableSnapshot().map((model) => `${model.provider}/${model.id}`));
 
-    return this.modelRuntime.getModels().map((model) => ({
+    return this.modelRuntime!.getModels().map((model) => ({
       key: `${model.provider}/${model.id}`,
       provider: model.provider,
       id: model.id,
@@ -930,17 +896,18 @@ export class PiAgentHost {
   }
 
   private messageViews(): AgentMessageView[] {
-    if (!this.runtime) return [];
-    const session = this.runtime.session;
+    const session = this.runtime!.session;
     const messages = [...session.messages];
     const streaming = session.state.streamingMessage;
 
     if (streaming && !messages.includes(streaming)) messages.push(streaming);
 
-    return messages.flatMap((message, index): AgentMessageView[] => {
+    return messages.flatMap((message): AgentMessageView[] => {
+      const id = this.messageIds.get(message) ?? `${session.sessionId}:${randomUUID()}`;
+      this.messageIds.set(message, id);
       // Host notices explain why a run stopped; they replace a raw abort or follow the last message.
       const notice = this.messageNotices.get(message);
-      const noticeView = notice && { id: `${session.sessionId}:${index}:notice`, role: "assistant" as const, text: notice.text, pending: false, error: true };
+      const noticeView = notice && { id: `${id}:notice`, role: "assistant" as const, text: notice.text, pending: false, error: true };
 
       if (message.role !== "user" && message.role !== "assistant") return noticeView ? [noticeView] : [];
 
@@ -949,7 +916,7 @@ export class PiAgentHost {
       const errorMessage = message.role === "assistant" ? message.errorMessage : undefined;
       const stopReason = message.role === "assistant" ? message.stopReason : undefined;
 
-      if (notice?.replace) return [{ ...noticeView!, id: `${session.sessionId}:${index}` }];
+      if (notice?.replace) return [{ ...noticeView!, id }];
 
       if (!text && !errorMessage && message !== streaming) return noticeView ? [noticeView] : [];
 
@@ -957,7 +924,7 @@ export class PiAgentHost {
       const visibleText = message.role === "user" ? visibleUserText(text) : text;
 
       return [{
-        id: `${session.sessionId}:${message === streaming ? "streaming" : index}`,
+        id: message === streaming ? `${session.sessionId}:streaming` : id,
         role: message.role,
         text: visibleText || (stopReason === "aborted" ? "Stopped before a response." : errorMessage) || (message === streaming ? "" : "No response text"),
         pending: message === streaming,
@@ -967,7 +934,7 @@ export class PiAgentHost {
   }
 
   diagnostics(): AgentDiagnostics {
-    return { tools: [...this.activities.values()], changeSets: this.changes?.views() ?? [] };
+    return { changeSets: this.changes?.views() ?? [] };
   }
 
   async snapshot(): Promise<AgentSnapshot> {
@@ -986,7 +953,6 @@ export class PiAgentHost {
       thinkingLevel: session.thinkingLevel,
       messages: this.messageViews(),
       runState: this.runState,
-      queued: this.queued,
       status: this.status,
       error: this.checkpointFailure ? { kind: "runtime", message: `Checkpoint error: ${this.checkpointFailure}` } : this.lastError,
     };
@@ -1028,13 +994,7 @@ export class PiAgentHost {
         reject: (error) => { cleanup(); reject(error); },
       });
 
-      if (signal) {
-        if (signal.aborted) { this.pendingDialogs.get(id)?.reject(new Error("Dialog cancelled"));
-
-        return; }
-
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
+      signal?.addEventListener("abort", onAbort, { once: true });
 
       for (const listener of this.listeners) listener({ type: "dialog", dialog: { ...dialog, id } });
     });
@@ -1213,9 +1173,8 @@ export class PiAgentHost {
 
     return Promise.all(paths.map(async (file) => {
       const resolved = path.resolve(file);
-      const relative = path.relative(this.captureRoot, resolved);
 
-      if (relative.startsWith("..") || path.isAbsolute(relative)) throw new Error("An attachment is outside Mauxi's capture directory.");
+      if (!isInsideRoot(this.captureRoot, resolved)) throw new Error("An attachment is outside Mauxi's capture directory.");
       const info = await stat(resolved);
 
       if (!info.isFile() || info.size > 10 * 1024 * 1024) throw new Error("An image attachment is invalid or too large.");
@@ -1242,54 +1201,31 @@ export class PiAgentHost {
     const prompt = `${REQUEST_PREFIX}${text}${findingsContext(request.findings)}${selectionContext(request.selections)}`;
     this.lastError = undefined; this.checkpointFailure = undefined;
 
-    if (request.behavior === "steer") { await this.runtime!.session.steer(prompt, images);
+    const checkpointId = await this.changes!.prepare(text);
 
-    return { accepted: true }; }
+    if (request.behavior === "followUp" && this.runtime!.session.isStreaming) {
+      this.queuedChangeSets.push({ prompt, checkpointId });
 
-    if (request.behavior === "followUp") {
-      const checkpointId = await this.changes!.prepare(text);
+      try { await this.runtime!.session.followUp(prompt, images); }
+      catch (error) {
+        const index = this.queuedChangeSets.findIndex((item) => item.checkpointId === checkpointId);
 
-      if (this.runtime!.session.isStreaming) {
-        this.queuedChangeSets.push({ prompt, checkpointId });
-
-        try { await this.runtime!.session.followUp(prompt, images); }
-        catch (error) {
-          const index = this.queuedChangeSets.findIndex((item) => item.checkpointId === checkpointId);
-
-          if (index >= 0) this.queuedChangeSets.splice(index, 1);
-          await this.changes!.abandonPrepared(checkpointId, "Follow-up was not accepted."); throw error;
-        }
-
-        await this.publish();
-
-        return { accepted: true };
+        if (index >= 0) this.queuedChangeSets.splice(index, 1);
+        await this.changes!.abandonPrepared(checkpointId, "Follow-up was not accepted."); throw error;
       }
-
-      await this.activatePrepared(checkpointId);
-      let settleAcceptance!: (accepted: boolean) => void;
-      const accepted = new Promise<boolean>((resolve) => { settleAcceptance = resolve; });
-      // pi calls preflightResult only once it has accepted the prompt (started, queued or handled); a rejection throws.
-      void this.runtime!.session.prompt(prompt, { images, preflightResult: () => settleAcceptance(true) }).catch((error) => {
-        const failure = classifyError(error); this.lastError = failure; this.runState = "error"; this.status = failure.message; settleAcceptance(false);
-        void this.changes?.settle(true, failure.message).finally(() => this.publish());
-      });
-      const result = await accepted;
-
-      if (!result) { this.browser?.revoke("Provider did not accept the follow-up"); await this.changes!.settle(true, "The provider did not accept this follow-up."); }
 
       await this.publish();
 
-      return { accepted: result };
+      return { accepted: true };
     }
 
-    const checkpointId = await this.changes!.prepare(text);
     await this.activatePrepared(checkpointId);
     let settleAcceptance!: (accepted: boolean) => void;
     const accepted = new Promise<boolean>((resolve) => { settleAcceptance = resolve; });
     // pi calls preflightResult only once it has accepted the prompt (started, queued or handled); a rejection throws.
     void this.runtime!.session.prompt(prompt, { images, preflightResult: () => settleAcceptance(true) }).catch((error) => {
       const failure = classifyError(error); this.lastError = failure; this.runState = "error"; this.status = failure.message; settleAcceptance(false);
-      void this.changes?.settle(true, failure.message).finally(() => this.publish());
+      this.reportCheckpoint(this.changes!.settle(true, failure.message));
     });
     const result = await accepted;
 
@@ -1318,7 +1254,8 @@ export class PiAgentHost {
 
     for (const pending of this.pendingDialogs.values()) pending.reject(new Error("Stopped"));
 
-    if (!this.runtime) return;
+    // Only an active run reports that it has settled, so "stopping" would never end without one.
+    if (!this.runtime || this.runtime.session.isIdle) return;
     this.runState = "stopping"; this.status = "Stopping…";
     const stopped = this.runtime.session.abort();
     await this.publish(); await stopped;
@@ -1344,15 +1281,6 @@ export class PiAgentHost {
     const result = await this.runtime!.switchSession(selected.path, { cwdOverride: this.cwd });
 
     if (!result.cancelled) { this.runState = "idle"; this.status = "Conversation resumed. Project files were not restored."; this.lastError = undefined; await this.publish(); }
-  }
-
-  async rename(request: AgentRenameRequest): Promise<void> {
-    this.assertWorkspace(request.workspaceId);
-    const name = request.name.trim();
-
-    if (!name || name.length > 120) throw new Error("Conversation name must be 1–120 characters.");
-    this.runtime!.session.setSessionName(name);
-    await this.publish();
   }
 
   async undo(request: AgentUndoRequest): Promise<void> {

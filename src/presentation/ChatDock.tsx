@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Check, ChevronDown, Settings2, ScanEye, Hand, TriangleAlert, X } from "lucide-react";
 import type { AgentDialog, AgentSnapshot } from "../application/agent-contract";
 import type { StoredSelection } from "../application/selection-state";
@@ -7,10 +7,11 @@ import { SelectionComposer } from "./SelectionComposer";
 import { ChatExchange, exchangeContainsError, latestExchange, type AcceptedPrompt } from "./ChatExchange";
 import { ComposerAction } from "./ComposerAction";
 import { errorText } from "./error-text";
+import { useListbox } from "./useListbox";
 
 const EMPTY_AGENT: AgentSnapshot = {
   ready: false, workspaceId: "", providers: [], models: [], messages: [],
-  thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Connecting to bundled pi SDK…",
+  thinkingLevel: "off", runState: "idle", status: "Connecting to bundled pi SDK…",
 };
 
 function useModalFocus(onClose: () => void, trap = true, active = true) {
@@ -51,20 +52,19 @@ function useModalFocus(onClose: () => void, trap = true, active = true) {
   return ref;
 }
 
-function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, active = true, providerLogin = false }: { workspaceId: string; dialog: AgentDialog; onClose: () => void; inline?: boolean; active?: boolean; providerLogin?: boolean }) {
+function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, active = true, covered = false, providerLogin = false }: { workspaceId: string; dialog: AgentDialog; onClose: () => void; inline?: boolean; active?: boolean; covered?: boolean; providerLogin?: boolean }) {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const answering = useRef(false);
   useEffect(() => { if (!active) setValue(""); }, [active]);
-  const blocking = dialog.kind === "text" || dialog.kind === "secret" || dialog.kind === "manual_code" || dialog.kind === "select" || dialog.kind === "approval" || ((dialog.kind === "info" || dialog.kind === "progress") && !!dialog.cancellable);
 
   async function answer(cancelled: boolean, responseValue = value) {
     if (!active || answering.current) return;
     answering.current = true; setPending(true); setError("");
 
     try {
-      if (blocking && window.mauxi) await window.mauxi.agentDialogResponse({ workspaceId, dialogId: dialog.id, value: cancelled ? undefined : responseValue, cancelled });
+      if (window.mauxi) await window.mauxi.agentDialogResponse({ workspaceId, dialogId: dialog.id, value: cancelled ? undefined : responseValue, cancelled });
       setValue("");
       onClose();
     } catch (reason) { setError(errorText(reason)); }
@@ -72,20 +72,20 @@ function AgentPromptDialog({ workspaceId, dialog, onClose, inline = false, activ
   }
 
   const browserApproval = dialog.kind === "approval" && dialog.title === "Approve browser action";
-  const focusRef = useModalFocus(() => void answer(true), !inline && !browserApproval, active);
+  const focusRef = useModalFocus(() => void answer(true), !inline && !browserApproval, active && !covered);
 
   return <div className={inline ? "agent-dialog-inline" : `agent-dialog-backdrop ${browserApproval ? "browser-approval" : ""}`} role="presentation">
     <section ref={focusRef} className={`agent-dialog${dialog.kind === "approval" ? " action-modal permission-dialog" : ""}`} tabIndex={-1} role="dialog" aria-modal={!inline && !browserApproval} aria-labelledby={`dialog-${dialog.id}`}>
-      <header><h2 id={`dialog-${dialog.id}`}>{dialog.title}</h2>{dialog.kind === "approval" ? <button type="button" className="action-modal-close" aria-label="Deny and close" disabled={pending} onClick={() => void answer(true)}><X size={18} aria-hidden="true" /></button> : !blocking && <button aria-label="Close" onClick={onClose}>×</button>}</header>
+      <header><h2 id={`dialog-${dialog.id}`}>{dialog.title}</h2>{dialog.kind === "approval" && <button type="button" className="action-modal-close" aria-label="Deny and close" disabled={pending} onClick={() => void answer(true)}><X size={18} aria-hidden="true" /></button>}</header>
       {!(inline && dialog.kind === "select" && (providerLogin || dialog.message.trim() === `Sign in to ${dialog.title}:`)) && <p>{dialog.message}</p>}
       {(error || dialog.warning) && <p className="send-error" role="alert">{error || dialog.warning}</p>}
-      {dialog.kind === "select" && <div className="dialog-options" role="group" aria-label={dialog.message}>{dialog.options.map((option) => <button type="button" className={inline ? "settings-action login-option" : undefined} key={option.id} disabled={pending} onClick={() => setValue(option.id)} aria-pressed={value === option.id}>
-        {inline ? <><span>{option.label}</span>{value === option.id ? <Check size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}{option.description && <small>{option.description}</small>}</> : <><strong>{option.label}</strong>{option.description && <span>{option.description}</span>}</>}
+      {dialog.kind === "select" && <div className="dialog-options" role="group" aria-label={dialog.message}>{dialog.options.map((option) => <button type="button" className="settings-action login-option" key={option.id} disabled={pending} onClick={() => setValue(option.id)} aria-pressed={value === option.id}>
+        <span>{option.label}</span>{value === option.id ? <Check size={14} aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}{option.description && <small>{option.description}</small>}
       </button>)}</div>}
       {(dialog.kind === "text" || dialog.kind === "secret" || dialog.kind === "manual_code") && <input aria-label={dialog.message} readOnly={pending} type={dialog.kind === "secret" ? "password" : "text"} autoComplete="off" placeholder={dialog.placeholder} value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && value) { event.preventDefault(); void answer(false); } }} />}
       {dialog.kind === "approval" && <section className="approval-detail"><strong>Exact operation</strong><pre tabIndex={0} aria-label="Exact operation">{dialog.operation}</pre><ul className="approval-warnings">{dialog.warnings.map((warning) => <li key={warning}><TriangleAlert size={15} aria-hidden="true" /><span>{warning}</span></li>)}</ul></section>}
-      {"links" in dialog && dialog.links?.map((link) => <button className={inline ? "settings-action" : "auth-link"} key={link.url} onClick={() => { setError(""); void window.mauxi?.openAuthUrl(link.url).catch(() => setError("Could not open your default browser. Check your system browser settings and try again.")); }}><span>{link.label ?? "Open in browser"}</span>{inline && <ArrowUpRight size={12} aria-hidden="true" />}</button>)}
-      {dialog.kind === "approval" ? <footer className="confirmation-actions"><button type="button" className="action-modal-secondary" disabled={pending} onClick={() => void answer(true)}>Deny</button><button type="button" className="primary" disabled={pending} onClick={() => void answer(false, "approve")}><span>Approve once</span></button></footer> : blocking && <footer className={inline ? "confirmation-actions" : undefined}><button className={inline ? "change-project" : undefined} disabled={pending} onClick={() => void answer(true)}>Cancel</button>{dialog.kind !== "info" && dialog.kind !== "progress" && <button className="primary" disabled={!value || pending} onClick={() => void answer(false)}><span>{pending ? "Continuing…" : "Continue"}</span></button>}</footer>}
+      {"links" in dialog && dialog.links?.map((link) => <button className="settings-action" key={link.url} onClick={() => { setError(""); void window.mauxi?.openAuthUrl(link.url).catch(() => setError("Could not open your default browser. Check your system browser settings and try again.")); }}><span>{link.label ?? "Open in browser"}</span><ArrowUpRight size={12} aria-hidden="true" /></button>)}
+      {dialog.kind === "approval" ? <footer className="confirmation-actions"><button type="button" className="action-modal-secondary" disabled={pending} onClick={() => void answer(true)}>Deny</button><button type="button" className="primary" disabled={pending} onClick={() => void answer(false, "approve")}><span>Approve once</span></button></footer> : <footer className="confirmation-actions"><button className="change-project" disabled={pending} onClick={() => void answer(true)}>Cancel</button>{dialog.kind !== "info" && dialog.kind !== "progress" && <button className="primary" disabled={!value || pending} onClick={() => void answer(false)}><span>{pending ? "Continuing…" : "Continue"}</span></button>}</footer>}
     </section>
   </div>;
 }
@@ -96,119 +96,43 @@ function ModelSelect({ agent, busy, onSelect, children }: {
   const [open, setOpen] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const activeFromPointer = useRef(false);
-  const typeahead = useRef({ text: "", time: 0 });
   const selected = agent.models.find(model => model.key === agent.selectedModel);
   const available = agent.models.filter(model => model.available);
   const providerName = (provider: string) => agent.providers.find(item => item.id === provider)?.name ?? provider;
   const matching = available.filter(model => `${model.name} ${model.id} ${providerName(model.provider)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const groups = [...new Set(matching.map(model => model.provider))].sort((a, b) => providerName(a).localeCompare(providerName(b)));
   const options = groups.flatMap(provider => matching.filter(model => model.provider === provider));
-  const activeIndex = Math.min(active, Math.max(0, options.length - 1));
-
-  function setExpanded(next: boolean, fromKeyboard: boolean, activeOption?: number) {
-    if (next && !available.length) return;
-    setOpen(next); setKeyboard(fromKeyboard);
-
-    if (next) { activeFromPointer.current = false; setQuery(""); setActive(activeOption ?? Math.max(0, options.findIndex(model => model.key === agent.selectedModel))); typeahead.current = { text: "", time: 0 }; }
-    else setQuery("");
-  }
+  const setExpanded = useCallback((next: boolean, fromKeyboard: boolean) => { setOpen(next); setKeyboard(fromKeyboard); setQuery(""); }, []);
 
   function choose(key: string) {
     if (busy) return;
     setExpanded(false, keyboard); onSelect(key);
-    trigger.current?.focus({ preventScroll: true });
+    listbox.trigger.current?.focus({ preventScroll: true });
   }
 
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target instanceof Node ? event.target : null)) setExpanded(false, false); };
+  const listbox = useListbox({
+    count: options.length, selected: options.findIndex(model => model.key === agent.selectedModel), open, disabled: !available.length || busy, filter: query,
+    texts: index => [options[index].name, options[index].id], onOpenChange: setExpanded, onChoose: index => choose(options[index].key),
+  });
 
-    document.addEventListener("pointerdown", outside);
-
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  useLayoutEffect(() => {
-    const option = document.getElementById(`${id}-option-${activeIndex}`);
-
-    if (!open || activeFromPointer.current || !option || !list.current) return;
-    const item = option.getBoundingClientRect(); const bounds = list.current.getBoundingClientRect();
-
-    if (item.top < bounds.top) list.current.scrollTop -= bounds.top - item.top;
-    else if (item.bottom > bounds.bottom) list.current.scrollTop += item.bottom - bounds.bottom;
-  }, [open, activeIndex, query, id]);
-
-  function keys(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (busy || event.metaKey || event.ctrlKey || event.altKey) return;
-
-    if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setExpanded(false, true);
-
-    return; }
-
-    if (event.key === "Tab") { if (open) setExpanded(false, true);
-
-    return; }
-
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-
-      if (!open) setExpanded(true, true);
-      else if (options.length) setActive((activeIndex + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
-    } else if (open && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault(); event.stopPropagation();
-
-      if (options.length) choose(options[activeIndex].key);
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-
-      const index = event.key === "Home" ? 0 : options.length - 1;
-
-      if (!open) setExpanded(true, true, index);
-      else setActive(index);
-    } else if (event.key.length === 1 && event.key !== " ") {
-      event.preventDefault(); event.stopPropagation();
-      activeFromPointer.current = false;
-      const now = Date.now();
-      const text = (now - typeahead.current.time < 700 ? typeahead.current.text : "") + event.key.toLowerCase();
-      const prefix = [...text].every(char => char === text[0]) ? text[0] : text;
-      const candidates = options.map((_, offset) => (activeIndex + offset + 1) % options.length);
-      const index = candidates.find(index => options[index].name.toLowerCase().startsWith(prefix) || options[index].id.toLowerCase().startsWith(prefix));
-
-      if (!open) setExpanded(true, true, index);
-      else if (index !== undefined) setActive(index);
-      typeahead.current = { text, time: now };
-    }
-  }
-
-  return <div ref={root} className="script-control model-select" data-keyboard={keyboard} onBlur={event => {
+  return <div ref={listbox.root} className="script-control model-select" data-keyboard={keyboard} onBlur={event => {
     if (open && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false, keyboard);
   }}>
-    <button ref={trigger} type="button" className="script-select-trigger" role="combobox" disabled={!available.length || busy}
-      aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? `${id}-list` : undefined}
-      aria-label="Model" aria-activedescendant={open && options.length ? `${id}-option-${activeIndex}` : undefined}
-      onKeyDown={keys} onClick={event => setExpanded(!open, event.detail === 0)}>
-      <span id={`${id}-value`} title={selected && `${selected.name} (${providerName(selected.provider)})`}>{selected ? selected.name : "Choose a model"}</span><ChevronDown size={15} aria-hidden="true" />
+    <button {...listbox.triggerProps} ref={listbox.trigger} aria-label="Model">
+      <span title={selected && `${selected.name} (${providerName(selected.provider)})`}>{selected ? selected.name : "Choose a model"}</span><ChevronDown size={15} aria-hidden="true" />
     </button>
     <div className="model-select-content">
     {open && <div className="script-select-popup">
-      <input className="model-search" type="search" aria-label="Search models" placeholder="Search models or providers…" value={query} onChange={event => { activeFromPointer.current = false; setQuery(event.target.value); setActive(0); }} onKeyDown={event => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setExpanded(false, true); trigger.current?.focus({ preventScroll: true }); }
+      <input className="model-search" type="search" aria-label="Search models" placeholder="Search models or providers…" value={query} onChange={event => { setQuery(event.target.value); listbox.moveTo(0); }} onKeyDown={event => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setExpanded(false, true); listbox.trigger.current?.focus({ preventScroll: true }); }
 
-        if (event.key === "ArrowDown" && options.length) { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); setActive(0); }
+        if (event.key === "ArrowDown" && options.length) { event.preventDefault(); listbox.trigger.current?.focus({ preventScroll: true }); listbox.moveTo(0); }
       }} />
-      <div ref={list} className="script-select-options model-options" id={`${id}-list`} role="listbox" aria-label="Model">
+      <div ref={listbox.list} className="script-select-options model-options" id={listbox.listId} role="listbox" aria-label="Model">
         {groups.map(provider => <div className="model-group" key={provider}>
           <h3>{providerName(provider)}</h3>
-          {options.map((model, index) => model.provider === provider && <div role="option" id={`${id}-option-${index}`} className="script-select-option model-option" key={model.key}
-            aria-selected={model.key === agent.selectedModel} aria-label={`${model.name} (${providerName(provider)})${model.supportsImages ? "" : ", no image support"}`} title={model.id} data-active={index === activeIndex}
-            onPointerMove={event => { if (event.pointerType === "mouse") { activeFromPointer.current = true; setActive(index); } }} onMouseDown={event => event.preventDefault()} onClick={() => choose(model.key)}>
+          {options.map((model, index) => model.provider === provider && <div {...listbox.optionProps(index)} className="script-select-option model-option" key={model.key}
+            aria-selected={model.key === agent.selectedModel} aria-label={`${model.name} (${providerName(provider)})${model.supportsImages ? "" : ", no image support"}`} title={model.id} onClick={() => choose(model.key)}>
             <strong className="model-name">{model.name}</strong>
             {!model.supportsImages && <span className="model-capability">No image support</span>}
             {model.key === agent.selectedModel && <Check size={15} aria-hidden="true" />}
@@ -265,7 +189,8 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
     editor.current?.blur();
   }, [minimizeRequest]);
   const [agent, setAgent] = useState<AgentSnapshot>(EMPTY_AGENT);
-  const [dialog, setDialog] = useState<AgentDialog | null>(null);
+  /** Requests waiting for an answer, oldest first: the host sends each one once and may have several open. */
+  const [dialogs, setDialogs] = useState<AgentDialog[]>([]);
   const [settings, setSettings] = useState(false);
   const [sendError, setSendError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -290,11 +215,15 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   const action = stopping ? "stopping" : stopAction ? "stop" : working ? "followUp" : "send";
   const error = sendError || agent.error?.message || "";
   const showError = !!error && !exchangeContainsError(exchange, error);
-  const inlineDialog = dialog?.kind !== "approval" ? dialog : null;
+  const approval = dialogs.find((dialog) => dialog.kind === "approval");
+  const inlineDialogs = dialogs.filter((dialog) => dialog.kind !== "approval");
+  // A login notice stays open for the whole login, so the login's own prompts go ahead of it.
+  const inlineDialog = inlineDialogs.find((dialog) => dialog.kind !== "info" && dialog.kind !== "progress") ?? inlineDialogs[0];
   const loginFocus = useRef<HTMLElement | null>(null);
   const runFocus = useRef<HTMLElement | null>(null);
   const modelPicker = useRef<HTMLButtonElement>(null);
-  const providerLogin = loginFocus.current !== null;
+  // The host titles every sign-in step with the provider's name.
+  const providerLogin = agent.providers.some((provider) => provider.name === inlineDialog?.title);
   // Disabling the focused control while an action runs can drop focus to the body (browser-dependent); put it back afterwards.
   useLayoutEffect(() => {
     if (busy || loginFocus.current) return;
@@ -305,7 +234,12 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
     (target.isConnected ? target : modelPicker.current)?.focus({ preventScroll: true });
   }, [busy]);
   useLayoutEffect(() => {
-    if (inlineDialog || busy || !loginFocus.current?.isConnected) return;
+    if (inlineDialog || busy || !loginFocus.current) return;
+
+    if (!loginFocus.current.isConnected) { loginFocus.current = null;
+
+    return; }
+
     let frame = 0;
     let attempts = 0;
 
@@ -334,9 +268,9 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
 
       if (event.type === "snapshot" && event.snapshot.workspaceId === workspaceId) setAgent(event.snapshot);
 
-      if (event.type === "dialog") setDialog(event.dialog);
+      if (event.type === "dialog") setDialogs((current) => current.some((item) => item.id === event.dialog.id) ? current.map((item) => item.id === event.dialog.id ? event.dialog : item) : [...current, event.dialog]);
 
-      if (event.type === "dialog-dismissed") setDialog((current) => current?.id === event.id ? null : current);
+      if (event.type === "dialog-dismissed") dismissDialog(event.id);
     });
 
     void window.mauxi.agentBootstrap().then((snapshot) => { if (live) setAgent(snapshot); }).catch((error) => { if (live) setSendError(errorText(error)); });
@@ -357,7 +291,7 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   }
 
   function dismissDialog(id: string) {
-    setDialog(current => current?.id === id ? null : current);
+    setDialogs(current => current.filter(item => item.id !== id));
   }
 
   function stop() {
@@ -397,10 +331,10 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
   }
 
   return <>
-    <SelectionComposer selections={selections} onRemove={onRemove} onActivate={() => setMinimized(false)} expansion={dialog?.id ?? ""}
+    <SelectionComposer selections={selections} onRemove={onRemove} onActivate={() => setMinimized(false)} expansion={inlineDialog?.id ?? ""}
       contentSize={JSON.stringify([draft, exchange, working, minimized, sendError, agent.error?.message, findings.map(finding => finding.id)])}
       panel={settings && workspaceId ? <AgentSettings agent={agent} workspaceId={workspaceId} busy={busy} run={run} login={login} onClose={() => setSettings(false)} /> : null}
-      login={inlineDialog && workspaceId ? active => <AgentPromptDialog key={inlineDialog.id} workspaceId={workspaceId} dialog={inlineDialog} inline active={active} providerLogin={providerLogin} onClose={() => dismissDialog(inlineDialog.id)} /> : undefined}>
+      login={inlineDialog && workspaceId ? active => <AgentPromptDialog key={inlineDialog.id} workspaceId={workspaceId} dialog={inlineDialog} inline active={active} covered={!!approval} providerLogin={providerLogin} onClose={() => dismissDialog(inlineDialog.id)} /> : undefined}>
       {exchange && <ChatExchange exchange={exchange} running={running} hidden={minimized || settings || !!inlineDialog} />}
       {showError && <p className="send-error" role="alert" data-composer-motion="error" data-retained-motion="" data-exiting={minimized || undefined} inert={minimized} aria-hidden={minimized || undefined}>{error}</p>}
       <form className="composer" data-login={!!inlineDialog || undefined}
@@ -437,6 +371,6 @@ export function ChatDock({ workspaceId, browserControl, minimizeRequest = 0, sel
         </div>
       </form>
     </SelectionComposer>
-    {dialog && workspaceId && dialog.kind === "approval" && <AgentPromptDialog key={dialog.id} workspaceId={workspaceId} dialog={dialog} onClose={() => dismissDialog(dialog.id)} />}
+    {approval && workspaceId && <AgentPromptDialog key={approval.id} workspaceId={workspaceId} dialog={approval} onClose={() => dismissDialog(approval.id)} />}
   </>;
 }

@@ -1,4 +1,4 @@
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, Debugger } from "electron";
 import { randomUUID } from "node:crypto";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
@@ -11,7 +11,7 @@ import { inspectDomSource } from "../project/dom-source";
 
 type CdpParams = Record<string, string | number | boolean | string[] | undefined>;
 
-const Frame = Type.Object({ id: Type.String(), url: Type.String(), loaderId: Type.String() });
+const Frame = Type.Object({ id: Type.String(), url: Type.String(), urlFragment: Type.Optional(Type.String()), loaderId: Type.String() });
 const FrameTree = Type.Object({ frameTree: Type.Object({ frame: Frame, childFrames: Type.Optional(Type.Array(Type.Object({ frame: Frame }))) }) });
 const TargetInfos = Type.Object({ targetInfos: Type.Array(Type.Object({ targetId: Type.String(), type: Type.String(), parentFrameId: Type.Optional(Type.String()) })) });
 const FrameOwner = Type.Object({ backendNodeId: Type.Number() });
@@ -31,13 +31,13 @@ const AttachedToTarget = Type.Object({ sessionId: Type.String(), targetInfo: Typ
 const ContextCreated = Type.Object({ context: Type.Object({ id: Type.Number(), auxData: Type.Optional(Type.Object({ frameId: Type.Optional(Type.String()) })) }) });
 const ContextDestroyed = Type.Object({ executionContextId: Type.Number() });
 const FrameEvent = Type.Object({ frame: Type.Optional(Type.Object({ id: Type.String() })), frameId: Type.Optional(Type.String()), url: Type.Optional(Type.String()) });
-const ConsoleCalled = Type.Object({ type: Type.String(), executionContextId: Type.Number(), args: Type.Optional(Type.Array(Type.Object({ type: Type.String(), value: Type.Optional(Type.Unknown()) }))) });
+const ConsoleCalled = Type.Object({ type: Type.String(), executionContextId: Type.Number(), args: Type.Optional(Type.Array(Type.Object({ type: Type.String(), subtype: Type.Optional(Type.String()), value: Type.Optional(Type.Unknown()), description: Type.Optional(Type.String()) }))) });
 const ExceptionThrown = Type.Object({ exceptionDetails: Type.Object({ executionContextId: Type.Optional(Type.Number()), text: Type.Optional(Type.String()), exception: ExceptionDescription }) });
 const ConsoleScalar = Type.Union([Type.String(), Type.Number()]);
 
 type FrameTreeNode = Static<typeof FrameTree>["frameTree"];
 
-interface BoundTarget extends BrowserTarget { frameId: string; loaderId: string; context?: number; backendNodeId: number; bootstrapUrl: string }
+interface BoundTarget extends BrowserTarget { frameId: string; loaderId: string; context?: number; bootstrapUrl: string }
 
 export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
   private bound = new Map<PreviewId, BoundTarget>();
@@ -45,59 +45,72 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
   private contexts = new Map<string, string>();
   private logs = new Map<string, string[]>();
   private initialized?: Promise<void>;
+  private listening = false;
   private dead = false;
   private hovered: Array<{ nodeId: number; sessionId?: string }> = [];
   constructor(private window: BrowserWindow, readonly workspaceId: string, private origin: string, private root: string, private invalidate: (reason: string) => void) {}
-  private async send(method: string, params: CdpParams = {}, sessionId?: string): Promise<void> {
+  private async send(method: string, params: CdpParams = {}, sessionId?: string) {
     if (this.dead || this.window.isDestroyed()) throw new Error("Visible browser disconnected");
-    await this.window.webContents.debugger.sendCommand(method, params, sessionId);
+
+    return this.window.webContents.debugger.sendCommand(method, params, sessionId);
   }
   private async query<T extends TSchema>(schema: T, method: string, params: CdpParams = {}, sessionId?: string): Promise<Static<T>> {
-    if (this.dead || this.window.isDestroyed()) throw new Error("Visible browser disconnected");
-    const result = await this.window.webContents.debugger.sendCommand(method, params, sessionId);
+    const result = await this.send(method, params, sessionId);
 
     if (!Value.Check(schema, result)) throw new Error(`Unexpected ${method} response`);
 
     return result;
   }
   private initialize() {
-    return this.initialized ??= (async () => {
-      const debug = this.window.webContents.debugger;
+    return this.initialized ??= this.connect().catch((error) => { this.initialized = undefined; throw error; });
+  }
+  private async connect() {
+    const debug = this.window.webContents.debugger;
 
-      if (!debug.isAttached()) debug.attach("1.3");
-      debug.on("detach", () => { this.dead = true; this.invalidate("Browser debugger disconnected"); });
-      debug.on("message", (_event, method, params, sessionId) => {
-        if (method === "Target.attachedToTarget" && Value.Check(AttachedToTarget, params)) {
-          this.sessions.set(params.targetInfo.targetId, params.sessionId);
-          void Promise.all([this.send("Runtime.enable", {}, params.sessionId), this.send("Page.enable", {}, params.sessionId)]).catch(() => this.invalidate("Preview disconnected"));
+    if (!debug.isAttached()) debug.attach("1.3");
+
+    if (!this.listening) this.listen(debug);
+    await this.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await this.send("Page.enable"); await this.send("Runtime.enable");
+  }
+  private listen(debug: Debugger) {
+    this.listening = true;
+    debug.on("detach", () => { this.dead = true; this.invalidate("Browser debugger disconnected"); });
+
+    debug.on("message", (_event, method, params, sessionId) => {
+      if (method === "Target.attachedToTarget" && Value.Check(AttachedToTarget, params)) {
+        this.sessions.set(params.targetInfo.targetId, params.sessionId);
+        void Promise.all([this.send("Runtime.enable", {}, params.sessionId), this.send("Page.enable", {}, params.sessionId)]).catch(() => this.invalidate("Preview disconnected"));
+      }
+
+      if (method === "Runtime.executionContextCreated" && Value.Check(ContextCreated, params)) this.contexts.set(`${sessionId ?? ""}:${params.context.id}`, params.context.auxData?.frameId ?? "");
+
+      if (method === "Runtime.executionContextDestroyed" && Value.Check(ContextDestroyed, params)) this.contexts.delete(`${sessionId ?? ""}:${params.executionContextId}`);
+
+      if ((method === "Page.frameNavigated" || method === "Page.navigatedWithinDocument" || method === "Page.frameDetached" || method === "Page.frameStartedNavigating") && Value.Check(FrameEvent, params)) {
+        const id = params.frame?.id ?? params.frameId;
+
+        for (const [preview, target] of this.bound) if (target.frameId === id) {
+          if (method === "Page.navigatedWithinDocument" && params.url === target.url) continue;
+          this.bound.delete(preview); this.logs.delete(target.frameId); this.invalidate("Preview navigated or disconnected; hand off again after it is ready");
         }
+      }
 
-        if (method === "Runtime.executionContextCreated" && Value.Check(ContextCreated, params)) this.contexts.set(`${sessionId ?? ""}:${params.context.id}`, params.context.auxData?.frameId ?? "");
+      if (method === "Runtime.consoleAPICalled" && Value.Check(ConsoleCalled, params)) {
+        const values = (params.args ?? []).map(arg => {
+          if (Value.Check(ConsoleScalar, arg.value)) return String(arg.value);
 
-        if (method === "Runtime.executionContextDestroyed" && Value.Check(ContextDestroyed, params)) this.contexts.delete(`${sessionId ?? ""}:${params.executionContextId}`);
+          return arg.subtype === "error" && arg.description ? arg.description : `[${arg.type}]`;
+        });
 
-        if ((method === "Page.frameNavigated" || method === "Page.navigatedWithinDocument" || method === "Page.frameDetached" || method === "Page.frameStartedNavigating") && Value.Check(FrameEvent, params)) {
-          const id = params.frame?.id ?? params.frameId;
+        this.record(`${sessionId ?? ""}:${params.executionContextId}`, `${params.type}: ${values.join(" ")}`);
+      }
 
-          for (const [preview, target] of this.bound) if (target.frameId === id) {
-            if (method === "Page.navigatedWithinDocument" && params.url === target.url) continue;
-            this.bound.delete(preview); this.logs.delete(target.frameId); this.invalidate("Preview navigated or disconnected; hand off again after it is ready");
-          }
-        }
-
-        if (method === "Runtime.consoleAPICalled" && Value.Check(ConsoleCalled, params)) {
-          const values = (params.args ?? []).map(arg => Value.Check(ConsoleScalar, arg.value) ? String(arg.value) : `[${arg.type}]`);
-          this.record(`${sessionId ?? ""}:${params.executionContextId}`, `${params.type}: ${values.join(" ")}`);
-        }
-
-        if (method === "Runtime.exceptionThrown" && Value.Check(ExceptionThrown, params)) {
-          const data = params.exceptionDetails;
-          this.record(`${sessionId ?? ""}:${data.executionContextId}`, `page-error: ${data.text ?? "Uncaught exception"} ${data.exception?.description ?? ""}`);
-        }
-      });
-      await this.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-      await this.send("Page.enable"); await this.send("Runtime.enable");
-    })();
+      if (method === "Runtime.exceptionThrown" && Value.Check(ExceptionThrown, params)) {
+        const data = params.exceptionDetails;
+        this.record(`${sessionId ?? ""}:${data.executionContextId}`, `page-error: ${data.text ?? "Uncaught exception"} ${data.exception?.description ?? ""}`);
+      }
+    });
   }
   private record(context: string, text: string): void {
     const frameId = this.contexts.get(context);
@@ -128,19 +141,17 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
         const owner = await this.query(FrameOwner, "DOM.getFrameOwner", { frameId: child.frame.id });
         const { node } = await this.query(DescribedNode, "DOM.describeNode", { backendNodeId: owner.backendNodeId });
 
-        return node.nodeName === "IFRAME" ? { owner, attrs: node.attributes ?? [] } : null;
+        return node.nodeName === "IFRAME" ? node.attributes ?? [] : null;
       } catch { return null; }
     }));
 
     const found = new Set<PreviewId>();
 
     for (const [index, child] of children.entries()) {
-      const frame = child.frame;
-      const described = owners[index];
+      const frame = { ...child.frame, url: child.frame.url + (child.frame.urlFragment ?? "") };
+      const attrs = owners[index];
 
-      if (!described) continue;
-      const { owner, attrs } = described;
-
+      if (!attrs) continue;
       const attributes = new Map<string, string>();
 
       for (let i = 0; i < attrs.length; i += 2) attributes.set(attrs[i], attrs[i+1]);
@@ -156,7 +167,7 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
 
       if (!old || old.frameId !== frame.id || old.loaderId !== frame.loaderId || old.url !== frame.url) {
         if (old) this.invalidate("Current preview document changed");
-        this.bound.set(previewId, { workspaceId: this.workspaceId, previewId, documentId: randomUUID(), url: frame.url, frameId: frame.id, loaderId: frame.loaderId, backendNodeId: owner.backendNodeId, bootstrapUrl: attributes.get("src") ?? frame.url });
+        this.bound.set(previewId, { workspaceId: this.workspaceId, previewId, documentId: randomUUID(), url: frame.url, frameId: frame.id, loaderId: frame.loaderId, bootstrapUrl: attributes.get("src") ?? frame.url });
       }
     }
 
@@ -226,7 +237,6 @@ export class ElectronVisibleBrowser implements VisibleBrowserAdapter {
       const route = supportedRoute(request.route!, this.origin);
 
       if (!route) throw new Error("Unsupported origin, action or callback route");
-      signal.throwIfAborted();
       const destination = new URL(route, this.origin), bootstrap = new URL(target.bootstrapUrl, this.origin);
 
       for (const key of BRIDGE_PARAMS) { const value = bootstrap.searchParams.get(key);

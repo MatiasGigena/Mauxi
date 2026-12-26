@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { expect, it } from "vitest";
 import { inspectDomSource } from "../../src/infrastructure/project/dom-source";
+import { resolveWorkspaceSource } from "../../src/infrastructure/project/source-resolver";
 
 it("returns bounded static source candidates, not invented runtime provenance or escaping files", async () => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "mauxi-dom-source-"));
@@ -24,8 +25,27 @@ it("returns bounded static source candidates, not invented runtime provenance or
   } finally { await rm(temp, { recursive: true, force: true }); }
 });
 
+it("matches real JSX elements, not commented-out ones, whatever precedes the test ID", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-dom-source-"));
+  const signal = new AbortController().signal;
+  const find = () => inspectDomSource(root, "button", "save", signal);
+
+  try {
+    await writeFile(path.join(root, "A.tsx"), `export const A = () => <main>
+  {/* <button data-testid="save">old</button> */}
+  <button onClick={() => 1} data-testid="save">Save</button>
+</main>;`);
+    expect(await find()).toMatchObject({ status: "static-match", filePath: "A.tsx", lineNumber: 3 });
+    await writeFile(path.join(root, "helpers.ts"), `export const selector = <T>(id: T) => '<button data-testid="save">';`);
+    expect(await find()).toMatchObject({ status: "static-match", filePath: "A.tsx" });
+    await writeFile(path.join(root, "B.tsx"), 'export const B = () => <button onClick={() => 1} data-testid="save" />;');
+    expect(await find()).toMatchObject({ status: "unverified" });
+    await writeFile(path.join(root, "B.tsx"), 'export const B = () => <button data-testid="save">unfinished');
+    expect(await find()).toMatchObject({ status: "unverified" });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 it("maps nested JSX within its anchor, never a nearby sibling, comment or string", async () => {
-  const { resolveWorkspaceSource } = await import("../../src/infrastructure/project/source-resolver");
   const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-jsx-source-"));
 
   try {

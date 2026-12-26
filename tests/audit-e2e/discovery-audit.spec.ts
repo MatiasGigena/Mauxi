@@ -1,16 +1,14 @@
 import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { build } from "esbuild";
-import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
 import type { RouteDiscovery } from "../../src/application/audit-contract";
 import type { DiscoveryRequest } from "../../src/infrastructure/audit/route-discovery";
+import { listen } from "../helpers/listen";
 
 declare global { var auditDiscovery: (request: DiscoveryRequest) => Promise<RouteDiscovery>; }
 
-test("plain page links remain discoverable when the same route also has a download link", async ({}, testInfo) => {
+test("plain and SVG page links are discovered, even when the same route also has a download link", async ({}, testInfo) => {
   const requests: string[] = [];
 
   const server = createServer((request, response) => {
@@ -20,14 +18,12 @@ test("plain page links remain discoverable when the same route also has a downlo
 
     if (route === "/download-first") response.end('<a download href="/guide.html">Save guide</a><a href="/guide.html">Read guide</a><a download href="/offline.html">Offline only</a>');
     else if (route === "/plain-first") response.end('<a href="/guide.html">Read guide</a><a download href="/guide.html">Save guide</a><a download href="/offline.html">Offline only</a>');
+    else if (route === "/svg-link") response.end('<a href="/chapter.html">Chapter</a><svg><a href="/offline-map.html"><text y="20">Map</text></a></svg>');
     else if (route === "/guide.html") response.end('<h1>Guide</h1><a href="/chapter.html">Chapter</a>');
     else response.end("<h1>Chapter</h1>");
   });
 
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const address = Value.Parse(Type.Object({ port: Type.Integer() }), server.address());
-  const origin = `http://127.0.0.1:${address.port}`;
+  const origin = `http://127.0.0.1:${await listen(server)}`;
   const entry = testInfo.outputPath("discovery.mjs");
   let application: ElectronApplication | undefined;
 
@@ -47,7 +43,7 @@ test("plain page links remain discoverable when the same route also has a downlo
     const results: RouteDiscovery[] = [];
 
     for (const route of ["/download-first", "/plain-first"]) {
-      results.push(await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: origin + route, route, origin, depth: 2 }));
+      results.push(await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: origin + route, origin, depth: 2 }));
     }
 
     await writeFile(testInfo.outputPath("discovery.json"), JSON.stringify({ requests, results }, null, 2));
@@ -58,6 +54,8 @@ test("plain page links remain discoverable when the same route also has a downlo
     }
 
     expect(requests).not.toContain("/offline.html");
+    const svg = await application.evaluate((_electron, request) => globalThis.auditDiscovery(request), { url: `${origin}/svg-link`, origin, depth: 1 });
+    expect(svg).toMatchObject({ truncated: false, routes: [{ route: "/svg-link" }, { route: "/chapter.html" }, { route: "/offline-map.html" }] });
   } finally {
     await application?.close();
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

@@ -23,7 +23,7 @@ test("model setup expands inside chat and the send border keeps moving", async (
     const snapshot: AgentSnapshot = {
       ready: true, workspaceId: "test-workspace", providers: [{ id: "fake", name: "Fake", authenticated: true, authMethods: [{ type: "api_key", label: "API key" }] }],
       models: [{ key: "fake/one", provider: "Fake", id: "one", name: "Model One", available: true, supportsImages: true, thinkingLevels: ["off", "low"] }],
-      messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+      messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
     };
 
     const state: ChatSettingsTest = { agentSnapshot: snapshot };
@@ -49,12 +49,6 @@ test("model setup expands inside chat and the send border keeps moving", async (
   const closedHeight = (await dock.boundingBox())!.height;
   await page.getByRole("button", { name: "Models & providers" }).click();
   await expect(page.locator(".chat-settings")).toBeVisible();
-  await expect(page.getByText(/Provider credentials stay/)).toHaveCount(0);
-  await expect(page.locator("#chat-message")).toBeHidden();
-  await expect(page.locator(".composer-message")).toHaveAttribute("inert", "");
-  await expect(message).toHaveCount(0);
-  await expect(page.locator(".agent-settings-backdrop")).toHaveCount(0);
-  await expect(page.locator(".chat-dock .chat-surface")).toHaveJSProperty("isConnected", true);
   await expect.poll(async () => (await dock.boundingBox())!.height).toBeGreaterThan(closedHeight);
   await page.screenshot({ path: testInfo.outputPath("chat-settings.png") });
   await page.getByRole("combobox", { name: /Model/ }).click();

@@ -1,9 +1,9 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
 
-const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
+export const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
 const nullableText = (limit: number) => Type.Union([Type.Null(), text(limit)]);
-const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
+export const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
 
 export const RectSchema = Type.Object({ x: finite, y: finite, width: finite, height: finite });
 
@@ -19,7 +19,6 @@ export const AuditElementSchema = Type.Object({
 });
 
 const ScrollerSchema = Type.Object({
-  overflowX: text(16),
   intentional: Type.Boolean(),
   signals: Type.Array(text(64), { maxItems: 12 }),
   keyboard: Type.Boolean(),
@@ -40,23 +39,18 @@ const PageIssueSchema = Type.Object({
 /** The page measurement lists at most this many issues; a full list may have dropped more. */
 export const PAGE_ISSUE_LIMIT = 160;
 
-export const PageMeasurementSchema = Type.Object({
-  url: text(4_096),
-  viewport: Type.Object({ width: finite, height: finite }),
+const PageMeasurementSchema = Type.Object({
   documentHeight: finite,
   pageOverflowPx: finite,
   pageClipsX: Type.Boolean(),
   viewportMeta: Type.Object({ present: Type.Boolean(), content: text(512), deviceWidth: Type.Boolean(), zoomBlocked: Type.Boolean() }),
   issues: Type.Array(PageIssueSchema, { maxItems: PAGE_ISSUE_LIMIT }),
-  visited: Type.Integer({ minimum: 0, maximum: 1_000_000 }),
   truncated: Type.Boolean(),
   /** Elements for MeasureOptions.targets, in order; null when a selector no longer matches. */
   targets: Type.Optional(Type.Array(Type.Union([Type.Null(), AuditElementSchema]), { maxItems: 200 })),
 });
 
 export type AuditRect = Static<typeof RectSchema>;
-
-export type AuditSourceHint = Static<typeof SourceHintSchema>;
 
 export type AuditElement = Static<typeof AuditElementSchema>;
 
@@ -118,28 +112,23 @@ export function sweepWidths(): number[] {
   return [...widths, 1600, 1920];
 }
 
-export type FindingKind =
-  | "page-overflow"
-  | "clipped-by-page"
-  | "scroller-review"
-  | "scroller-a11y"
-  | "content-clipped"
-  | "text-truncated"
-  | "text-spacing-clipped"
-  | "target-size"
-  | "sticky-obstruction"
-  | "zoom-blocked"
-  | "viewport-meta"
-  | "focus-obscured"
-  | "focus-not-visible"
-  | "disclosure-overflow"
-  | "hover-content"
-  | "axe";
+const FindingKindSchema = Type.Union([
+  Type.Literal("page-overflow"), Type.Literal("clipped-by-page"), Type.Literal("scroller-review"), Type.Literal("scroller-a11y"), Type.Literal("content-clipped"), Type.Literal("text-truncated"),
+  Type.Literal("text-spacing-clipped"), Type.Literal("target-size"), Type.Literal("sticky-obstruction"), Type.Literal("zoom-blocked"), Type.Literal("viewport-meta"),
+  Type.Literal("focus-obscured"), Type.Literal("focus-not-visible"), Type.Literal("disclosure-overflow"), Type.Literal("hover-content"),
+  Type.Literal("axe"),
+]);
 
-export type FindingSeverity = "serious" | "moderate" | "minor";
+export type FindingKind = Static<typeof FindingKindSchema>;
+
+const FindingSeveritySchema = Type.Union([Type.Literal("serious"), Type.Literal("moderate"), Type.Literal("minor")]);
+
+export type FindingSeverity = Static<typeof FindingSeveritySchema>;
+
+const FindingClassificationSchema = Type.Union([Type.Literal("bug"), Type.Literal("review"), Type.Literal("intentional")]);
 
 /** bug: fix it; review: likely a bug, a person decides; intentional: deliberate pattern with an accessibility gap. */
-export type FindingClassification = "bug" | "review" | "intentional";
+export type FindingClassification = Static<typeof FindingClassificationSchema>;
 
 export interface FindingCriterion { id: string; name: string }
 
@@ -184,16 +173,15 @@ export interface AuditSnapshot {
 export interface AuditReport {
   url: string;
   route: string;
-  startedAt: string;
   durationMs: number;
   widthsScanned: number;
-  profiles: Array<AuditProfile & { issueCount: number }>;
+  profiles: AuditProfile[];
   snapshots: AuditSnapshot[];
   findings: AuditFinding[];
   scrollers: AuditScroller[];
   resolved: AuditFinding[];
   /** Previous findings no longer reported whose check did not run completely this time (layout scan truncated, axe failed or cut off, interaction pass skipped or stopped). */
-  unverified?: AuditFinding[];
+  unverified: AuditFinding[];
   summary: { bug: number; review: number; intentional: number; serious: number; moderate: number; minor: number };
   /** Keyboard focus, disclosure and hover checks; absent when the pass did not run. */
   interactions?: AuditInteractionSummary;
@@ -208,46 +196,26 @@ export interface AuditInteractionSummary { durationMs: number; profiles: string[
 /** profile: the profile being measured. snapshot: a profile's board, sent once as soon as it is captured, ahead of the report. */
 export interface AuditProgress { phase: "loading" | "sweep" | "profiles" | "interactions" | "done"; done: number; total: number; width?: number; profile?: string; snapshot?: AuditSnapshot; site?: AuditSiteStep }
 
-/** Where a site audit is: the zero-based page index of the batch and its route. */
-export interface AuditSiteStep { index: number; total: number; route: string }
-
-export interface AuditRunRequest { workspaceId?: string; route: string }
+/** Where a site audit is: the zero-based page index of the batch. */
+export interface AuditSiteStep { index: number; total: number }
 
 /** The compact form attached to agent requests: no images or marker geometry. */
-export interface AuditFindingContext {
-  id: string;
-  kind: FindingKind;
-  title: string;
-  detail: string;
-  fixHint: string;
-  criterion: string | null;
-  severity: FindingSeverity;
-  classification: FindingClassification;
-  ranges: Array<[number, number]>;
-  worstWidth: number;
-  route: string;
-  element: { selector: string; tag: string; label: string; testId: string | null; source: AuditSourceHint | null } | null;
-}
-
 const FindingContextSchema = Type.Object({
   id: text(128),
-  kind: Type.Union([
-    Type.Literal("page-overflow"), Type.Literal("clipped-by-page"), Type.Literal("scroller-review"), Type.Literal("scroller-a11y"), Type.Literal("content-clipped"), Type.Literal("text-truncated"),
-    Type.Literal("text-spacing-clipped"), Type.Literal("target-size"), Type.Literal("sticky-obstruction"), Type.Literal("zoom-blocked"), Type.Literal("viewport-meta"),
-    Type.Literal("focus-obscured"), Type.Literal("focus-not-visible"), Type.Literal("disclosure-overflow"), Type.Literal("hover-content"),
-    Type.Literal("axe"),
-  ]),
+  kind: FindingKindSchema,
   title: text(512),
   detail: text(2_048),
   fixHint: text(2_048),
   criterion: nullableText(128),
-  severity: Type.Union([Type.Literal("serious"), Type.Literal("moderate"), Type.Literal("minor")]),
-  classification: Type.Union([Type.Literal("bug"), Type.Literal("review"), Type.Literal("intentional")]),
+  severity: FindingSeveritySchema,
+  classification: FindingClassificationSchema,
   ranges: Type.Array(Type.Tuple([finite, finite]), { maxItems: 64 }),
   worstWidth: finite,
   route: text(4_096),
   element: Type.Union([Type.Null(), Type.Object({ selector: text(1_024), tag: text(64), label: text(160), testId: nullableText(512), source: Type.Union([Type.Null(), SourceHintSchema]) })]),
 });
+
+export type AuditFindingContext = Static<typeof FindingContextSchema>;
 
 export const FindingContextListSchema = Type.Array(FindingContextSchema, { maxItems: 12 });
 
@@ -265,10 +233,9 @@ export function formatRanges(ranges: Array<[number, number]>): string {
   return ranges.map(([from, to]) => from === to ? `${from}px` : to >= 1920 ? `${from}px+` : `${from}–${to}px`).join(", ");
 }
 
-export const PageLinksSchema = Type.Object({
-  url: text(4_096),
+const PageLinksSchema = Type.Object({
   links: Type.Array(Type.Object({ href: text(4_096), download: Type.Boolean() }), { maxItems: 400 }),
-  total: Type.Integer({ minimum: 0, maximum: 10_000_000 }),
+  truncated: Type.Boolean(),
 });
 
 export type PageLinks = Static<typeof PageLinksSchema>;
@@ -279,19 +246,17 @@ export function isPageLinks(value: unknown): value is PageLinks {
 
 export interface DiscoveredRoute { route: string; depth: number; from: string | null }
 
-export interface ExcludedRoute { route: string; reason: string }
+interface ExcludedRoute { route: string; reason: string }
 
 export interface RouteDiscovery {
   start: string;
   routes: DiscoveredRoute[];
   /** Same-origin links that were left out, with the reason. */
   excluded: ExcludedRoute[];
-  external: number;
-  pagesVisited: number;
   truncated: boolean;
 }
 
-export type AuditSitePageStatus = "pending" | "running" | "done" | "failed" | "skipped";
+type AuditSitePageStatus = "pending" | "running" | "done" | "failed" | "skipped";
 
 export interface AuditSitePage {
   route: string;
@@ -300,11 +265,10 @@ export interface AuditSitePage {
   /** Width ranges of the page's bugs, unmerged. */
   bugRanges: Array<[number, number]>;
   resolved: number;
-  durationMs: number;
   error?: string;
 }
 
-export interface AuditSiteReport { id: string; startedAt: string; durationMs: number; state: "running" | "done" | "cancelled"; pages: AuditSitePage[] }
+export interface AuditSiteReport { state: "running" | "done" | "cancelled"; pages: AuditSitePage[] }
 
 /** Which workspace an audit request targets: the active one, or a proof fixture. */
 export interface AuditScope { workspaceId?: string; fixture?: "vite" | "next" | "next-turbopack" }

@@ -1,4 +1,4 @@
-.workspace { --audit-panel-width: 24rem; }
+.workspace :is(.width-scope, .audit-launcher, .audit-run, .audit-site, .audit-empty button, .finding-actions button, .finding-seen button, .finding-marker, .snapshot-offer button, .snapshot-crop button, .peek-bar button, .site-cancel, .site-back, .site-page-open, .site-add button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Findings panel */
 /* Solid, not frosted: a backdrop blur is redrawn in software on every canvas change on machines without a GPU, which slowed the audit itself. */
@@ -6,7 +6,7 @@
 .audit-panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: 1.25rem 1rem 1rem 1.25rem; }
 .audit-panel-header h2 { margin: 0; font-size: .9375rem; font-weight: 600; line-height: 1.3; }
 .audit-panel-header p { margin: .3rem 0 0; color: var(--text-muted); font-size: .75rem; line-height: 1.4; }
-.audit-panel-header code { display: block; color: var(--text-2); font-size: .71875rem; font-weight: 500; }
+.audit-panel-header code { display: block; }
 .audit-panel code { font: 500 .6875rem/1.4 ui-monospace, "SFMono-Regular", Menlo, monospace; color: var(--text-2); overflow-wrap: anywhere; }
 .audit-panel-actions { display: flex; flex: none; align-items: center; gap: .25rem; }
 .workspace .audit-close { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border-radius: 999px; background: transparent; color: var(--text-muted); }
@@ -15,13 +15,11 @@
 .workspace .audit-launcher { display: inline-flex; flex: none; align-items: center; gap: .4rem; min-height: 3rem; margin-left: auto; padding: .375rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); box-shadow: var(--floating-shadow); font-size: .75rem; font-weight: 500; pointer-events: auto; }
 @media (max-width: 640px) { .workspace .audit-launcher { padding-inline: .85rem; } .audit-launcher-label { display: none; } }
 .workspace .audit-launcher svg { color: var(--accent-text); }
-.workspace .audit-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .audit-launcher-count { min-width: 1.25rem; padding: 0 .35rem; border-radius: 999px; background: var(--severity-serious); color: var(--on-severity); font-size: .625rem; line-height: 1.25rem; text-align: center; }
 .workspace .audit-run { display: inline-flex; flex: none; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .8rem; border-radius: 999px; background: var(--inverse-bg); color: var(--inverse-fg); font-size: .75rem; font-weight: 500; transition: transform 140ms cubic-bezier(.23,1,.32,1), background-color 120ms ease; }
 /* After a run the next step is a finding, so Re-run steps back to plain text beside Audit site. */
 .workspace :is(.audit-site, .audit-run[data-quiet]) { min-height: 2rem; padding: .35rem .6rem; border-radius: 999px; background: transparent; color: var(--text-2); font-size: .75rem; font-weight: 500; }
 .workspace .audit-run[data-running] { background: var(--surface-3); color: var(--text-2); }
-.workspace .audit-run:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .audit-run:hover:not(:disabled) { transform: translateY(-1px); background: var(--inverse-hover); } .workspace .audit-run[data-running]:hover { background: var(--border); } .workspace :is(.audit-site, .audit-run[data-quiet]):hover:not(:disabled) { transform: none; background: var(--surface-3); color: var(--text); } }
 
 .audit-progress { margin: 0 1.25rem 1rem; }
@@ -37,7 +35,6 @@
 .audit-empty { padding: 0 1.25rem 1.25rem; color: var(--text-3); font-size: .8125rem; }
 .audit-empty p { margin: 0 0 1rem; line-height: 1.6; }
 .workspace .audit-empty button { min-height: 2rem; padding: .35rem .8rem; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font-size: .75rem; }
-.workspace .audit-empty button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Findings */
 .audit-findings { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .5rem .75rem 1.5rem; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
@@ -51,15 +48,15 @@
 .finding-group ul { margin: 0; padding: 0 .5rem; list-style: none; }
 .finding-group li { display: flex; flex-direction: column; gap: .2rem; padding: .55rem 0; border-top: 1px solid var(--border-subtle); color: var(--text-2); font-size: .75rem; line-height: 1.45; }
 .finding-group li > span { color: var(--text-faint); }
-.resolved-group li { flex-direction: row; align-items: center; gap: .5rem; color: var(--audit-resolved); }
+.resolved-group li { flex-direction: row; align-items: center; gap: .5rem; color: var(--audit-resolved); cursor: default; }
 .resolved-group li span { color: var(--text-2); }
 .resolved-group .finding-group-title { color: var(--audit-resolved); }
-.unverified-group li { flex-direction: row; align-items: center; color: var(--text-2); }
 
+[data-severity=serious] { --severity: var(--severity-serious); }
+[data-severity=moderate] { --severity: var(--severity-moderate); }
+[data-severity=minor] { --severity: var(--severity-minor); }
 /* A finding is a quiet, monochrome row until it is opened; the open one is the only card on the list and the only one in colour. */
-.finding-card { --severity: var(--severity-serious); --soft: var(--serious-soft); position: relative; margin: .0625rem 0; padding: .625rem .625rem .6875rem; border-radius: .875rem; scroll-margin: .5rem; transition: background-color 120ms ease, box-shadow 160ms ease; }
-.finding-card[data-severity=moderate] { --severity: var(--severity-moderate); --soft: var(--moderate-soft); }
-.finding-card[data-severity=minor] { --severity: var(--severity-minor); --soft: var(--minor-soft); }
+.finding-card { position: relative; margin: .0625rem 0; padding: .625rem .625rem .6875rem; border-radius: .875rem; scroll-margin: .5rem; transition: background-color 120ms ease, box-shadow 160ms ease; }
 .finding-card[data-selected] { margin-block: .5rem; padding: .875rem; background: var(--surface-2); box-shadow: inset 0 1px 0 var(--edge), var(--shadow-1); }
 @media (hover: hover) and (pointer: fine) { .finding-card:hover:not([data-selected]) { background: color-mix(in srgb, var(--surface-2) 70%, transparent); } }
 .workspace .finding-summary { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr) auto; column-gap: .625rem; align-items: start; width: 100%; padding: 0; background: transparent; text-align: left; }
@@ -96,7 +93,6 @@
 .workspace .finding-actions .finding-fix-action { border-color: var(--inverse-bg); background: var(--inverse-bg); color: var(--inverse-fg); }
 .workspace .finding-actions .finding-fix-action:disabled { border-color: var(--border); background: var(--surface-3); color: var(--text-muted); cursor: default; }
 .workspace .finding-actions :is(.finding-ignore, .finding-help) { padding-inline: .375rem; border-color: transparent; color: var(--text-muted); }
-.workspace .finding-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .finding-actions button:hover:not(:disabled):not(.finding-fix-action) { border-color: var(--border-contrast); color: var(--text); } .workspace .finding-actions :is(.finding-ignore, .finding-help):hover:not(:disabled) { border-color: transparent; } .workspace .finding-actions .finding-fix-action:hover:not(:disabled) { transform: translateY(-1px); background: var(--inverse-hover); } }
 .audit-clean { display: flex; align-items: center; gap: .5rem; margin: 1.25rem .5rem; color: var(--audit-resolved); font-size: .8125rem; }
 
@@ -114,9 +110,8 @@
 .sheet-lane-label [data-part=range] { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--text-muted); font-variant-numeric: tabular-nums; text-overflow: clip; }
 .lane-rule { flex: 1 0 0; height: 1px; margin-left: 2px; background: linear-gradient(90deg, var(--border-strong), var(--border) 3rem); }
 
-:is(.snapshot-board, .stage-tile) { border-radius: 0; box-shadow: none; transition: opacity 160ms ease-out; }
+:is(.snapshot-board, .stage-tile) { border-radius: 0; transition: opacity 160ms ease-out; }
 .workspace :is(.snapshot-board, .stage-tile) .snapshot-header { align-items: center; gap: .375rem; padding: 0 1px 6px; border: 0; border-radius: 0; background: transparent; cursor: default; }
-.snapshot-surface { border-radius: 8px; }
 .snapshot-surface::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 1px solid var(--tile-edge); border-radius: inherit; pointer-events: none; transition: border-color 120ms ease; }
 @media (hover: hover) and (pointer: fine) { :is(.snapshot-board, .stage-tile):not([data-state]):hover .snapshot-surface::after { border-color: var(--text-muted); } }
 .snapshot-title { display: flex; align-items: baseline; gap: .35rem; min-width: 0; overflow: hidden; }
@@ -131,12 +126,11 @@
 .resolved-marker::before { content: "✓"; position: absolute; top: -2px; left: -2px; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: 4px 0 4px 0; background: var(--audit-resolved); color: var(--on-severity); box-shadow: 0 0 0 1.5px rgb(14 15 18 / .85); font-size: .625rem; font-weight: 700; }
 .resolved-marker[data-spotlit] { border-style: solid; border-width: 2px; background: color-mix(in srgb, var(--audit-resolved) 16%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--audit-resolved) 25%, transparent); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .resolved-marker:not([data-spotlit]) { opacity: .2; }
-.resolved-group li { cursor: default; }
 /*
  * The snapshots offer: the canvas opens on the two live previews, and once the entry audit is done this card says the
  * snapshots are ready. Seen once per opened project, so it may carry a little delight: it waits a beat after the report
  * so the panel settles first, then drops in from under the top bar (origin there) with a short blur, and its thumbnails
- * fan out behind it. It leaves faster than it came (asymmetric), and reduced motion keeps only the fades.
+ * fan out behind it. It leaves faster than it came (asymmetric).
  */
 /* height: Workspace.tsx OFFER_SLOT; the fit keeps this much room for it between the top bar and the previews. */
 .snapshot-offer { --offer-ease: cubic-bezier(.23,1,.32,1); position: absolute; z-index: 20; top: var(--below-bar); left: var(--column-centre); display: flex; align-items: center; gap: .75rem; box-sizing: border-box; height: 3.125rem; max-width: calc(100% - var(--column-left) - var(--column-right)); padding: .375rem .375rem .375rem .5rem; border: 1px solid var(--border); border-radius: 1.125rem; background: var(--surface); box-shadow: inset 0 1px 0 var(--edge), var(--floating-shadow); color: var(--text-2); font-size: .75rem; white-space: nowrap; transform: translateX(-50%); transform-origin: 50% 0; user-select: none; -webkit-user-select: none; animation: offer-in 360ms var(--offer-ease) 420ms both; }
@@ -158,7 +152,6 @@
 .workspace .snapshot-offer-dismiss { justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: .75rem; background: transparent; color: var(--text-muted); }
 .workspace .snapshot-offer button:active:not(:disabled) { box-shadow: none; transform: scale(.97); }
 .workspace .snapshot-offer-show:active:not(:disabled) { background: var(--inverse-hover); }
-.workspace .snapshot-offer button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
   .workspace .snapshot-offer-show:hover:not(:disabled) { background: var(--inverse-hover); }
   .workspace .snapshot-offer-show:hover:not(:disabled) svg { transform: translateX(2px); }
@@ -168,7 +161,7 @@
 
 /*
  * The snapshots arrive: the sheet rises into place while the camera pulls back, and its tiles follow in profile order,
- * 24 ms apart (capped so the last starts within half a second). Transform and opacity only; reduced motion fades.
+ * 24 ms apart (capped so the last starts within half a second). Transform and opacity only.
  */
 .canvas[data-sheet-entering] :is(.audit-sheet, .stage-grid-title, .audit-stage, .sheet-lane-label) { animation: sheet-rise 420ms cubic-bezier(.23,1,.32,1) both; }
 .canvas[data-sheet-entering] .sheet-lane-label { animation-delay: 120ms; }
@@ -183,40 +176,34 @@
 .peek-bar strong { color: var(--text); font-weight: 600; }
 .workspace .peek-bar button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2rem; padding: .25rem .7rem; border-radius: 999px; background: var(--inverse-bg); color: var(--inverse-fg); font-size: .75rem; }
 .workspace .peek-bar button:hover:not(:disabled) { background: var(--inverse-hover); }
-.workspace .peek-bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .peek-bar kbd { padding: 0 .3rem; border-radius: .3rem; background: color-mix(in srgb, var(--inverse-fg) 12%, transparent); font: 600 .625rem/1.4 ui-monospace, "SFMono-Regular", Menlo, monospace; }
 .snapshot-title strong { display: flex; flex: none; align-items: baseline; gap: .375rem; min-width: 0; max-width: 100%; overflow: hidden; color: var(--text-2); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .snapshot-width { flex: none; font: inherit; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
 .snapshot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.snapshot-tag { display: none; flex: none; padding: 0 .3rem; border-radius: .3rem; background: var(--surface-3); color: var(--text-2); font-size: .625rem; font-weight: 600; }
+.snapshot-tag { display: none; flex: none; }
 .snapshot-note { margin-left: .5rem; }
 .snapshot-detail { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-:is(.snapshot-board, .stage-tile) .snapshot-count { flex: none; margin-left: auto; }
 /* How many findings a viewport has: a neutral count, or a green check when it is clean. */
-.snapshot-count { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .25rem; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.snapshot-count { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .25rem; margin-left: auto; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 10px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .snapshot-count-unit { color: var(--text-muted); font-weight: 500; }
 .snapshot-count[data-clean] { padding: 0 6px 0 4px; background: var(--ok-bg); color: var(--audit-resolved); }
 .snapshot-count[data-clean] .snapshot-count-unit { color: inherit; }
-.snapshot-surface { position: relative; overflow: hidden; background: var(--surface-2); }
+.snapshot-surface { position: relative; overflow: hidden; border-radius: 8px; background: var(--surface-2); }
 .snapshot-surface img { display: block; user-select: none; }
 .snapshot-fold { position: absolute; left: 0; right: 0; border-top: 1px dashed rgb(24 27 34 / .5); box-shadow: 0 -1px 0 rgb(255 255 255 / .35); pointer-events: none; }
 .snapshot-fold span { position: absolute; right: 6px; top: 4px; padding: 1px 5px; border-radius: 4px; background: rgb(24 27 34 / .72); color: #fff; font-size: 9px; font-weight: 500; line-height: 1.4; }
-:is(.snapshot-board, .stage-tile) .snapshot-state { margin-left: auto; }
-.snapshot-state { display: inline-flex; flex: none; align-items: center; gap: .3rem; height: 18px; padding: 0 7px; border-radius: 999px; background: transparent; color: var(--text-faint); font-size: 10px; font-weight: 500; line-height: 1; }
+.snapshot-state { display: inline-flex; flex: none; align-items: center; gap: .3rem; margin-left: auto; height: 18px; padding: 0 7px; border-radius: 999px; background: transparent; color: var(--text-faint); font-size: 10px; font-weight: 500; line-height: 1; }
 .snapshot-state[data-state=measuring] { background: color-mix(in srgb, var(--audit-teal) 12%, var(--surface)); color: var(--audit-teal); }
 .snapshot-state[data-state=captured] { padding: 0 2px; color: var(--audit-resolved); }
 .snapshot-placeholder { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background-color: var(--surface); background-image: radial-gradient(var(--border-strong) 1px, transparent 1px); background-size: 14px 14px; background-position: 6px 6px; }
 .snapshot-placeholder span { padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--text-muted); font-size: .6875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-:is(.snapshot-board, .stage-tile)[data-state=queued] { box-shadow: none; }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-surface { box-shadow: 0 0 0 2px color-mix(in srgb, var(--audit-teal) 55%, transparent); }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder { background-color: color-mix(in srgb, var(--audit-teal) 5%, var(--surface-2)); }
 :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder::after { content: ""; position: absolute; inset: 0 0 auto; height: 30%; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--audit-teal) 16%, transparent) 75%, color-mix(in srgb, var(--audit-teal) 60%, transparent)); animation: matrix-scan 1.6s cubic-bezier(.45,0,.55,1) infinite; }
 :is(.snapshot-board, .stage-tile)[data-state=captured] img { animation: snapshot-in 420ms cubic-bezier(.23,1,.32,1); }
 @keyframes matrix-scan { from { transform: translateY(-100%); } to { transform: translateY(334%); } }
 @keyframes snapshot-in { from { opacity: 0; filter: saturate(0); } }
-.workspace .finding-marker { --severity: var(--severity-serious); position: absolute; padding: 0; border: 1.5px solid var(--ink-mid); border-radius: 5px; background: transparent; box-shadow: none; transition: opacity 160ms ease-out, border-color 160ms ease-out; }
-.workspace .finding-marker[data-severity=moderate] { --severity: var(--severity-moderate); }
-.workspace .finding-marker[data-severity=minor] { --severity: var(--severity-minor); }
+.workspace .finding-marker { position: absolute; padding: 0; border: 1.5px solid var(--ink-mid); border-radius: 5px; background: transparent; box-shadow: none; transition: opacity 160ms ease-out, border-color 160ms ease-out; }
 .workspace .finding-marker[data-classification=intentional] { border-style: dashed; }
 .workspace .finding-marker:is([data-selected], [data-spotlit]) { border: 2px solid var(--severity); background: color-mix(in srgb, var(--severity) 18%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--severity) 25%, transparent); z-index: 1; }
 .workspace .finding-marker span { position: absolute; top: -2px; left: -2px; display: grid; place-items: center; min-width: 1.125rem; height: 1.125rem; padding: 0 .25rem; border-radius: 5px 0 5px 0; background: var(--pin-bg); color: var(--pin-fg); box-shadow: 0 0 0 1.5px rgb(14 15 18 / .85); font-size: .625rem; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color 160ms ease-out; }
@@ -227,11 +214,8 @@
 :is(.snapshot-board, .stage-tile)[data-spotlight=lit] .snapshot-surface { box-shadow: 0 0 0 2px var(--accent-text); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .finding-marker:not([data-spotlit]) { opacity: .2; }
 .snapshot-rail { position: absolute; top: 0; right: 0; bottom: 0; display: none; width: 4px; background: rgb(14 15 18 / .55); pointer-events: none; }
-.snapshot-rail span { --severity: var(--severity-serious); position: absolute; right: 0; width: 4px; height: 3px; margin-top: -1px; background: var(--ink-mid); }
-.snapshot-rail span[data-spotlit] { background: var(--severity); }
-.snapshot-rail span[data-severity=moderate] { --severity: var(--severity-moderate); }
-.snapshot-rail span[data-severity=minor] { --severity: var(--severity-minor); }
-.snapshot-rail span[data-spotlit] { width: 8px; height: 5px; margin-top: -2px; box-shadow: 0 0 0 1px rgb(14 15 18 / .85); }
+.snapshot-rail span { position: absolute; right: 0; width: 4px; height: 3px; margin-top: -1px; background: var(--ink-mid); }
+.snapshot-rail span[data-spotlit] { width: 8px; height: 5px; margin-top: -2px; background: var(--severity); box-shadow: 0 0 0 1px rgb(14 15 18 / .85); }
 :is(.snapshot-board, .stage-tile)[data-spotlight] .snapshot-rail span:not([data-spotlit]) { opacity: .3; }
 .workspace .finding-marker[data-grouped] span { opacity: 0; }
 .workspace .finding-marker[data-group] span { white-space: nowrap; }
@@ -239,31 +223,24 @@
 .snapshot-crop { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; pointer-events: none; }
 /* A short fade into the sheet says the page goes on, without dimming what the tile shows. */
 .snapshot-crop:not([data-open])::before { content: ""; position: absolute; inset: auto 0 0; height: 22px; background: linear-gradient(transparent, color-mix(in srgb, var(--sheet-bg) 88%, transparent)); }
-.snapshot-crop button { position: relative; }
-.workspace .snapshot-crop button { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; padding: .15rem .6rem .15rem .45rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 10px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-1); pointer-events: auto; transition: opacity 120ms ease, border-color 120ms ease; }
+.workspace .snapshot-crop button { position: relative; display: inline-flex; align-items: center; gap: .25rem; min-height: 1.5rem; padding: .15rem .6rem .15rem .45rem; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 10px; font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-1); pointer-events: auto; transition: opacity 120ms ease, border-color 120ms ease; }
 /* "Full page" waits for the pointer; a count of markers hidden below the crop is always shown. */
 @media (hover: hover) and (pointer: fine) { :is(.snapshot-board, .stage-tile):not(:hover):not(:focus-within) .snapshot-crop:not([data-below], [data-open]) button { opacity: 0; } }
-.workspace .snapshot-crop button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .snapshot-crop button:hover { border-color: var(--text-muted); } }
 .finding-seen { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .25rem; }
 .finding-seen > span { margin-right: .25rem; color: var(--text-muted); font-size: .6875rem; }
 .workspace .finding-seen button { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; line-height: 1; min-height: 1.625rem; padding: .15rem .5rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--surface); color: var(--text-2); font-size: .625rem; }
 .workspace .finding-seen button code { color: var(--text); font-size: .625rem; font-weight: 600; line-height: 1; }
-.workspace .finding-seen button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .finding-seen button:hover { border-color: var(--border-strong); color: var(--text); } }
-.workspace .finding-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Attached findings in chat */
 .finding-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
-.finding-chip { --severity: var(--severity-serious); display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); height: 28px; padding: 0 3px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: 11px; font-weight: 500; }
-.finding-chip[data-severity=moderate] { --severity: var(--severity-moderate); }
-.finding-chip[data-severity=minor] { --severity: var(--severity-minor); }
+.finding-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(280px, 100%); height: 28px; padding: 0 3px 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-2); font-size: 11px; font-weight: 500; }
 .finding-chip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--severity); }
 .finding-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace .finding-chip button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 4px; background: transparent; color: var(--text-faint); }
 
 /* Site audit: setup, summary and the bar above an opened page */
-.workspace .audit-site:focus-visible, .workspace .site-cancel:focus-visible, .workspace .site-back:focus-visible, .workspace .site-page-open:focus-visible, .workspace .site-add button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .workspace .site-cancel:hover, .workspace .site-add button:hover:not(:disabled) { border-color: var(--border-strong); } }
 .site-setup, .site-summary { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1.25rem 1.25rem; color: var(--text-2); font-size: .75rem; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 .site-summary { padding: 0 .75rem 1.25rem; }
@@ -310,14 +287,8 @@
   .workspace[data-audit-panel] .topbar, .workspace[data-audit-panel] .canvas-surface > .chat-dock { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spin { animation-duration: 2.4s; } .finding-chevron, .finding-body, .audit-progress-bar span, :is(.snapshot-board, .stage-tile), .workspace .finding-marker, .scope-bar, .resolved-marker { transition: none; }
-  :is(.snapshot-board, .stage-tile)[data-state=measuring] .snapshot-placeholder::after, :is(.snapshot-board, .stage-tile)[data-state=captured] img { animation: none; }
-  .snapshot-offer { animation-name: offer-fade; animation-duration: 200ms; } .snapshot-offer[data-leaving] { animation-name: offer-fade-out; }
-  .snapshot-offer-fan img { animation: none; } .workspace .snapshot-offer button, .workspace .snapshot-offer-show svg { transition: background-color 140ms ease, color 140ms ease; }
   .workspace .snapshot-offer button:active:not(:disabled) { transform: none; }
 }
-@keyframes offer-fade { from { opacity: 0; } }
-@keyframes offer-fade-out { to { opacity: 0; } }
 /* Density follows the tile's on-screen width: full pins from 17.5rem, hairlines with small pins below, a page rail under 7.5rem. */
 @container artboard (width < 17.5rem) {
   .snapshot-detail, .snapshot-count-unit { display: none; }
@@ -333,13 +304,12 @@
   .snapshot-title { flex: 1; }
   .snapshot-title strong { flex: 1; align-items: baseline; column-gap: .25rem; }
   .snapshot-width { font-size: 11px; }
-  .snapshot-tag { display: inline; padding: 0; background: none; color: var(--text-muted); font-size: 9px; font-weight: 500; }
+  .snapshot-tag { display: inline; color: var(--text-muted); font-size: 9px; font-weight: 500; }
   /* The issue count keeps its number, smaller; the state of a forming tile shrinks to a dot ahead of the width. */
   :is(.snapshot-board, .stage-tile) .snapshot-count { position: absolute; z-index: 4; top: 18px; right: -5px; min-width: 15px; height: 15px; margin: 0; padding: 0 3px; box-shadow: 0 0 0 1.5px var(--sheet-bg); font-size: 9px; }
   :is(.snapshot-board, .stage-tile) .snapshot-count:not([data-clean]) { background: var(--pin-bg); color: var(--pin-fg); }
   :is(.snapshot-board, .stage-tile) .snapshot-count[data-clean] { padding: 0 2px; }
-  :is(.snapshot-board, .stage-tile) .snapshot-state { order: -1; align-self: flex-end; width: 6px; height: 6px; margin: 0 0 4px; padding: 0; border-radius: 50%; font-size: 0; }
-  :is(.snapshot-board, .stage-tile) .snapshot-state { background: var(--text-faint); }
+  :is(.snapshot-board, .stage-tile) .snapshot-state { order: -1; align-self: flex-end; width: 6px; height: 6px; margin: 0 0 4px; padding: 0; border-radius: 50%; background: var(--text-faint); font-size: 0; }
   :is(.snapshot-board, .stage-tile) .snapshot-state[data-state=measuring] { background: var(--audit-teal); }
   :is(.snapshot-board, .stage-tile) .snapshot-state svg { display: none; }
   .snapshot-rail { display: block; }
@@ -355,7 +325,6 @@
 
 /* Width scope: the 320 to 1920 px ruler in the top bar, neutral at rest; it is also the slider that resizes a live preview. */
 .width-scope { position: relative; display: flex; flex: 0 1 38rem; align-items: center; gap: 1rem; margin-right: auto; min-width: 15rem; height: 3rem; padding: 0 1.25rem 0 1.125rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--floating-shadow); cursor: ew-resize; pointer-events: auto; touch-action: none; }
-.width-scope:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .width-scope[aria-disabled=true] { cursor: not-allowed; }
 .scope-track { flex: 1; min-width: 0; padding-top: .3125rem; }
 .scope-plot { position: relative; height: 1rem; }
@@ -364,9 +333,7 @@
 .width-scope[data-spotlight] .scope-bar:not([data-lit]) { opacity: .55; }
 .width-scope[data-spotlight] .scope-bar[data-lit] { fill: var(--ink-mid); }
 .scope-axis { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--axis); }
-.scope-span { --severity: var(--severity-serious); position: absolute; bottom: -1px; height: 3px; border-radius: 2px; background: var(--severity); box-shadow: 0 0 0 3px color-mix(in srgb, var(--severity) 20%, transparent); }
-.scope-span[data-severity=moderate] { --severity: var(--severity-moderate); }
-.scope-span[data-severity=minor] { --severity: var(--severity-minor); }
+.scope-span { position: absolute; bottom: -1px; height: 3px; border-radius: 2px; background: var(--severity); box-shadow: 0 0 0 3px color-mix(in srgb, var(--severity) 20%, transparent); }
 .scope-cursor { position: absolute; top: -.25rem; bottom: -.25rem; width: 1.5px; margin-left: -.75px; border-radius: 1px; background: var(--cursor); pointer-events: none; transition: left 120ms cubic-bezier(.2,.8,.2,1); }
 .scope-cursor::after { content: ""; position: absolute; left: 50%; bottom: .25rem; width: 7px; height: 7px; border-radius: 50%; background: var(--cursor); box-shadow: 0 0 0 2px var(--surface); transform: translate(-50%, 50%); }
 /* The chosen width, read in place: it never moves, so the plot holds still. */
@@ -384,9 +351,7 @@
 /* Stage mode: the grid of every snapshot beside the previews, and the selected finding's snapshots, large, on the stage. */
 .stage-grid-title { position: absolute; display: flex; align-items: center; gap: .5rem; overflow: hidden; color: var(--text-muted); font-size: 11px; font-weight: 500; white-space: nowrap; pointer-events: none; }
 .stage-grid-title strong { color: var(--text); font-size: 13px; font-weight: 600; }
-.audit-stage { --severity: var(--severity-serious); position: absolute; border: 1px solid var(--sheet-border); border-radius: 1.25rem; background: var(--sheet-bg); box-shadow: inset 0 1px 0 var(--edge); animation: stage-in 260ms cubic-bezier(.2,.8,.2,1); }
-.audit-stage[data-severity=moderate] { --severity: var(--severity-moderate); }
-.audit-stage[data-severity=minor] { --severity: var(--severity-minor); }
+.audit-stage { position: absolute; border: 1px solid var(--sheet-border); border-radius: 1.25rem; background: var(--sheet-bg); box-shadow: inset 0 1px 0 var(--edge); animation: stage-in 260ms cubic-bezier(.2,.8,.2,1); }
 @keyframes stage-in { from { opacity: 0; } }
 .stage-head { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: 0 .625rem 0 1.125rem; border-bottom: 1px solid var(--sheet-border); white-space: nowrap; }
 .stage-index { display: grid; flex: none; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: .4375rem; background: var(--severity); color: var(--on-severity); font-size: .6875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -401,7 +366,6 @@
 .stage-empty { margin: 1.25rem 1.125rem; color: var(--text-muted); font-size: .75rem; }
 .stage-tile .snapshot-surface { box-shadow: var(--shadow-1); }
 .workspace .stage-tile .finding-marker:not([data-spotlit], [data-selected], :focus-visible) { opacity: .28; }
-@media (prefers-reduced-motion: reduce) { .audit-stage { animation: none; } }
 .sheet-lane-label[data-gutter] { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; padding: 6px 0 0; line-height: 1.2; white-space: normal; }
 .sheet-lane-label[data-gutter] [data-part] { flex: none; max-width: 100%; }
 .sheet-lane-label[data-gutter] [data-part=range] { font-size: 10px; }

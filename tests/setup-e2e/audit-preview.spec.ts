@@ -3,16 +3,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { AuditReport } from "../../src/application/audit-contract";
 import { mockDesktop } from "./fixtures";
 import { createServer } from "node:http";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
-
-const ListeningAddress = Type.Object({ port: Type.Number() });
+import { listen } from "../helpers/listen";
 
 declare global { interface Window { auditRuns?: number } }
 
 const report: AuditReport = {
-  url: "http://127.0.0.1:5173/expected", route: "/expected", startedAt: "2026-10-19T00:00:00.000Z", durationMs: 1,
-  widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [],
+  url: "http://127.0.0.1:5173/expected", route: "/expected", durationMs: 1,
+  widthsScanned: 1, profiles: [], snapshots: [], scrollers: [], resolved: [], unverified: [],
   summary: { bug: 1, review: 0, intentional: 0, serious: 0, moderate: 1, minor: 0 },
   findings: [{ id: "finding", kind: "target-size", title: "Small target", detail: "A small target", fixHint: "Enlarge it", criterion: null,
     severity: "moderate", classification: "bug", ranges: [[320, 320]], worst: { width: 320, height: 568 }, profiles: [], markers: [],
@@ -50,9 +47,7 @@ for (const scenario of [
       response.end('<!doctype html><html><body><button id="target">Target</button><script type="module" src="/bridge.js"></script></body></html>');
     });
 
-    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-    const { port } = Value.Parse(ListeningAddress, server.address());
-    const origin = `http://127.0.0.1:${port}`;
+    const origin = `http://127.0.0.1:${await listen(server)}`;
 
     try {
       await mockDesktop(page);

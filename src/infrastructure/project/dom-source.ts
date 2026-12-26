@@ -2,14 +2,15 @@ import { constants } from "node:fs";
 import { open, readdir, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import type { JSXElement } from "@babel/types";
+import { isInsideRoot } from "../inside-root";
+import { hasTestId, isTag, jsxElements } from "./source-resolver";
 
 export async function inspectDomSource(root: string, tag: string, testId: string, signal: AbortSignal) {
   const unavailable = { status: "unverified", reason: "No unique bounded static JSX match. Pick the element for React Grab provenance or inspect project source; do not invent a mapping." };
 
   if (!/^[a-z][\w:-]{0,63}$/i.test(tag) || !testId || testId.length > 512) return unavailable;
   const canonical = await realpath(root);
-  const escaped = testId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`<${tag}\\b[^>]{0,2000}\\bdata-testid\\s*=\\s*(["'])${escaped}\\1[^>]{0,2000}>`, "g");
   const matches: Array<{ filePath: string; fileFingerprint: string; lineNumber: number; excerpt: string }> = [];
   let visited = 0, bytes = 0, bounded = false;
 
@@ -30,7 +31,7 @@ export async function inspectDomSource(root: string, tag: string, testId: string
 
       if (bounded || matches.length > 1) return; continue; }
 
-      if (!entry.isFile() || !/\.[jt]sx?$/.test(entry.name)) continue;
+      if (!entry.isFile() || !/\.(?:[jt]sx|js)$/.test(entry.name)) continue;
       const handle = await open(filename, constants.O_RDONLY | constants.O_NOFOLLOW).catch(() => undefined);
 
       if (!handle) continue;
@@ -38,7 +39,7 @@ export async function inspectDomSource(root: string, tag: string, testId: string
       try {
         const actual = await realpath(`/proc/self/fd/${handle.fd}`);
 
-        if (!actual.startsWith(canonical + path.sep)) continue;
+        if (!isInsideRoot(canonical, actual)) continue;
         const info = await handle.stat();
 
         if (!info.isFile() || info.size > 512 * 1024) { bounded = true; continue; }
@@ -46,8 +47,16 @@ export async function inspectDomSource(root: string, tag: string, testId: string
         bytes += info.size;
         const content = await handle.readFile("utf8");
 
-        for (const match of content.matchAll(pattern)) {
-          matches.push({ filePath: path.relative(canonical, actual), fileFingerprint: createHash("sha256").update(content).digest("hex"), lineNumber: content.slice(0, match.index).split("\n").length, excerpt: content.slice(Math.max(0, match.index! - 200), match.index! + 1800) });
+        if (!content.includes("data-testid") || !content.includes(testId)) continue;
+        let elements: JSXElement[];
+
+        // A file that mentions the ID but cannot be parsed leaves uniqueness unproven.
+        try { elements = jsxElements(content); } catch { bounded = true; continue; }
+
+        for (const element of elements) {
+          if (!isTag(element, tag) || !hasTestId(element, testId)) continue;
+          const start = element.start!;
+          matches.push({ filePath: path.relative(canonical, actual), fileFingerprint: createHash("sha256").update(content).digest("hex"), lineNumber: element.loc!.start.line, excerpt: content.slice(Math.max(0, start - 200), start + 1800) });
 
           if (matches.length > 1) return;
         }

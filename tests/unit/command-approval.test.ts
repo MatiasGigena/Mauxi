@@ -7,30 +7,16 @@ import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "../../src/application/agent-contract";
 import { executeCommand, PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
+import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
+import { listen } from "../helpers/listen";
 
 const temporary: string[] = []; const servers: Server[] = [];
-const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) })) });
-
-interface CompletionChunk {
-  id: string;
-  object: string;
-  created: number;
-  model: string;
-  choices: Array<{ index: number; delta: { role?: string; content?: string; tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }> }; finish_reason: string | null }>;
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-}
 
 afterEach(async () => {
   for (const server of servers.splice(0)) await new Promise<void>((resolve) => server.close(() => resolve()));
   await Promise.all(temporary.splice(0).map((item) => rm(item, { recursive: true, force: true })));
 });
-
-async function waitFor(predicate: () => boolean, timeout = 5_000) {
-  const start = Date.now();
-
-  while (!predicate()) { if (Date.now() - start > timeout) throw new Error("Timed out waiting for command agent"); await new Promise((resolve) => setTimeout(resolve, 10)); }
-}
 
 async function missing(file: string) { try { await access(file);
 
@@ -98,6 +84,27 @@ describe("host-side command approval", () => {
     const cwd = await realpath(project);
     await expect(fingerprint({ executable: "git", args: ["commit", "-m", "x".repeat(300)], cwd })).resolves.toMatch(/^[0-9a-f]{64}$/);
     await expect(fingerprint({ executable: "cat", args: ["loop"], cwd })).resolves.toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("treats project entries whose names start with two dots as inside the project", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-path-boundary-")); temporary.push(root);
+    const project = path.join(root, "project"); await mkdir(path.join(project, "..foo"), { recursive: true });
+    await Promise.all([writeFile(path.join(root, "x"), "outside"), writeFile(path.join(project, "..foo", "build.js"), "one")]);
+    await symlink(path.join(root, "x"), path.join(project, "..escape"));
+    const host = new PiAgentHost("workspace-1", project, path.join(root, "profile"), path.join(root, "captures"));
+    const resolve = host["resolveProjectPath"].bind(host);
+    const cwd = await realpath(project);
+    await expect(resolve("..foo/build.js")).resolves.toBe(path.join(cwd, "..foo", "build.js"));
+
+    for (const outside of ["..", "../x", path.join(root, "x"), "..escape"]) await expect(resolve(outside)).rejects.toThrow(/outside the open project/);
+
+    // An approval covers the script the command runs: changing it must change the fingerprint.
+    const fingerprint = () => host["commandConfigurationFingerprint"]({ executable: "node", args: ["..foo/build.js", "../x"], cwd });
+    const approved = await fingerprint();
+    await writeFile(path.join(root, "x"), "changed outside");
+    expect(await fingerprint()).toBe(approved);
+    await writeFile(path.join(project, "..foo", "build.js"), "two");
+    expect(await fingerprint()).not.toBe(approved);
   });
 
   it("does not spawn a command with an already aborted signal", async () => {
@@ -176,10 +183,7 @@ describe("host-side command approval", () => {
       });
     });
 
-    servers.push(server); await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("No fake provider address");
+    servers.push(server); const port = await listen(server);
 
     const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-command-")); temporary.push(directory);
     const project = path.join(directory, "project"); const profile = path.join(directory, "profile");
@@ -187,7 +191,7 @@ describe("host-side command approval", () => {
     await writeFile(path.join(project, "package.json"), JSON.stringify({ scripts: { test: "node test.js" } }));
     await writeFile(path.join(project, "packages/app/package.json"), JSON.stringify({ scripts: { build: "node build.js" } }));
     await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: {
-      baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "initial", api: "openai-completions",
+      baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "initial", api: "openai-completions",
       models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     } } }));
     const host = new PiAgentHost("workspace-command", project, profile, path.join(directory, "captures"));
@@ -262,7 +266,6 @@ describe("host-side command approval", () => {
     await waitFor(() => latest?.runState === "idle" && host.diagnostics().changeSets[0].state === "failed");
     expect(dismissed.has(pendingApproval!)).toBe(true);
     host.respondToDialog({ workspaceId: "workspace-command", dialogId: pendingApproval!, value: "approve" });
-    expect(await missing(path.join(project, "pending-stop.txt"))).toBe(true);
 
     mode = "approve";
     await host.send({ workspaceId: "workspace-command", text: "running-stop command", behavior: "prompt", selections: [] });
@@ -282,6 +285,8 @@ describe("host-side command approval", () => {
     const partial = await readFile(runningFile, "utf8");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await readFile(runningFile, "utf8")).toBe(partial);
+    // Checked last: a command wrongly started by the late approval has had time to write by now.
+    expect(await missing(path.join(project, "pending-stop.txt"))).toBe(true);
     off(); await host.dispose();
   }, 15_000);
 });

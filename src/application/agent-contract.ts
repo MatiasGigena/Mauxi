@@ -1,5 +1,3 @@
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
 import type { StoredSelection } from "./selection-state";
 import { formatRanges, type AuditFindingContext } from "./audit-contract";
 
@@ -33,14 +31,6 @@ export interface AgentMessageView {
   error?: boolean;
 }
 
-export interface AgentToolActivityView {
-  id: string;
-  name: string;
-  status: "running" | "done" | "error";
-  input?: string;
-  output?: string;
-}
-
 export interface AgentChangeFileView {
   path: string;
   kind: "create" | "modify" | "delete";
@@ -72,13 +62,11 @@ export interface AgentSnapshot {
   thinkingLevel: AgentThinkingLevel;
   messages: AgentMessageView[];
   runState: AgentRunState;
-  queued: { steering: number; followUp: number };
   status: string;
   error?: { kind: "auth" | "rate-limit" | "catalog" | "capability" | "runtime"; message: string };
 }
 
 export interface AgentDiagnostics {
-  tools: AgentToolActivityView[];
   changeSets: AgentChangeSetView[];
 }
 
@@ -96,7 +84,7 @@ export type AgentEvent =
 export interface AgentSendRequest {
   workspaceId: string;
   text: string;
-  behavior: "prompt" | "steer" | "followUp";
+  behavior: "prompt" | "followUp";
   selections: StoredSelection[];
   findings?: AuditFindingContext[];
 }
@@ -122,11 +110,6 @@ export interface AgentSessionRequest {
   sessionId: string;
 }
 
-export interface AgentRenameRequest {
-  workspaceId: string;
-  name: string;
-}
-
 export interface AgentUndoRequest {
   workspaceId: string;
   changeSetId: string;
@@ -137,16 +120,6 @@ export interface AgentDialogResponse {
   dialogId: string;
   value?: string;
   cancelled?: boolean;
-}
-
-export function isThinkingLevel(value: unknown): value is AgentThinkingLevel {
-  return THINKING_LEVELS.some((level) => level === value);
-}
-
-const stringSchema = Type.String();
-
-export function assertShortString(value: unknown, label: string, max = 4_096): asserts value is string {
-  if (!Check(stringSchema, value) || value.length > max) throw new Error(`Invalid ${label}`);
 }
 
 export function findingsContext(findings: readonly AuditFindingContext[] = []): string {

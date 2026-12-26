@@ -1,18 +1,13 @@
-import type { MeasureOptions, PageMeasurement } from "../../application/audit-contract";
+import type { AuditElement, AuditRect, MeasureOptions, PageIssue, PageMeasurement } from "../../application/audit-contract";
+import type { ElementTools } from "./page-elements";
 
 /**
  * Measures responsive accessibility problems in the current document at its current viewport.
  *
  * It runs inside the audited page and is serialized with Function.prototype.toString, so it must stay
- * self-contained: no imports, no module-level values, no helpers declared outside this function.
+ * self-contained: no imports, no module-level values; the element helpers arrive as an argument.
  */
-export function measurePage(options: MeasureOptions): PageMeasurement {
-  type Rect = { x: number; y: number; width: number; height: number };
-
-  type Element_ = PageMeasurement["issues"][number]["element"];
-
-  type Issue = PageMeasurement["issues"][number];
-
+export function measurePage(options: MeasureOptions, tools: ElementTools): PageMeasurement {
   const doc = document.documentElement;
   const body = document.body;
   const viewportWidth = doc.clientWidth || innerWidth;
@@ -24,9 +19,8 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
   const pageClipsX = clipValues.includes(htmlStyle.overflowX) || clipValues.includes(bodyStyle.overflowX);
   const scrollWidth = Math.max(scrolling.scrollWidth, body?.scrollWidth ?? 0);
   const pageOverflowPx = pageClipsX ? 0 : Math.max(0, scrollWidth - viewportWidth);
-  const issues: Issue[] = [];
-  const clip = (value: string, limit: number) => value.length <= limit ? value : value.slice(0, limit - 1) + "…";
-  const round = (value: number) => Math.round(value * 10) / 10;
+  const issues: PageIssue[] = [];
+  const { clip, round, sensitive, labelOf, selectorOf, sourceOf } = tools;
 
   const meta = document.querySelector('meta[name="viewport" i]');
   const metaContent = clip(meta?.getAttribute("content") ?? "", 512);
@@ -34,7 +28,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
   const maximumScale = Number(metaPairs.get("maximum-scale"));
   const zoomBlocked = ["no", "0"].includes(metaPairs.get("user-scalable") ?? "") || (Number.isFinite(maximumScale) && metaPairs.has("maximum-scale") && maximumScale < 2);
 
-  const docRect = (element: Element): Rect => {
+  const docRect = (element: Element): AuditRect => {
     const rect = element.getBoundingClientRect();
 
     return { x: round(rect.x + scrollX), y: round(rect.y + scrollY), width: round(rect.width), height: round(rect.height) };
@@ -48,106 +42,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     return value.replace(/\s+/g, " ").trim();
   };
 
-  const sensitive = "input,textarea,select,[contenteditable]";
-
-  const labelOf = (element: Element) => {
-    const aria = element.getAttribute("aria-label") ?? element.getAttribute("title") ?? element.getAttribute("alt");
-
-    if (aria) return clip(aria.trim(), 160);
-
-    if (element.matches(sensitive)) return `[${element.tagName.toLowerCase()}]`;
-    const value = (element.textContent ?? "").replace(/\s+/g, " ").trim();
-
-    return clip(value || element.tagName.toLowerCase(), 160);
-  };
-
-  /** A readable selector that resolves to this element first: same-class siblings get :nth-of-type, and longer paths are tried when the short one is ambiguous. */
-  const selectorOf = (element: Element) => {
-    const resolves = (selector: string) => { try { return selector.length <= 1_024 && document.querySelector(selector) === element; } catch { return false; } };
-    const testId = element.getAttribute("data-testid");
-    const byTestId = testId && testId.length <= 200 ? `[data-testid=${JSON.stringify(testId)}]` : "";
-
-    if (byTestId && resolves(byTestId)) return byTestId;
-    // readable stops at the nearest usable id; exact numbers every step up to body.
-    const readable: string[] = [];
-    const exact: string[] = [];
-    let anchored = false;
-
-    for (let current: Element | null = element; current && current !== doc; current = current.parentElement) {
-      if (!anchored && current.id && /^[A-Za-z][\w-]{0,80}$/.test(current.id)) { readable.unshift(`#${current.id}`); anchored = true; }
-
-      const tag = current.tagName.toLowerCase();
-      const classes = [...current.classList].filter((name) => /^[A-Za-z_][\w-]{0,40}$/.test(name) && !/^(?:css|sc|jsx|svelte|astro)-/.test(name)).slice(0, 2);
-      const peers = current.parentElement ? [...current.parentElement.children].filter((peer) => peer.tagName === current!.tagName) : [];
-      const nth = peers.length > 1 ? `:nth-of-type(${peers.indexOf(current) + 1})` : "";
-      const twins = !classes.length || peers.some((peer) => peer !== current && classes.every((name) => peer.classList.contains(name)));
-
-      if (!anchored) readable.unshift(tag + classes.map((name) => `.${name}`).join("") + (twins ? nth : ""));
-      exact.unshift(tag + nth);
-
-      if (current === body) break;
-    }
-
-    for (const candidate of [readable.slice(-5).join(" > "), readable.join(" > "), exact.join(" > ")]) if (resolves(candidate)) return candidate;
-
-    return clip(byTestId || readable.slice(-5).join(" > "), 1_024);
-  };
-
-  /**
-   * React development builds keep the JSX call stack and the owner (the component that wrote the JSX) on each fiber; use them
-   * as an unverified source hint. Server Component owners (Next.js App Router) are plain objects with a name and a stack.
-   */
-  const sourceOf = (element: Element): Element_["source"] => {
-    interface Named { name?: string; displayName?: string }
-
-    interface DebugNode { type?: (Named & { render?: Named }) | string | null; name?: unknown; _debugStack?: { stack?: string }; debugStack?: { stack?: string }; _debugOwner?: DebugNode | null; owner?: DebugNode | null }
-
-    const fileOf = (stack: string) => {
-      for (const frame of stack.split("\n").slice(1, 12)) {
-        // Server Component frames are replayed as about://React/Server/<url>, and webpack URLs contain "(layer)" parentheses.
-        const match = /((?:(?:about|rsc):\/\/React\/[\w-]+\/)?(?:https?|file|webpack-internal):\/\/\/?.+?|\[project\].+?):(\d+):\d+\)?\s*$/.exec(frame);
-
-        if (!match) continue;
-        let path = match[1].replace(/^(?:about|rsc):\/\/React\/[\w-]+\//, "");
-
-        // Bundled chunks (Next's _next/static and .next/server, Turbopack's hashed chunk names) do not name a project file.
-        if (/node_modules|react[-_]dom|react_jsx|jsx-dev-runtime|\/@vite\/|\/\.vite\/|next\/dist|\/_next\/|\/\.next\//.test(path)) continue;
-        path = path.replace(/^\[project\]\//, "").replace(/^webpack-internal:\/\/\/(?:\([^)]*\)\/)?\.?\/?/, "").replace(/^file:\/\//, "").replace(/^https?:\/\/[^/]+\//, "").replace(/\?.*$/, "");
-
-        // Dev-server stack lines refer to transformed code, so only the file is kept as a hint.
-        if (/\.(?:[jt]sx?|mdx?)$/.test(path)) return clip(decodeURIComponent(path), 1_024);
-      }
-
-      return null;
-    };
-
-    const nameOf = (owner: DebugNode | null | undefined) => {
-      if (!owner) return null;
-      const type: Named | undefined = owner.type instanceof Function ? owner.type : owner.type instanceof Object ? owner.type.render : undefined;
-
-      return clip(String(type?.displayName || type?.name || owner.name || ""), 256) || null;
-    };
-
-    let node: DebugNode | null | undefined = Object.entries(element).find(([name]) => name.startsWith("__reactFiber$"))?.[1];
-
-    if (!node) return null;
-    let component: string | null = null;
-
-    // Follow owners: each node's stack is its JSX call site inside its owner, so file and component stay paired.
-    for (let depth = 0; node && depth < 30; depth++) {
-      const owner: DebugNode | null | undefined = node._debugOwner ?? node.owner;
-      const name = nameOf(owner);
-      component ??= name;
-      const file = fileOf(String(node._debugStack?.stack ?? node.debugStack?.stack ?? ""));
-
-      if (file) return { component: name ?? component, file, line: null };
-      node = owner;
-    }
-
-    return component ? { component, file: null, line: null } : null;
-  };
-
-  const describe = (element: Element, withSource = true): Element_ => ({
+  const describe = (element: Element, withSource = true): AuditElement => ({
     selector: selectorOf(element),
     tag: element.tagName.toLowerCase().slice(0, 64),
     label: labelOf(element),
@@ -156,7 +51,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     rect: docRect(element),
   });
 
-  const push = (issue: Issue) => { if (issues.length < 160) issues.push(issue); };
+  const push = (issue: PageIssue) => { if (issues.length < 160) issues.push(issue); };
 
   const viewportMeta = { present: !!meta, content: metaContent, deviceWidth: metaPairs.get("width") === "device-width", zoomBlocked };
 
@@ -313,8 +208,8 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     const keyboard = [element, ...element.querySelectorAll(`${native},[tabindex]`)].some(tabbable);
     const named = !!(element.getAttribute("aria-label") || element.getAttribute("aria-labelledby") || element.getAttribute("title"));
 
-    if (scrollable) push({ kind: "scroller", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { overflowX: entry.style.overflowX, intentional, signals, keyboard, named, role }, detail: `Scrolls ${round(element.scrollWidth - element.clientWidth)}px horizontally.` });
-    else if (!intentional && (ownText(element) || items.some((child) => child.getBoundingClientRect().right > entry.rect.right + 1 && meaningful(child)))) push({ kind: "hidden-overflow", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { overflowX: entry.style.overflowX, intentional, signals, keyboard, named, role }, detail: `overflow-x: ${entry.style.overflowX} hides ${round(element.scrollWidth - element.clientWidth)}px of content.` });
+    if (scrollable) push({ kind: "scroller", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { intentional, signals, keyboard, named, role }, detail: `Scrolls ${round(element.scrollWidth - element.clientWidth)}px horizontally.` });
+    else if (!intentional && (ownText(element) || items.some((child) => child.getBoundingClientRect().right > entry.rect.right + 1 && meaningful(child)))) push({ kind: "hidden-overflow", element: describe(element), overflowPx: round(element.scrollWidth - element.clientWidth), scroller: { intentional, signals, keyboard, named, role }, detail: `overflow-x: ${entry.style.overflowX} hides ${round(element.scrollWidth - element.clientWidth)}px of content.` });
   }
 
   if (options.full) {
@@ -341,7 +236,7 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
 
     // 4. Target size minimum (WCAG 2.5.8): 24×24 CSS px, or enough spacing around smaller targets.
     const interactive = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option],[tabindex]:not([tabindex='-1'])";
-    const targets = entries.filter((entry) => entry.element.matches(interactive) && !invisible(entry) && !entry.element.matches(":disabled") && entry.rect.width > 0 && entry.rect.height > 0 && entry.rect.bottom > 0 && entry.rect.top < Math.max(viewportHeight, entry.rect.top + 1) && entry.rect.right > 0 && entry.rect.left < viewportWidth);
+    const targets = entries.filter((entry) => entry.element.matches(interactive) && !invisible(entry) && !entry.element.matches(":disabled") && entry.rect.width > 0 && entry.rect.height > 0 && entry.rect.bottom > 0 && entry.rect.right > 0 && entry.rect.left < viewportWidth);
     const centers = targets.map((entry) => ({ entry, x: entry.rect.left + entry.rect.width / 2, y: entry.rect.top + entry.rect.height / 2 }));
     let small = 0;
 
@@ -396,5 +291,5 @@ export function measurePage(options: MeasureOptions): PageMeasurement {
     } catch { return null; }
   });
 
-  return { url: clip(location.href, 4_096), viewport: { width: viewportWidth, height: viewportHeight }, documentHeight: Math.max(scrolling.scrollHeight, body?.scrollHeight ?? 0), pageOverflowPx: round(pageOverflowPx), pageClipsX, viewportMeta, issues, visited, truncated, targets };
+  return { documentHeight: Math.max(scrolling.scrollHeight, body?.scrollHeight ?? 0), pageOverflowPx: round(pageOverflowPx), pageClipsX, viewportMeta, issues, truncated, targets };
 }

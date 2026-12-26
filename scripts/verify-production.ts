@@ -14,8 +14,7 @@ async function scan(target: string): Promise<void> {
     return;
   }
 
-  if (details.size > 5_000_000) return;
-  const content = await readFile(target, "utf8").catch(() => "");
+  const content = await readFile(target, "utf8");
 
   for (const signature of signatures) if (content.includes(signature)) findings.push(`${target}: ${signature}`);
 }

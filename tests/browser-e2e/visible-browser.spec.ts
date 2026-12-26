@@ -1,4 +1,4 @@
-import { browserIdentities, closeProject, runBrowser, toggleRoutes } from "../helpers/workspace-controls";
+import { browserIdentities, closeProject, runBrowser as run, startProject, toggleRoutes } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type Page } from "@playwright/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -15,8 +15,6 @@ async function identities(page: Page) {
   return browserIdentities(page);
 }
 
-async function run(page: Page, request: BrowserRequest) { return runBrowser(page, request); }
-
 function startAction(page: Page, request: BrowserRequest) {
   return page.evaluate(r => window.mauxi!.browserTest(r).then(() => ({ error: undefined }), error => ({ error: String(error) })), request);
 }
@@ -28,13 +26,7 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
   let stderr = ""; app.process().stderr?.on("data", chunk => { stderr += String(chunk); });
 
   try {
-    await writeFile(testInfo.outputPath("electron-startup.json"), JSON.stringify(await app.evaluate(({ app, BrowserWindow }) => ({ ready: app.isReady(), windows: BrowserWindow.getAllWindows().length, userData: app.getPath("userData") })), null, 2));
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
-    const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith("/fixtures/vite"))!;
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id, mode: "start" as const });
-    page = await next;
+    let page = await startProject(app, path.resolve("."), "/fixtures/vite");
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 45_000 });
     const desktop = page.frameLocator('[data-testid="desktop-preview"]');
     const mobile = page.frameLocator('[data-testid="mobile-preview"]');
@@ -42,6 +34,13 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     await desktop.getByTestId("known-target").click();
     await expect(desktop.getByTestId("click-count")).toHaveText("Underlying clicks: 1");
     await expect(mobile.getByTestId("click-count")).toHaveText("Underlying clicks: 0");
+    const child = page.frames().find(f => f.url().includes("mauxiPreview=desktop"))!;
+    const { owner, generation } = await page.evaluate(() => window.mauxi!.browserState());
+    expect(owner).toBe("human");
+    await page.evaluate(() => { addEventListener("message", event => { if (event.data?.generation === "forged") document.documentElement.dataset.forgedGrant = "received"; }); });
+    await child.evaluate(() => parent.postMessage({ protocol: "mauxi-preview-v1", kind: "grant", owner: "agent", session: new URLSearchParams(location.search).get("mauxiSession"), generation: "forged" }, "*"));
+    await expect(page.locator("html")).toHaveAttribute("data-forged-grant", "received");
+    expect(await page.evaluate(() => window.mauxi!.browserState())).toMatchObject({ owner, generation });
     await page.getByRole("button", { name: "Give agent control", exact: true }).click();
     await expect(page.getByRole("button", { name: "Take back control", exact: true })).toBeVisible();
     const info = await identities(page);
@@ -75,9 +74,7 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     expect((await approved).error).toBeUndefined();
     await expect(desktop.getByTestId("click-count")).toHaveText("Underlying clicks: 2");
     await expect(mobile.getByTestId("click-count")).toHaveText("Underlying clicks: 0");
-    const child = page.frames().find(f => f.url().includes("mauxiPreview=desktop"))!;
     expect(await child.evaluate(() => typeof window.mauxi === "undefined")).toBe(true);
-    await child.evaluate(() => parent.postMessage({ protocol: "mauxi-preview-v1", kind: "grant", owner: "agent", session: new URLSearchParams(location.search).get("mauxiSession"), generation: "forged" }, "*"));
     await expect(run(page, { ...request("inspect"), workspaceId: "foreign" })).rejects.toThrow(/stale/i);
     await expect(page.evaluate(r => window.mauxi!.browserTest({ ...r, operation: "evaluate", expression: "process.env" }), request("inspect"))).rejects.toThrow(/Unsupported/);
     const stale = startAction(page, request("click", { target: button.target }));
@@ -98,8 +95,6 @@ test("fake agent checks the visible state, approvals, stale targets, revocation,
     await expect(page.getByRole("button", { name: "Interact with Desktop preview", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Interact with Desktop preview", exact: true }).click();
     await expect(page.getByTestId("desktop-preview")).not.toHaveAttribute("inert");
-    const recorded = await page.evaluate(async () => (await window.mauxi!.browserState()).evidence);
-    expect(recorded.some(check => check.previewId === "desktop" && !!check.image)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("returned-preview-control.png") });
     let submissions = 0;
     await page.route("**/side-effect", async route => { if (route.request().method() === "POST") submissions++; await route.fulfill({ status: 200, body: "safe local counter" }); });

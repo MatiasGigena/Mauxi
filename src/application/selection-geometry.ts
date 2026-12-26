@@ -1,6 +1,6 @@
-export interface RectEdges { left: number; top: number; right: number; bottom: number }
+interface RectEdges { left: number; top: number; right: number; bottom: number }
 
-export interface RectSize { x: number; y: number; width: number; height: number }
+interface RectSize { x: number; y: number; width: number; height: number }
 
 export function selectionCropToShell(
   crop: RectSize,

@@ -36,12 +36,10 @@ async function assertInitialRouteNearViews(page: Page) {
 
     return { x: transform.m41, y: transform.m42, length: parseFloat(edge.style.width) };
   }))).toEqual(expected);
-
-  return expected;
 }
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 }, { width: 390, height: 800 }]) {
-  test(`white grid, soft shadows and working canvas at ${viewport.width}px`, async ({ page }, testInfo) => {
+  test(`dark grid, soft shadows and working canvas at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const errors: string[] = [];
@@ -49,7 +47,6 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 
     await openWorkspace(page);
     await expect(page.locator(".canvas-background")).toHaveCSS("background-color", "rgb(17, 18, 22)");
     expect(await page.locator(".canvas-background").evaluate(el => getComputedStyle(el, "::before").maskSize)).toBe("320px 320px, 320px 320px");
-    await expect(page.getByRole("button", { name: /Pause.*animation/i })).toHaveCount(0);
     await expect.poll(() => page.locator(".canvas-trail-strip").count()).toBeGreaterThanOrEqual(4);
     await assertInitialRouteNearViews(page);
 
@@ -78,7 +75,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 768, height: 800 
     expect(await canvas.boundingBox()).toEqual(original);
     await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Keep this draft");
     expect(await canvas.evaluate(node => node.contains(document.elementFromPoint(5, innerHeight - 5)))).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath("white-canvas.png") });
+    await page.screenshot({ path: testInfo.outputPath("dark-canvas.png") });
     expect(errors).toEqual([]);
   });
 }
@@ -142,7 +139,6 @@ test("trail never reroutes or restarts during zoom, movement, focus or pan", asy
   await expect.poll(() => page.locator(".canvas-trail-strip").count()).toBeGreaterThanOrEqual(4);
   expect(await page.evaluate(() => JSON.stringify([...document.querySelectorAll<HTMLElement>(".canvas-trail-edge")].map(el => el.style.cssText)) === JSON.stringify(window.canvasInitialTrail!.edges))).toBe(true);
   await fitCanvas(page);
-  await expect(page.getByRole("button", { name: /Pause.*animation/i })).toHaveCount(0);
 });
 
 test("visibility, resize, reduced motion and unmount clean up correctly", async ({ page }) => {
@@ -190,10 +186,11 @@ test("visibility, resize, reduced motion and unmount clean up correctly", async 
   expect(await page.evaluate(() => window.canvasTrailAnimations!.every(a => a.playState === "idle"))).toBe(true);
 });
 
-test("reduced-motion startup keeps the white static grid without creating animations", async ({ page }) => {
+test("reduced-motion startup keeps the static grid without creating animations", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openWorkspace(page);
   await expect(page.locator(".canvas-background")).toBeVisible();
+  // The trail is built two frames after the canvas settles; an earlier look would find none either way.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator(".canvas-trail-strip")).toHaveCount(0);
-  await expect(page.locator(".canvas-motion-toggle")).toHaveCount(0);
 });

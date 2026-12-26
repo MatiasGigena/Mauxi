@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AUDIT_PROFILES, type AuditReport } from "../../src/application/audit-contract";
+import { AUDIT_PROFILES } from "../../src/application/audit-contract";
+import { stable } from "../helpers/entry-audit";
 
 interface EntryLog { states: Array<{ running: boolean; at: number }>; reports: Array<{ at: number; snapshots: string[] }>; streamed: Array<{ at: number; profileId: string }> }
 
@@ -9,14 +9,10 @@ interface Rect { x: number; y: number; width: number; height: number }
 
 interface Layout { boards: Array<{ id: string; state: string | null; rect: Rect; visible: boolean }>; free: Rect; zoom: number }
 
-/** The repeatable record of the run: the profile matrix, where every board was at entry and after the report, and the run log. */
-interface Summary { alignment?: { previews?: Column; offer?: Column; snapshots?: Column }; gaps?: { previews?: number[]; offer?: number[]; snapshots?: number[] }; topbar?: Awaited<ReturnType<typeof topbarControls>>; frames?: Awaited<ReturnType<typeof previewFrames>>; profiles: Array<{ id: string; label: string; width: number; height: number }>; forming?: Layout; report?: Layout & { durationMs: number; widthsScanned: number; summary: AuditReport["summary"]; axe?: string[] }; runs?: number }
-
-declare global { interface Window { entryLog?: EntryLog; lastAuditReport?: AuditReport | null } }
+declare global { interface Window { entryLog?: EntryLog } }
 
 let application: ElectronApplication;
 let page: Page;
-const summary: Summary = { profiles: AUDIT_PROFILES.map(({ id, label, width, height }) => ({ id, label, width, height })) };
 
 test.beforeAll(async ({}, testInfo) => {
   application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: "http://127.0.0.1:44173/?fixture=vite&path=/audit-lab.html" }, recordVideo: { dir: testInfo.outputPath("video") } });
@@ -32,11 +28,6 @@ test.beforeAll(async ({}, testInfo) => {
 });
 
 test.afterAll(async () => { await application?.close(); });
-
-/** Written after each step, so a failing step still leaves the layout it measured. */
-async function record(): Promise<void> {
-  await writeFile(path.resolve("test-results/audit/entry-audit-summary.json"), JSON.stringify({ ...summary, log: await page.evaluate(() => window.entryLog) }, null, 2));
-}
 
 const panel = () => page.getByRole("complementary", { name: "Responsive audit" });
 const runs = () => page.evaluate(() => window.entryLog!.states.filter((state) => state.running).length);
@@ -61,9 +52,9 @@ async function layout(): Promise<Layout> {
   });
 }
 
-interface Column { topbar: Rect; chat: Rect; content: Rect; offer: Rect | null; peek: Rect | null }
+interface Column { topbar: Rect; chat: Rect; content: Rect; offer: Rect | null }
 
-/** The canvas column's pieces on screen: the top bar, the chat dock, the floating offer or peek bar, and the union of every board (a live preview with its frame) and the sheet. */
+/** The canvas column's pieces on screen: the top bar, the chat dock, the floating offer, and the union of every board (a live preview with its frame) and the sheet. */
 async function column(): Promise<Column> {
   return page.evaluate(() => {
     const rect = (node: Element | null) => { if (!node) return null; const box = node.getBoundingClientRect();
@@ -83,7 +74,7 @@ async function column(): Promise<Column> {
     const top = Math.min(...parts.map((box) => box.top)); const bottom = Math.max(...parts.map((box) => box.bottom));
 
     return { topbar: rect(document.querySelector(".topbar"))!, chat: rect(document.querySelector(".canvas-surface > .chat-dock"))!, content: { x: left, y: top, width: right - left, height: bottom - top },
-      offer: rect(document.querySelector(".snapshot-offer")), peek: rect(document.querySelector(".peek-bar")) };
+      offer: rect(document.querySelector(".snapshot-offer")) };
   });
 }
 
@@ -120,7 +111,7 @@ async function previewFrames() {
 
 /**
  * The canvas interface shares one column: the top bar and the chat dock have the same left and right edges, the
- * content and the floating bar are centred on its axis, and content never leaves it. edges: the content is limited by
+ * content and the offer are centred on its axis, and content never leaves it. edges: the content is limited by
  * the column's width, so it also lies on both edges.
  */
 function expectAligned(layout: Column, edges: boolean): void {
@@ -133,14 +124,14 @@ function expectAligned(layout: Column, edges: boolean): void {
 
   if (edges) expect(Math.abs(content.x - topbar.x) + Math.abs(content.x + content.width - (topbar.x + topbar.width))).toBeLessThanOrEqual(2);
 
-  // Even vertical rhythm: the content keeps at least 40px (GAP) from the top bar; the live previews sit evenly between the
+  // Even vertical rhythm: the content keeps at least 40px (FIT_GAP) from the top bar; the live previews sit evenly between the
   // top bar and the chat, with the offer, when it is up, evenly between them too.
   const gaps = verticalGaps(layout);
   expect(gaps[0]).toBeGreaterThanOrEqual(39.5);
 
   if (edges) for (const gap of gaps) expect(Math.abs(gap - gaps[0])).toBeLessThanOrEqual(1.5);
 
-  for (const bar of [layout.offer, layout.peek]) if (bar) expect(Math.abs(centre(bar) - centre(topbar))).toBeLessThanOrEqual(1);
+  if (layout.offer) expect(Math.abs(centre(layout.offer) - centre(topbar))).toBeLessThanOrEqual(1);
 }
 
 /** Board headers keep their screen size: no header may cover a board in the row above. */
@@ -166,16 +157,13 @@ test("the canvas opens on the two live previews while the panel audits, then off
   await expect(page.locator(".audit-sheet")).toHaveCount(0);
   await expect(boards).toHaveCount(0);
   await expect(offer).toHaveCount(0);
-  await expect(page.locator(".audit-matrix-title")).toHaveCount(0);
   // The previews settle into the canvas the panel leaves free.
   await expect.poll(async () => (await layout()).boards.filter((board) => !board.visible).map((board) => board.id), { timeout: 5_000 }).toEqual([]);
   const forming = await layout();
-  summary.forming = forming;
   expect(forming.boards.map((board) => board.id).sort()).toEqual(["desktop", "mobile"]);
   expect(forming.zoom).toBeGreaterThanOrEqual(0.25);
   // The top bar: every control is one 48px pill on one centre line; neighbours sit 16px apart (--bar-gap), 20px from the window's top (--rail).
   const controls = await topbarControls();
-  summary.topbar = controls;
 
   expect(controls.length).toBeGreaterThanOrEqual(4);
 
@@ -190,7 +178,6 @@ test("the canvas opens on the two live previews while the panel audits, then off
 
   // Each live preview closes with a 10px chin whose corners round like its header's; the page's corners stay inside it.
   const frames = await previewFrames();
-  summary.frames = frames;
 
   for (const frame of frames) {
     expect(frame.chin).toBe(-10);
@@ -204,12 +191,8 @@ test("the canvas opens on the two live previews while the panel audits, then off
   }
 
   // One column: the previews fill its width, edge to edge with the top bar and the chat dock.
-  const formingColumn = await column();
-  summary.alignment = { previews: formingColumn };
-  summary.gaps = { previews: verticalGaps(formingColumn) };
-  expectAligned(formingColumn, true);
+  expectAligned(await column(), true);
   await page.screenshot({ path: testInfo.outputPath("entry-previews.png") });
-  await record();
 
   // Snapshots stream to the panel's run, not the canvas: still only the two previews while they come in.
   await expect.poll(() => page.evaluate(() => window.entryLog!.streamed.length), { timeout: 120_000 }).toBeGreaterThan(0);
@@ -239,10 +222,7 @@ test("the canvas opens on the two live previews while the panel audits, then off
   const card = (await offer.boundingBox())!;
   expect(card.y).toBeGreaterThanOrEqual(topbar.y + topbar.height);
   expect(card.x + card.width).toBeLessThanOrEqual(offered.free.x + offered.free.width);
-  const offerColumn = await column();
-  summary.alignment = { ...summary.alignment, offer: offerColumn };
-  summary.gaps = { ...summary.gaps, offer: verticalGaps(offerColumn) };
-  expectAligned(offerColumn, true);
+  expectAligned(await column(), true);
   await page.screenshot({ path: testInfo.outputPath("entry-offer.png") });
 
   // Taking it puts every snapshot on the canvas, entering in sequence while the camera pulls back to fit them all.
@@ -255,14 +235,9 @@ test("the canvas opens on the two live previews while the panel audits, then off
   await expect(offer).toHaveCount(0);
   await expect(page.locator('[data-testid="canvas"][data-sheet-entering]')).toHaveCount(0, { timeout: 3_000 });
   await expect(page.locator(".snapshot-board[data-state]")).toHaveCount(0);
-  let last = "";
-  await expect.poll(async () => { const now = JSON.stringify((await layout()).boards.map((board) => board.rect)); const same = now === last; last = now;
-
-    return same; }, { intervals: [200], timeout: 10_000 }).toBe(true);
+  await stable(async () => (await layout()).boards.map((board) => board.rect));
   const done = await layout();
-  summary.report = { ...done, durationMs: report.durationMs, widthsScanned: report.widthsScanned, summary: report.summary, axe: report.axe?.profiles };
   const sheetColumn = await column();
-  summary.alignment = { ...summary.alignment, snapshots: sheetColumn };
 
   // The sheet sits as far below the live previews' frames as the whole sits from the top bar and the chat.
   // Its left edge lines up with the left side of the Desktop preview's frame.
@@ -276,12 +251,10 @@ test("the canvas opens on the two live previews while the panel audits, then off
     return { sheetGap: sheet.top - Math.max(...frames.map((frame) => frame.bottom)), sheetLeft: sheet.left - Math.min(...frames.map((frame) => frame.left)) };
   });
 
-  summary.gaps = { ...summary.gaps, snapshots: [...verticalGaps(sheetColumn), sheetGap] };
   expect(Math.abs(sheetGap - verticalGaps(sheetColumn)[0])).toBeLessThanOrEqual(1.5);
   expect(Math.abs(sheetLeft)).toBeLessThanOrEqual(1);
   expectAligned(sheetColumn, false);
   await page.screenshot({ path: testInfo.outputPath("entry-snapshots.png") });
-  await record();
   expect(done.zoom).toBeLessThan(forming.zoom);
   expect(done.boards.filter((board) => !board.visible).map((board) => board.id)).toEqual([]);
   expect(overlaps(done.boards)).toBe(0);
@@ -308,6 +281,4 @@ test("Re-run forms the matrix again, and Stop returns to the last report without
   await page.screenshot({ path: testInfo.outputPath("after-stop.png") });
   await page.waitForTimeout(3_000);
   expect(await runs()).toBe(3);
-  summary.runs = await runs();
-  await record();
 });

@@ -1,9 +1,7 @@
 import { Component, createRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import type { StoredSelection } from "../application/selection-state";
-
-const easeOut = "cubic-bezier(0.23, 1, 0.32, 1)";
-const easeMove = "cubic-bezier(0.77, 0, 0.175, 1)";
+import { easeMove, easeOut } from "./useDisclosureMotion";
 
 type Entry = { item: StoredSelection; exiting: boolean };
 

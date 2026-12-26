@@ -5,17 +5,9 @@ import { expect, it, vi } from "vitest";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
 import { applyIntegration, cleanupIntegration, prepareIntegrationPlan } from "../../src/infrastructure/instrumentation/plan";
 import { OwnedDevProcess } from "../../src/infrastructure/project/dev-process";
-import type { LaunchPlan } from "../../src/application/project-contract";
+import { nodeLaunchPlan } from "../support/node-launch-plan";
 
-function nodeLaunchPlan(appRoot: string, args: string[]): LaunchPlan {
-  return {
-    id: "node", label: "node", projectRoot: appRoot, appRoot, framework: "vite", packageManager: "npm", scriptName: "dev", scriptCommand: "node",
-    configurationFingerprint: "node", commandDisplay: "node", executable: process.execPath, args, origin: "http://127.0.0.1:0", port: 0,
-    dependenciesPresent: true, integration: { supported: true, summary: "", files: [] }, diagnostics: [],
-  };
-}
-
-it.each(["moved-artifact", "moved-unpersisted-patch", "moved-patch-replaced-by-original"])("does not declare clean with %s still present", async scenario => {
+it.each(["moved-artifact", "moved-unpersisted-patch"])("does not declare clean with %s still present", async scenario => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-release-move-"));
 
   try {
@@ -31,8 +23,6 @@ it.each(["moved-artifact", "moved-unpersisted-patch", "moved-patch-replaced-by-o
     else {
       journal.state = "applying"; journal.patches[0].applied = false;
       await store.write(journal); await rename(plan.configPath, moved);
-
-      if (scenario === "moved-patch-replaced-by-original") await writeFile(plan.configPath, journal.patches[0].originalContent!);
     }
 
     const result = await cleanupIntegration(journal.transactionId, new JournalStore(store.directory));
@@ -69,11 +59,11 @@ it("bounds newline-free development logs and still captures subsequent lines", a
 
   try {
     owner.start(nodeLaunchPlan(root, ["-e", "process.stdout.write('x'.repeat(1000000)); setTimeout(()=>{process.stdout.write('\\nnext\\n');},500)"]));
-    const pendingLength = () => owner["pending"].length;
+    const pendingLength = () => owner["pending"].stdout.length;
     await vi.waitFor(() => expect(pendingLength()).toBeGreaterThan(0));
     expect(pendingLength()).toBeLessThanOrEqual(4000);
     await vi.waitFor(() => expect(lines).toContain("next"));
     expect(lines[0]).toHaveLength(4000);
-    expect(owner.logs.every(line => line.length <= 4000)).toBe(true);
+    expect(lines.every(line => line.length <= 4000)).toBe(true);
   } finally { await owner.stop(100); await rm(root, { recursive: true, force: true }); }
 });

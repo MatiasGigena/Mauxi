@@ -1,17 +1,15 @@
-import type { AuditAxeInfo, AuditElement, AuditFinding, AuditProfile, AuditReport, AuditScroller, AuditSnapshot, FindingClassification, FindingCriterion, FindingKind, FindingMarker, FindingSeverity, PageIssue, PageMeasurement } from "./audit-contract";
+import type { AuditAxeInfo, AuditFinding, AuditProfile, AuditReport, AuditScroller, AuditSnapshot, FindingClassification, FindingCriterion, FindingKind, FindingMarker, FindingSeverity, PageIssue, PageMeasurement } from "./audit-contract";
 import { formatRanges, PAGE_ISSUE_LIMIT } from "./audit-contract";
 import { AXE_NODE_LIMIT, axeCriterion, axeFix, isAxeHelpUrl, type AxeImpact, type AxeProfileResult } from "./audit-axe";
-import { interactionFindings, type InteractionRun } from "./audit-interactions";
+import { elementKey, FOCUS_NOT_OBSCURED, group, interactionFindings, REFLOW, type InteractionRun } from "./audit-interactions";
 
-/** axeIgnored: rules whose inconclusive nodes axe-run left out (AXE_IGNORED_INCOMPLETE). axeOverLimit: rules whose results fell past AXE_RESULT_LIMIT. */
-export interface AuditSample { width: number; height: number; profile: AuditProfile | null; measurement: PageMeasurement; axe?: AxeProfileResult[]; axeIgnored?: string[]; axeOverLimit?: string[] }
+/** axeIgnored: rules whose inconclusive nodes axe-run left out (AXE_IGNORED_INCOMPLETE). */
+export interface AuditSample { width: number; height: number; profile: AuditProfile | null; measurement: PageMeasurement; axe?: AxeProfileResult[]; axeIgnored?: string[] }
 
 interface Occurrence { sample: AuditSample; issue: PageIssue }
 
-const REFLOW: FindingCriterion = { id: "1.4.10", name: "Reflow" };
 const TEXT_SPACING: FindingCriterion = { id: "1.4.12", name: "Text Spacing" };
 const TARGET_SIZE: FindingCriterion = { id: "2.5.8", name: "Target Size (Minimum)" };
-const FOCUS_NOT_OBSCURED: FindingCriterion = { id: "2.4.11", name: "Focus Not Obscured (Minimum)" };
 const KEYBOARD: FindingCriterion = { id: "2.1.1", name: "Keyboard" };
 const RESIZE_TEXT: FindingCriterion = { id: "1.4.4", name: "Resize Text" };
 
@@ -29,21 +27,8 @@ function hash(value: string): string {
   return result.toString(36);
 }
 
-const elementKey = (element: AuditElement) => `${element.selector}|${element.source?.file ?? ""}`;
-
-function group<T>(occurrences: T[], key: (occurrence: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-
-  for (const occurrence of occurrences) {
-    const id = key(occurrence);
-    groups.set(id, [...(groups.get(id) ?? []), occurrence]);
-  }
-
-  return groups;
-}
-
 /** Merges widths into inclusive ranges, treating neighbouring scanned widths as contiguous. */
-export function widthRanges(widths: number[], scanned: number[]): Array<[number, number]> {
+function widthRanges(widths: number[], scanned: number[]): Array<[number, number]> {
   const order = [...new Set(scanned)].sort((a, b) => a - b);
   const present = new Set(widths);
   const ranges: Array<[number, number]> = [];
@@ -96,7 +81,6 @@ function worstOf({ sample, issue }: Occurrence): AuditFinding["worst"] {
 export function buildReport(input: {
   url: string;
   route: string;
-  startedAt: string;
   durationMs: number;
   samples: AuditSample[];
   snapshots: AuditSnapshot[];
@@ -139,7 +123,6 @@ export function buildReport(input: {
       const amount = Math.round(worst.issue.overflowPx ?? 0);
       const where = formatRanges(ranges);
       add(kind, items, {
-        worst,
         title: kind === "page-overflow" ? `Horizontal scroll at ${where}` : `Content cut off by overflow-x: hidden at ${where}`,
         detail: `${worst.issue.detail ?? ""} Worst at ${worst.sample.width}px.${atReflowWidth ? "" : " Not seen at 320px, so it is a breakpoint gap, not a 1.4.10 failure."}`.trim(),
         fixHint: overflowFix(worst.issue.detail),
@@ -218,28 +201,20 @@ export function buildReport(input: {
     });
   }
 
-  for (const sample of samples.filter((item) => item.profile?.textSpacing)) {
-    const baseline = fullBase.find((item) => item.width === sample.width && item.profile && !item.profile.textSpacing);
+  const spacingClipped = samples.filter((item) => item.profile?.textSpacing).flatMap((sample) => {
+    const baseline = fullBase.find((item) => item.width === sample.width);
     const before = new Set((baseline?.measurement.issues ?? []).filter((issue) => issue.kind === "text-clipped").map((issue) => elementKey(issue.element)));
-    const fresh = occurrences("text-clipped", [sample]).filter((item) => !before.has(elementKey(item.issue.element)));
 
-    for (const items of group(fresh, (item) => elementKey(item.issue.element)).values()) {
-      const existing = findings.find((finding) => finding.kind === "text-spacing-clipped" && finding.element && elementKey(finding.element) === elementKey(items[0].issue.element));
+    return occurrences("text-clipped", [sample]).filter((item) => !before.has(elementKey(item.issue.element)));
+  });
 
-      if (existing) {
-        existing.ranges = widthRanges([...existing.ranges.flat(), sample.width], [...scanned, sample.width]);
-        existing.profiles = [...new Set([...existing.profiles, sample.profile!.id])];
-        existing.markers = [...existing.markers, ...markers(items, snapshotProfiles)];
-        continue;
-      }
-
-      add("text-spacing-clipped", items, {
-        title: "Text clipped when users increase text spacing",
-        detail: `${items[0].issue.detail ?? ""} Only with WCAG text spacing applied (taller lines, wider letters, words and paragraphs).`.trim(),
-        fixHint: "Use min-height instead of fixed heights, and avoid overflow: hidden around text.",
-        criterion: TEXT_SPACING, severity: "serious", classification: "bug",
-      });
-    }
+  for (const items of group(spacingClipped, (item) => elementKey(item.issue.element)).values()) {
+    add("text-spacing-clipped", items, {
+      title: "Text clipped when users increase text spacing",
+      detail: `${items[0].issue.detail ?? ""} Only with WCAG text spacing applied (taller lines, wider letters, words and paragraphs).`.trim(),
+      fixHint: "Use min-height instead of fixed heights, and avoid overflow: hidden around text.",
+      criterion: TEXT_SPACING, severity: "serious", classification: "bug",
+    });
   }
 
   // Target size and sticky coverage come from the full-check profiles.
@@ -282,9 +257,8 @@ export function buildReport(input: {
     const undecided = new Set(items.filter((hit) => !found.has(hit.sample)).map((hit) => hit.sample));
     const ignored = new Set(axeSamples.filter((sample) => !found.has(sample) && !undecided.has(sample) && sample.axeIgnored?.includes(result.rule)));
     const cut = new Set(axeSamples.filter((sample) => !found.has(sample) && !undecided.has(sample) && sample.axe!.some((item) => item.rule === result.rule && item.total > item.nodes.length)));
-    const over = new Set(axeSamples.filter((sample) => !found.has(sample) && !undecided.has(sample) && !cut.has(sample) && sample.axeOverLimit?.includes(result.rule)));
-    const unknown = [...new Set([...undecided, ...ignored, ...cut, ...over])].map(label);
-    const missing = axeSamples.flatMap((sample) => found.has(sample) || undecided.has(sample) || ignored.has(sample) || cut.has(sample) || over.has(sample) ? [] : [label(sample)]);
+    const unknown = [...new Set([...undecided, ...ignored, ...cut])].map(label);
+    const missing = axeSamples.flatMap((sample) => found.has(sample) || undecided.has(sample) || ignored.has(sample) || cut.has(sample) ? [] : [label(sample)]);
     const everywhere = !missing.length && !unknown.length;
     const more = Math.max(...chosen.map((hit) => hit.result.total - hit.result.nodes.length));
     const criterion = axeCriterion(result.tags);
@@ -305,7 +279,7 @@ export function buildReport(input: {
       detail: [
         `${violations.length ? "" : "axe-core could not decide this automatically: "}${node.message.replace(/[\s.]*$/, ".")}`,
         `${element ? "" : `Target: ${node.target}. `}axe-core rule ${result.rule}.`,
-        everywhere ? "Found at every profile width." : `Found at ${[...found].map(label).join(", ")}${missing.length ? `; not at ${missing.join(", ")}` : ""}${undecided.size ? `; inconclusive at ${[...undecided].map(label).join(", ")}, where axe-core could not decide` : ""}${ignored.size ? `; unknown at ${[...ignored].map(label).join(", ")}, where inconclusive nodes for this rule were left out` : ""}${cut.size ? `; unknown at ${[...cut].map(label).join(", ")}, where axe-core's list for this rule was cut off` : ""}${over.size ? `; unknown at ${[...over].map(label).join(", ")}, where this rule fell past axe-core's result limit` : ""}.`,
+        everywhere ? "Found at every profile width." : `Found at ${[...found].map(label).join(", ")}${missing.length ? `; not at ${missing.join(", ")}` : ""}${undecided.size ? `; inconclusive at ${[...undecided].map(label).join(", ")}, where axe-core could not decide` : ""}${ignored.size ? `; unknown at ${[...ignored].map(label).join(", ")}, where inconclusive nodes for this rule were left out` : ""}${cut.size ? `; unknown at ${[...cut].map(label).join(", ")}, where axe-core's list for this rule was cut off` : ""}.`,
         more > 0 ? `${more} more elements fail this rule (only the first ${AXE_NODE_LIMIT} per profile are listed).` : "",
       ].join(" ").trim(),
       fixHint: axeFix(result.rule, result.help), criterion,
@@ -344,14 +318,14 @@ export function buildReport(input: {
 
   // A missing finding is resolved only when its check ran again, completely, where it was found; otherwise it is unverified.
   const remeasured = (finding: AuditFinding) => {
-    // axe: the rule's node list was not cut off, none of its inconclusive nodes were left out (they may include this element), and it was within the result limit.
+    // axe: the rule's node list was not cut off and none of its inconclusive nodes were left out (they may include this element).
     if (finding.kind === "axe") return !!finding.rule && finding.profiles.length > 0 && finding.profiles.every((id) => {
       const sample = axeAt.get(id);
 
-      return !!sample?.axe && !sample.axeIgnored?.includes(finding.rule!.id) && !sample.axeOverLimit?.includes(finding.rule!.id) && sample.axe.every((item) => item.rule !== finding.rule!.id || item.total <= item.nodes.length);
+      return !!sample?.axe && !sample.axeIgnored?.includes(finding.rule!.id) && sample.axe.every((item) => item.rule !== finding.rule!.id || item.total <= item.nodes.length);
     });
 
-    if (INTERACTION_KINDS.has(finding.kind)) return !!interactions && !interactions.notes.length && finding.profiles.every((id) => interactions.profiles.includes(id));
+    if (INTERACTION_KINDS.has(finding.kind)) return !!interactions && !interactions.incomplete && finding.profiles.every((id) => interactions.profiles.includes(id));
 
     if (!finding.element) return samples.length > 0;
     // Layout checks: every profile and sweep width where it was found was measured again, without hitting the element or issue limit.
@@ -361,17 +335,17 @@ export function buildReport(input: {
   };
 
   // Unverified findings carry forward until they are found again or their check completes (then they are resolved).
-  const before = input.previous && input.previous.route === input.route ? [...new Map([...input.previous.unverified ?? [], ...input.previous.findings].map((finding) => [finding.id, finding])).values()] : [];
+  const before = input.previous && input.previous.route === input.route ? [...new Map([...input.previous.unverified, ...input.previous.findings].map((finding) => [finding.id, finding])).values()] : [];
   const gone = before.filter((finding) => !ids.has(finding.id));
   const resolved = gone.filter(remeasured);
   const unverified = gone.filter((finding) => !remeasured(finding));
   const count = (predicate: (finding: AuditFinding) => boolean) => findings.filter(predicate).length;
   // Interaction snapshots are only kept as boards when a finding marks something on them.
   const markedBoards = new Set(findings.flatMap((finding) => finding.markers.map((marker) => marker.profileId)));
-  const profileList = [...new Map(samples.flatMap((sample) => sample.profile ? [[sample.profile.id, { ...sample.profile, issueCount: count((finding) => finding.profiles.includes(sample.profile!.id)) }] as const] : [])).values()];
+  const profileList = [...new Map(samples.flatMap((sample) => sample.profile ? [[sample.profile.id, sample.profile] as const] : [])).values()];
 
   return {
-    url: input.url, route: input.route, startedAt: input.startedAt, durationMs: input.durationMs, widthsScanned: scanned.length,
+    url: input.url, route: input.route, durationMs: input.durationMs, widthsScanned: scanned.length,
     profiles: profileList, snapshots: [...input.snapshots, ...(interactions?.snapshots ?? []).filter((snapshot) => markedBoards.has(snapshot.profileId))], findings, scrollers, resolved, unverified, axe: input.axe,
     summary: {
       bug: count((finding) => finding.classification === "bug"), review: count((finding) => finding.classification === "review"), intentional: count((finding) => finding.classification === "intentional"),

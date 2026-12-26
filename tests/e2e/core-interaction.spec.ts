@@ -1,6 +1,6 @@
 import { fitCanvas, selectFixture } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { observeSelections, resolvedSelection, revalidateSelection } from "../helpers/selection-evidence";
 
@@ -25,7 +25,7 @@ async function waitForBridge() {
   await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
 }
 
-async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
+async function proveFixture() {
   await waitForBridge();
   await observeSelections(page);
   await page.waitForTimeout(250);
@@ -38,19 +38,6 @@ async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
   expect(await mobile.locator("body").evaluate(() => innerHeight)).toBe(844);
   await page.getByLabel("Camera zoom").fill("0.7");
   await expect.poll(async () => (await page.getByTestId("desktop-preview").boundingBox())!.width).toBe(1008);
-  const artboard = page.locator('[data-preview-id="desktop"]');
-  const header = artboard.locator(".artboard-header");
-  const beforeDrag = await artboard.boundingBox();
-  const headerBounds = await header.boundingBox();
-
-  if (!beforeDrag || !headerBounds) throw new Error("Desktop artboard is not visible");
-  await page.mouse.move(headerBounds.x + 80, headerBounds.y + 18);
-  await page.mouse.down();
-  await page.mouse.move(headerBounds.x + 112, headerBounds.y + 42);
-  await page.mouse.up();
-  const afterDrag = await artboard.boundingBox();
-  expect(afterDrag!.x - beforeDrag.x).toBeCloseTo(32, 0);
-  expect(afterDrag!.y - beforeDrag.y).toBeCloseTo(24, 0);
   expect(await desktop.locator("body").evaluate(() => innerWidth)).toBe(1440);
   expect(await mobile.locator("body").evaluate(() => innerWidth)).toBe(390);
 
@@ -60,7 +47,7 @@ async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
   await expect(desktop.locator('[data-testid="click-count"]')).toContainText("0");
   await expect(page.locator(".selection-chip")).toHaveCount(initialSelectionCount + 1);
   const evidence = await resolvedSelection(page);
-  expect(evidence.source?.filePath).toContain(sourceName);
+  expect(evidence.source?.filePath).toContain("components/ProofCard.tsx");
   expect(evidence.capture.source.method).toBe("react-grab");
 
   await page.getByRole("button", { name: "Select in Mobile", exact: true }).click();
@@ -77,25 +64,26 @@ async function proveFixture(fixture: "Vite" | "Next.js", sourceName: string) {
   const created = (await readdir(evidenceDirectory)).filter((file) => !before.has(file));
   expect(created).toHaveLength(1);
   expect(created[0]).toMatch(/^desktop-\d+-[0-9a-f-]{36}\.png$/);
-  const evidenceName = fixture === "Vite" ? "vite-desktop-fit.png" : "next-desktop-fit.png";
-  await rename(path.join(evidenceDirectory, created[0]), path.join(evidenceDirectory, evidenceName));
 }
 
-test("Vite: scaled picking, source provenance, viewport invariance, capture and HMR staleness", async () => {
-  await proveFixture("Vite", "components/ProofCard.tsx");
-
-  const desktop = page.frameLocator('[data-testid="desktop-preview"]');
-  const sourcePath = path.resolve("fixtures/vite/src/components/ProofCard.tsx");
+async function proveHmrStaleness(cardPath: string) {
+  const sourcePath = path.resolve(cardPath);
   const original = await readFile(sourcePath, "utf8");
 
   try {
     await writeFile(sourcePath, original.replace("Run action", "Run changed action"));
-    await expect(desktop.getByText("Run changed action")).toBeVisible({ timeout: 20_000 });
+
+    for (const preview of ["desktop", "mobile"]) await expect(page.frameLocator(`[data-testid="${preview}-preview"]`).getByText("Run changed action")).toBeVisible({ timeout: 30_000 });
     expect(await revalidateSelection(page)).toBe("stale");
     await expect(page.locator(".selection-chip").first()).toHaveClass(/stale/);
   } finally {
     await writeFile(sourcePath, original);
   }
+}
+
+test("Vite: scaled picking, source provenance, viewport invariance, capture and HMR staleness", async () => {
+  await proveFixture();
+  await proveHmrStaleness("fixtures/vite/src/components/ProofCard.tsx");
 });
 
 test("Vite local cookies are shared by the two same-workspace previews", async () => {
@@ -109,25 +97,13 @@ test("Vite local cookies are shared by the two same-workspace previews", async (
 
 test("Next App Router/Webpack: server-client fixture has precise source picking", async () => {
   await selectFixture(page, "next");
-  await proveFixture("Next.js", "components/ProofCard.tsx");
+  await proveFixture();
   const desktop = page.frameLocator('[data-testid="desktop-preview"]');
   await page.getByRole("button", { name: "Interact with Desktop preview", exact: true }).click();
   await desktop.getByText("Use local test account").click();
   await expect(desktop.locator('[data-testid="auth-state"]')).toHaveText("Authenticated on server");
 
-  const sourcePath = path.resolve("fixtures/next/app/components/ProofCard.tsx");
-  const original = await readFile(sourcePath, "utf8");
-
-  try {
-    await writeFile(sourcePath, original.replace("Run action", "Run changed action"));
-    await expect(desktop.getByText("Run changed action")).toBeVisible({ timeout: 30_000 });
-    await expect(page.frameLocator('[data-testid="mobile-preview"]').getByText("Run changed action")).toBeVisible({ timeout: 30_000 });
-    expect(await revalidateSelection(page)).toBe("stale");
-    await expect(page.locator(".selection-chip").first()).toHaveClass(/stale/);
-  } finally {
-    await writeFile(sourcePath, original);
-  }
-
+  await proveHmrStaleness("fixtures/next/app/components/ProofCard.tsx");
   await expect(page.frameLocator('[data-testid="mobile-preview"]').getByText("Run action", { exact: true })).toBeVisible();
 });
 

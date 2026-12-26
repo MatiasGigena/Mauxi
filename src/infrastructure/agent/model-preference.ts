@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
+import { atomicWrite } from "../atomic-write";
 import { hasErrorCode } from "../error-code";
 
 const ModelPreferenceSchema = Type.Object({ defaultProvider: Type.String(), defaultModel: Type.String() });
@@ -25,13 +25,5 @@ export async function loadModelPreference(profileDir: string): Promise<Partial<M
 }
 
 export async function saveModelPreference(profileDir: string, provider: string, modelId: string): Promise<void> {
-  const destination = path.join(profileDir, "model-preference.json");
-  const temporary = `${destination}.${randomUUID()}.tmp`;
-
-  try {
-    await writeFile(temporary, JSON.stringify({ defaultProvider: provider, defaultModel: modelId }) + "\n", { mode: 0o600, flag: "wx" });
-    await rename(temporary, destination);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  await atomicWrite(path.join(profileDir, "model-preference.json"), JSON.stringify({ defaultProvider: provider, defaultModel: modelId }) + "\n", 0o600);
 }

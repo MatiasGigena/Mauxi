@@ -5,7 +5,6 @@ export type SupportedFramework = "vite" | "next";
 export type SupportedPackageManager = "npm" | "pnpm" | "yarn";
 
 export type WorkspaceStatus =
-  | "idle"
   | "preparing"
   | "starting"
   | "waiting-for-server"
@@ -15,7 +14,7 @@ export type WorkspaceStatus =
   | "stopped";
 
 export interface ProjectDiagnostic {
-  level: "info" | "warning" | "error";
+  level: "warning" | "error";
   code: string;
   message: string;
 }
@@ -35,12 +34,10 @@ export interface LaunchPlan {
   packageManager: SupportedPackageManager;
   scriptName: string;
   scriptCommand: string;
-  configurationFingerprint: string;
   commandDisplay: string;
   executable: string;
   args: string[];
   origin: string;
-  startPath?: string;
   port: number;
   dependenciesPresent: boolean;
   integration: IntegrationPreview;
@@ -51,8 +48,6 @@ export interface ProjectDiscovery {
   discoveryId: string;
   selectedRoot: string;
   canonicalRoot: string;
-  packageJsonPath: string | null;
-  git: { repository: boolean; dirty: boolean | null };
   plans: LaunchPlan[];
   rememberedPlanId: string | null;
   diagnostics: ProjectDiagnostic[];
@@ -63,17 +58,12 @@ export interface ActiveWorkspace {
   workspaceId: string;
   projectRoot: string;
   appRoot: string;
-  framework: SupportedFramework;
-  packageManager: SupportedPackageManager;
-  commandDisplay: string;
   origin: string;
-  startPath?: string;
-  ownership: "owned" | "attached";
+  startPath: string;
   status: WorkspaceStatus;
   statusDetail: string;
   logs: string[];
   connectedPreviews: Array<"desktop" | "mobile">;
-  cleanupConflicts: string[];
 }
 
 export interface WorkspaceBootstrap {
@@ -90,6 +80,5 @@ export interface WorkspaceEvent {
 export interface ConfirmProjectRequest {
   discoveryId: string;
   planId: string;
-  mode: "start" | "attach";
   startPath?: string;
 }

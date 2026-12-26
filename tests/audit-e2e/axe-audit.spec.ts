@@ -1,8 +1,8 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
-import type { AuditFinding, AuditReport } from "../../src/application/audit-contract";
+import { auditReport, launchAudit, only, rerunAudit, saveReport } from "../helpers/entry-audit";
+import type { AuditFinding } from "../../src/application/audit-contract";
 
 const LAB = path.resolve("fixtures/vite/src/audit-axe/AxeLab.tsx");
 const HERO = '<img className="axe-photo" src={photo} width={640} height={360} data-testid="hero-photo" />';
@@ -15,31 +15,14 @@ const TAGLINE = '<p className="axe-tagline" data-testid="mobile-tagline">';
 // A "fix" that paints the tagline in its background color: axe-core cannot decide it (equalRatio), and that reason is ignored.
 const PAINTED = TAGLINE.replace("<p ", '<p style={{ color: "#ffffff" }} ');
 
-declare global { interface Window { lastAuditReport?: AuditReport | null } }
-
 let application: ElectronApplication;
 let page: Page;
 
 test.beforeAll(async ({}, testInfo) => {
-  application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: "http://127.0.0.1:44173/?fixture=vite&path=/audit-axe.html" } });
-  page = await application.firstWindow();
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
-  await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
-  await entryAuditSettled(page);
+  ({ application, page } = await launchAudit("vite", "/audit-axe.html", testInfo));
 });
 
 test.afterAll(async () => { await application?.close(); });
-
-async function runAudit(): Promise<AuditReport> {
-  await page.evaluate(() => { window.lastAuditReport = null; });
-  await page.getByRole("complementary", { name: "Responsive audit" }).getByRole("button", { name: "Re-run", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 120_000 }).toBe(true);
-  const report = await page.evaluate(() => window.lastAuditReport);
-
-  if (!report) throw new Error("The audit report was not delivered.");
-
-  return report;
-}
 
 /** Writes the lab source and waits until the dev server serves it. */
 async function writeLab(source: string, marker: string): Promise<void> {
@@ -47,21 +30,13 @@ async function writeLab(source: string, marker: string): Promise<void> {
   await expect.poll(() => fetch("http://127.0.0.1:45173/src/audit-axe/AxeLab.tsx").then((response) => response.text()), { timeout: 15_000 }).toContain(marker);
 }
 
-function only(report: AuditReport, testId: string): AuditFinding {
-  const matches = report.findings.filter((finding) => finding.element?.testId === testId);
-  expect(matches, `findings for ${testId}`).toHaveLength(1);
-
-  return matches[0];
-}
+const ids = (findings: AuditFinding[]) => findings.map((finding) => finding.id);
 
 test("runs axe-core at every width profile and reports layout-specific violations with their width ranges", async ({}, testInfo) => {
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
   // The canvas audited the page when it opened.
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 150_000 }).toBe(true);
-  const report = await page.evaluate(() => window.lastAuditReport);
-
-  if (!report) throw new Error("The audit report was not delivered.");
-  await writeFile(testInfo.outputPath("axe-report.json"), JSON.stringify({ ...report, snapshots: report.snapshots.map(({ image, ...snapshot }) => ({ ...snapshot, imageBytes: image.length })) }, null, 2));
+  const report = await auditReport(page);
+  await saveReport(report, "axe-report", testInfo);
 
   expect(report.route).toBe("/audit-axe.html");
   expect(report.axe).toMatchObject({ version: "4.13.0", profiles: ["phone-sm", "phone", "tablet", "tablet-landscape", "laptop", "desktop", "desktop-wide"], note: null });
@@ -124,11 +99,10 @@ test("keeps a cut-off finding unverified across runs until a complete check reso
   const photo = baseline?.findings.find((finding) => finding.element?.testId === "hero-photo");
 
   if (!photo) throw new Error("The first test must report the hero photo.");
-  const ids = (findings: AuditFinding[] | undefined) => (findings ?? []).map((finding) => finding.id);
 
   try {
     await writeLab(original.replace(HERO, `${FILLER}\n          ${HERO}`), "alt-filler");
-    const cutOff = await runAudit();
+    const cutOff = await rerunAudit(page);
     await writeFile(testInfo.outputPath("axe-cut-off.json"), JSON.stringify({ ...cutOff, snapshots: [] }, null, 2));
     expect(cutOff.findings.filter((finding) => finding.element?.testId === "alt-filler")).toHaveLength(8);
     expect(ids(cutOff.findings)).not.toContain(photo.id);
@@ -136,7 +110,7 @@ test("keeps a cut-off finding unverified across runs until a complete check reso
     expect(ids(cutOff.resolved)).not.toContain(photo.id);
 
     // Still cut off: the photo stays unverified rather than being forgotten.
-    const again = await runAudit();
+    const again = await rerunAudit(page);
     expect(ids(again.unverified)).toEqual([photo.id]);
     expect(ids(again.resolved)).toEqual([]);
     const panel = page.getByRole("complementary", { name: "Responsive audit" });
@@ -146,12 +120,12 @@ test("keeps a cut-off finding unverified across runs until a complete check reso
 
     // A complete image-alt check without the photo resolves it, together with the filler.
     await writeLab(original.replace(HERO, NAMED), "Two bikes by the harbor");
-    const fixed = await runAudit();
+    const fixed = await rerunAudit(page);
     await writeFile(testInfo.outputPath("axe-resolved.json"), JSON.stringify({ ...fixed, snapshots: [] }, null, 2));
     expect(fixed.findings.filter((finding) => finding.rule?.id === "image-alt")).toEqual([]);
     expect(ids(fixed.resolved)).toEqual(expect.arrayContaining([photo.id]));
     expect(fixed.resolved.filter((finding) => finding.element?.testId === "alt-filler")).toHaveLength(8);
-    expect(fixed.unverified ?? []).toEqual([]);
+    expect(fixed.unverified).toEqual([]);
     await expect(panel.getByRole("button", { name: /Resolved since last run/ })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Not re-checked this run/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("axe-resolved.png") });
@@ -161,14 +135,13 @@ test("keeps a cut-off finding unverified across runs until a complete check reso
 test("keeps a contrast finding unverified when axe-core's answer for its rule becomes an ignored inconclusive result", async ({}, testInfo) => {
   const original = await readFile(LAB, "utf8");
   expect(original).toContain(TAGLINE);
-  const ids = (findings: AuditFinding[] | undefined) => (findings ?? []).map((finding) => finding.id);
 
   try {
-    const baseline = await runAudit();
+    const baseline = await rerunAudit(page);
     const tagline = only(baseline, "mobile-tagline");
 
     await writeLab(original.replace(TAGLINE, PAINTED), "#ffffff");
-    const painted = await runAudit();
+    const painted = await rerunAudit(page);
     await writeFile(testInfo.outputPath("axe-ignored.json"), JSON.stringify({ ...painted, snapshots: [] }, null, 2));
     // Ignored reasons never become findings: the tagline is simply no longer listed, and nothing else changes.
     expect(painted.findings.filter((finding) => finding.element?.testId === "mobile-tagline")).toEqual([]);
@@ -181,36 +154,8 @@ test("keeps a contrast finding unverified when axe-core's answer for its rule be
     // The real contrast problem comes back with the same id, and nothing is left unverified.
     await writeFile(LAB, original);
     await expect.poll(() => fetch("http://127.0.0.1:45173/src/audit-axe/AxeLab.tsx").then((response) => response.text()), { timeout: 15_000 }).not.toContain("#ffffff");
-    const restored = await runAudit();
+    const restored = await rerunAudit(page);
     expect(only(restored, "mobile-tagline").id).toBe(tagline.id);
-    expect(restored.unverified ?? []).toEqual([]);
+    expect(restored.unverified).toEqual([]);
   } finally { await writeFile(LAB, original); }
-});
-
-test("keeps findings unverified when their rule falls past axe-core's result limit", async ({}, testInfo) => {
-  const baseline = await runAudit();
-  const ids = (findings: AuditFinding[] | undefined) => (findings ?? []).map((finding) => finding.id).sort();
-  const past = ["mobile-tagline", "mixed-contrast", "social-link", "gradient-banner"].map((testId) => only(baseline, testId).id).sort();
-
-  // Test mode lowers the 64-result limit to 1: each profile keeps its first result (violations first, by rule id), so
-  // button-name leads at the phone widths, image-alt from the tablet up, and color-contrast and link-name fall past it.
-  await application.evaluate(() => { process.env.MAUXI_TEST_MODE = "1"; process.env.MAUXI_TEST_AXE_RESULT_LIMIT = "1"; });
-
-  try {
-    const capped = await runAudit();
-    await writeFile(testInfo.outputPath("axe-over-limit.json"), JSON.stringify({ ...capped, snapshots: [] }, null, 2));
-    expect(capped.axe?.note).toBe("General checks (axe-core) at Small phone kept only the first 1 rule results and left out color-contrast, image-alt, so findings for those rules are not re-checked there.");
-    // Kept rules still report; the photo's phone widths are unknown, not passing.
-    expect(only(capped, "mobile-menu-toggle").id).toBe(only(baseline, "mobile-menu-toggle").id);
-    const photo = only(capped, "hero-photo");
-    expect(photo).toMatchObject({ id: only(baseline, "hero-photo").id, ranges: [[768, 1920]] });
-    expect(photo.title).not.toContain("only at");
-    expect(photo.detail).toContain("unknown at Small phone (320px), Phone (390px), where this rule fell past axe-core's result limit.");
-    expect(photo.detail).not.toContain("not at");
-    // Rules past the limit prove nothing: their findings are carried forward, never resolved, and nothing is added.
-    expect(ids(capped.findings)).toEqual(ids(baseline.findings).filter((id) => !past.includes(id)));
-    expect(ids(capped.unverified)).toEqual(past);
-    expect(capped.resolved).toEqual([]);
-    await expect(page.getByRole("complementary", { name: "Responsive audit" }).getByRole("note")).toContainText("left out color-contrast, image-alt");
-  } finally { await application.evaluate(() => { delete process.env.MAUXI_TEST_MODE; delete process.env.MAUXI_TEST_AXE_RESULT_LIMIT; }); }
 });

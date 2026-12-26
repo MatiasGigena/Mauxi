@@ -1,7 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { launch, stalledEdit, text, toolCall, unavailable } from "../helpers/fake-provider";
 
 async function handOffAndSend(page: Page, prompt: string) {
@@ -15,9 +12,7 @@ const settled = (page: Page) => expect.poll(async () => (await page.evaluate(() 
 const snapshot = (page: Page) => page.evaluate(() => window.mauxi!.agentBootstrap());
 
 test("malformed tool arguments are returned to the model without revoking preview control or failing the run", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("workspace_edit", JSON.stringify({ path: "src/App.tsx", oldText: "Mauxi", ".newText": "Mauxi!" })),
     toolCall("workspace_search", JSON.stringify({ query: "" })),
     toolCall("browser_targets", "{}"),
@@ -40,8 +35,7 @@ test("malformed tool arguments are returned to the model without revoking previe
 });
 
 test("a turn-budget stop explains the limit instead of showing a raw abort", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-  const { page, requests, close } = await launch(state, () => toolCall("workspace_list", "{}"));
+  const { page, requests, close } = await launch(() => toolCall("workspace_list", "{}"));
 
   try {
     await handOffAndSend(page, "Keep exploring");
@@ -59,8 +53,7 @@ test("a turn-budget stop explains the limit instead of showing a raw abort", asy
 });
 
 test("a stalled model stream is cut off and retried once", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-  const { page, requests, close } = await launch(state, request => request === 1 ? stalledEdit : request === 2 ? toolCall("browser_targets", "{}") : text("Recovered after the stalled stream."), { MAUXI_TEST_STREAM_IDLE_MS: "2000" });
+  const { page, requests, close } = await launch(request => request === 1 ? stalledEdit : request === 2 ? toolCall("browser_targets", "{}") : text("Recovered after the stalled stream."), { env: { MAUXI_TEST_STREAM_IDLE_MS: "2000" } });
 
   try {
     await handOffAndSend(page, "Polish the heading");
@@ -77,8 +70,7 @@ test("a stalled model stream is cut off and retried once", async ({}, testInfo) 
 });
 
 test("a stream that stalls again ends with a clear reason", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-  const { page, requests, close } = await launch(state, () => stalledEdit, { MAUXI_TEST_STREAM_IDLE_MS: "2000" });
+  const { page, requests, close } = await launch(() => stalledEdit, { env: { MAUXI_TEST_STREAM_IDLE_MS: "2000" } });
 
   try {
     await handOffAndSend(page, "Polish the heading");
@@ -93,8 +85,7 @@ test("a stream that stalls again ends with a clear reason", async ({}, testInfo)
 });
 
 test("a transient provider error is retried without revoking control or failing the run", async ({}, testInfo) => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-  const { page, requests, close } = await launch(state, request => [unavailable, toolCall("browser_targets", "{}")][request - 1] ?? text("Recovered after the provider retry."));
+  const { page, requests, close } = await launch(request => [unavailable, toolCall("browser_targets", "{}")][request - 1] ?? text("Recovered after the provider retry."));
 
   try {
     await handOffAndSend(page, "Polish the heading");
@@ -111,9 +102,7 @@ test("a transient provider error is retried without revoking control or failing 
 });
 
 test("malformed browser actions still return preview control to the user", async () => {
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-recovery-"));
-
-  const { page, requests, close } = await launch(state, request => [
+  const { page, requests, close } = await launch(request => [
     toolCall("browser_action", JSON.stringify({ previewId: "desktop", operation: "screenshot" })),
     toolCall("browser_targets", "{}"),
   ][request - 1] ?? text("Reported the revoked handoff."));

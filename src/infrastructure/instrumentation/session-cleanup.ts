@@ -1,11 +1,13 @@
 import { removeGeneratedChanges } from "./generated-file-merge";
 import { randomUUID } from "node:crypto";
-import { lstat, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { chmod, lstat, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { InstrumentationJournal, JournalStore } from "./journal";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { MAX_PROJECT_FILE_BYTES, readProjectFile } from "./project-file";
 import { hasErrorCode } from "../error-code";
+import { signalGroup } from "../process-group";
 
 const ProcessReceiptSchema = Type.Object({ pid: Type.Integer({ minimum: 2 }), start: Type.String() });
 const ExpectedTypesSchema = Type.Tuple([Type.String(), Type.String()]);
@@ -61,16 +63,16 @@ export async function stopSessionProcess(journal: InstrumentationJournal): Promi
   if (!runtime || await missing(runtime.path)) return;
   const parent = await lstat(path.dirname(runtime.path));
 
-  if (!parent.isDirectory() || parent.isSymbolicLink()) throw new Error("Session directory parent changed; preserving recovery data.");
+  if (!parent.isDirectory()) throw new Error("Session directory parent changed; preserving recovery data.");
   const info = await lstat(runtime.path);
 
-  if (!info.isDirectory() || info.isSymbolicLink() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session directory ownership changed; preserved for recovery.");
+  if (!info.isDirectory() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session directory ownership changed; preserved for recovery.");
   const receiptPath = path.join(runtime.path, "process.json");
 
   if (await missing(receiptPath)) return;
   const receiptInfo = await lstat(receiptPath);
 
-  if (!receiptInfo.isFile() || receiptInfo.isSymbolicLink()) throw new Error("Session process receipt changed.");
+  if (!receiptInfo.isFile()) throw new Error("Session process receipt changed.");
   const receipt: unknown = JSON.parse(await readFile(receiptPath, "utf8"));
 
   if (!Value.Check(ProcessReceiptSchema, receipt)) throw new Error("Invalid session process receipt.");
@@ -90,24 +92,22 @@ export async function stopSessionProcess(journal: InstrumentationJournal): Promi
     return;
   }
 
-  const signal = (value: NodeJS.Signals | 0) => {
-    try { process.kill(-pid, value);
-
-    return true; }
-    catch (error) { if (hasErrorCode(error, "ESRCH")) return false; throw error; }
-  };
-
-  if (!signal("SIGTERM")) return;
+  if (!signalGroup(pid, "SIGTERM")) return;
   const deadline = Date.now() + 5_000;
 
   while (Date.now() < deadline && await liveGroup(pid)) await new Promise(resolve => setTimeout(resolve, 25));
 
-  if (await liveGroup(pid)) signal("SIGKILL");
+  if (await liveGroup(pid)) signalGroup(pid, "SIGKILL");
   const killedDeadline = Date.now() + 2_000;
 
   while (Date.now() < killedDeadline && await liveGroup(pid)) await new Promise(resolve => setTimeout(resolve, 25));
 
   if (await liveGroup(pid)) throw new Error("Session processes are still running; cache preserved.");
+}
+
+/** The runtime directory is built here and renamed into place, so it never exists without its owner file. */
+export function stagedRuntime(runtime: { path: string; token: string }): string {
+  return `${runtime.path}-${runtime.token}`;
 }
 
 export async function cleanSessionFiles(journal: InstrumentationJournal, store: JournalStore): Promise<void> {
@@ -119,13 +119,9 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
     const record = journal.generatedTypes;
 
     if (!(await missing(record.path))) {
-      const info = await lstat(record.path);
+      const { content: current, mode } = await readProjectFile(record.path, "Generated types path changed or exceeds its size bound; preserving it.");
 
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 524_288) throw new Error("Generated types path changed or exceeds its size bound; preserving it.");
-      const current = await readFile(record.path, "utf8");
-
-      if (record.cleanupAfter !== undefined && current === record.cleanupAfter) {
-      } else if (current !== record.before) {
+      if (current !== record.cleanupAfter && current !== record.before) {
         let cleaned = record.cleanupAfter;
 
         if (cleaned !== undefined) {
@@ -133,7 +129,7 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
         } else {
           const variants: unknown = JSON.parse(await readFile(path.join(runtime.path, "expected-types.json"), "utf8"));
 
-          if (!Value.Check(ExpectedTypesSchema, variants) || !variants.every(value => value.length < 524_288)) throw new Error("Invalid generated types receipt.");
+          if (!Value.Check(ExpectedTypesSchema, variants) || !variants.every(value => value.length < MAX_PROJECT_FILE_BYTES)) throw new Error("Invalid generated types receipt.");
           const expected = variants[current.includes(".mauxi/runtime/next/dev/") ? 1 : 0];
 
           try { cleaned = removeGeneratedChanges(current, expected, record.before ?? ""); }
@@ -149,7 +145,8 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
         if (record.before === null && cleaned === "") await rm(record.path);
         else {
           const temporary = path.join(runtime.path, `types-restore-${randomUUID()}`);
-          await writeFile(temporary, cleaned, { flag: "wx", mode: info.mode });
+          await writeFile(temporary, cleaned, { flag: "wx", mode });
+          await chmod(temporary, mode);
           await rename(temporary, record.path);
         }
       }
@@ -158,12 +155,14 @@ export async function cleanSessionFiles(journal: InstrumentationJournal, store: 
     await store.write(journal);
   }
 
+  await rm(stagedRuntime(runtime), { recursive: true, force: true });
+
   if (await missing(runtime.path)) {
     if (runtime.created) throw new Error("Session cache moved or removed; preserving recovery data.");
   } else {
     const info = await lstat(runtime.path);
 
-    if (!info.isDirectory() || info.isSymbolicLink() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session cache ownership changed; preserving it.");
+    if (!info.isDirectory() || await readFile(path.join(runtime.path, "owner"), "utf8") !== runtime.token) throw new Error("Session cache ownership changed; preserving it.");
     await rm(runtime.path, { recursive: true });
   }
 

@@ -1,9 +1,6 @@
 import { Type, type Static } from "typebox";
 import { Check } from "typebox/schema";
-import { AuditElementSchema, RectSchema, type AuditElement, type AuditFinding, type AuditSnapshot, type FindingCriterion, type FindingKind, type FindingMarker } from "./audit-contract";
-
-const text = (limit: number) => Type.Refine(Type.String(), (value) => value.length <= limit);
-const finite = Type.Refine(Type.Number(), (value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000);
+import { AuditElementSchema, finite, RectSchema, text, type AuditElement, type AuditFinding, type AuditSnapshot, type FindingCriterion, type FindingKind, type FindingMarker } from "./audit-contract";
 
 /** Profiles that get the keyboard focus walk and the disclosure pass, in run order; hover runs last, at the final one. */
 export const INTERACTION_PROFILE_IDS = ["zoom-400", "phone-sm"] as const;
@@ -25,7 +22,7 @@ const InteractionIssueSchema = Type.Object({
 
 const PointSchema = Type.Object({ x: finite, y: finite });
 
-export const InteractionResultSchema = Type.Object({
+const InteractionResultSchema = Type.Object({
   done: Type.Optional(Type.Boolean()),
   reason: Type.Optional(text(512)),
   label: Type.Optional(text(160)),
@@ -51,25 +48,29 @@ export type InteractionRequest =
   | { action: "focus-start" | "focus-measure" | "disclosure-list" | "hover-list" | "cleanup"; index?: number }
   | { action: "disclosure-target" | "disclosure-measure" | "disclosure-check" | "disclosure-force-close" | "hover-target" | "hover-measure" | "hover-check"; index: number };
 
-export interface InteractionSample { profileId: string; width: number; height: number; issue: InteractionIssue; snapshotId: string | null }
+interface InteractionSample { profileId: string; width: number; height: number; issue: InteractionIssue; snapshotId: string | null }
 
-export interface InteractionRun { durationMs: number; profiles: string[]; focusStops: number; disclosures: number; hovers: number; notes: string[]; samples: InteractionSample[]; snapshots: AuditSnapshot[] }
+/** incomplete: a check stopped early or could not measure something; triggers skipped on purpose do not count. */
+export interface InteractionRun { durationMs: number; profiles: string[]; focusStops: number; disclosures: number; hovers: number; notes: string[]; incomplete: boolean; samples: InteractionSample[]; snapshots: AuditSnapshot[] }
 
-const FOCUS_NOT_OBSCURED: FindingCriterion = { id: "2.4.11", name: "Focus Not Obscured (Minimum)" };
+export const FOCUS_NOT_OBSCURED: FindingCriterion = { id: "2.4.11", name: "Focus Not Obscured (Minimum)" };
 const FOCUS_VISIBLE: FindingCriterion = { id: "2.4.7", name: "Focus Visible" };
-const REFLOW: FindingCriterion = { id: "1.4.10", name: "Reflow" };
+export const REFLOW: FindingCriterion = { id: "1.4.10", name: "Reflow" };
 const CONTENT_ON_HOVER: FindingCriterion = { id: "1.4.13", name: "Content on Hover or Focus" };
 
-const elementKey = (element: AuditElement) => `${element.selector}|${element.source?.file ?? ""}`;
+export const elementKey = (element: AuditElement) => `${element.selector}|${element.source?.file ?? ""}`;
 const viewport = (sample: InteractionSample) => `${sample.width}×${sample.height}`;
 const list = (values: string[], limit = 3) => [...new Set(values)].slice(0, limit).join(", ") + (new Set(values).size > limit ? ` and ${new Set(values).size - limit} more` : "");
 
-function groupBy(samples: InteractionSample[], key: (sample: InteractionSample) => string): InteractionSample[][] {
-  const groups = new Map<string, InteractionSample[]>();
+export function group<T>(occurrences: T[], key: (occurrence: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
 
-  for (const sample of samples) groups.set(key(sample), [...(groups.get(key(sample)) ?? []), sample]);
+  for (const occurrence of occurrences) {
+    const id = key(occurrence);
+    groups.set(id, [...(groups.get(id) ?? []), occurrence]);
+  }
 
-  return [...groups.values()];
+  return groups;
 }
 
 function markersOf(samples: InteractionSample[]): FindingMarker[] {
@@ -103,7 +104,7 @@ export function interactionFindings(run: InteractionRun, existing: AuditFinding[
     return result;
   };
 
-  const covered = groupBy(run.samples.filter((sample) => sample.issue.kind === "focus-obscured" && sample.issue.cause), (sample) => elementKey(sample.issue.cause!));
+  const covered = [...group(run.samples.filter((sample) => sample.issue.kind === "focus-obscured" && sample.issue.cause), (sample) => elementKey(sample.issue.cause!)).values()];
 
   const evidence = (items: InteractionSample[]) => {
     const full = items.filter((item) => item.issue.variant === "full");
@@ -136,7 +137,7 @@ export function interactionFindings(run: InteractionRun, existing: AuditFinding[
     }));
   }
 
-  for (const items of groupBy(run.samples.filter((sample) => sample.issue.kind === "focus-not-visible"), (sample) => elementKey(sample.issue.element))) {
+  for (const items of group(run.samples.filter((sample) => sample.issue.kind === "focus-not-visible"), (sample) => elementKey(sample.issue.element)).values()) {
     const variant = items.some((item) => item.issue.variant === "offscreen") ? "offscreen" : items.some((item) => item.issue.variant === "none") ? "none" : "subtle";
     const sample = items.find((item) => item.issue.variant === variant) ?? items[0];
     findings.push(finding("focus-not-visible", items, sample.issue.element, {
@@ -151,7 +152,7 @@ export function interactionFindings(run: InteractionRun, existing: AuditFinding[
     }));
   }
 
-  for (const items of groupBy(run.samples.filter((sample) => sample.issue.kind === "disclosure-overflow"), (sample) => elementKey(sample.issue.element))) {
+  for (const items of group(run.samples.filter((sample) => sample.issue.kind === "disclosure-overflow"), (sample) => elementKey(sample.issue.element)).values()) {
     const sample = items.reduce((best, item) => (item.issue.overflowPx ?? 0) > (best.issue.overflowPx ?? 0) ? item : best, items[0]);
     findings.push(finding("disclosure-overflow", items, sample.issue.element, {
       title: `Opened ${sample.issue.cause?.tag === "summary" ? "disclosure" : "menu"} ${sample.issue.variant === "clipped" ? "is cut off" : "overflows the viewport"} at ${list(items.map(viewport))}`,
@@ -161,7 +162,7 @@ export function interactionFindings(run: InteractionRun, existing: AuditFinding[
     }));
   }
 
-  for (const items of groupBy(run.samples.filter((sample) => sample.issue.kind === "hover-content"), (sample) => elementKey(sample.issue.element))) {
+  for (const items of group(run.samples.filter((sample) => sample.issue.kind === "hover-content"), (sample) => elementKey(sample.issue.element)).values()) {
     const clipped = items.find((item) => item.issue.variant === "clipped");
     const unhoverable = items.find((item) => item.issue.variant === "unhoverable");
     findings.push(finding("hover-content", items, items[0].issue.element, {

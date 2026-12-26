@@ -13,7 +13,7 @@ const uniqueSuffix = "(?:-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?";
 const selectionName = new RegExp(`^(desktop|mobile)-selection-[\\w-]{1,128}-\\d+${uniqueSuffix}\\.png$`);
 const previewName = new RegExp(`^(desktop|mobile)-\\d+${uniqueSuffix}\\.png$`);
 
-export interface CaptureCleanup { removedFiles: number; removedBytes: number }
+interface CaptureCleanup { removedFiles: number; removedBytes: number }
 
 export class CaptureCache {
   readonly root: string;
@@ -25,7 +25,7 @@ export class CaptureCache {
   write(previewId: string, data: Buffer, selectionId?: string): string {
     if (!/^(desktop|mobile)$/.test(previewId) || (selectionId !== undefined && !/^[\w-]{1,128}$/.test(selectionId))) throw new Error("Invalid capture identity");
 
-    if (data.length > ARTIFACT_LIMITS.captures.bytes || ARTIFACT_LIMITS.captures.files < 1) throw new Error("Screenshot exceeds the capture storage budget");
+    if (data.length > ARTIFACT_LIMITS.captures.bytes) throw new Error("Screenshot exceeds the capture storage budget");
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     this.cleanup({ files: 1, bytes: data.length });
     const suffix = selectionId ? `-selection-${selectionId}` : "";

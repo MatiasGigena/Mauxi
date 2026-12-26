@@ -1,32 +1,15 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
-import { entryAuditSettled } from "../helpers/entry-audit";
-import { AUDIT_PROFILES, type AuditFinding, type AuditReport } from "../../src/application/audit-contract";
-
-declare global { interface Window { lastAuditReport?: AuditReport | null } }
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { auditReport, byTestId, launchAudit, only, saveReport } from "../helpers/entry-audit";
+import { AUDIT_PROFILES } from "../../src/application/audit-contract";
 
 let application: ElectronApplication;
 let page: Page;
 
 test.beforeAll(async ({}, testInfo) => {
-  application = await electron.launch({ args: [path.resolve("dist-electron/main.js")], env: { ...process.env, MAUXI_PROOF: "1", XDG_CONFIG_HOME: testInfo.outputPath("profile"), MAUXI_RENDERER_URL: "http://127.0.0.1:44173/?fixture=vite&path=/audit-interactions.html" } });
-  page = await application.firstWindow();
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 30_000 });
-  await page.evaluate(() => { window.mauxi!.onAuditReport((report) => { window.lastAuditReport = report; }); });
-  await entryAuditSettled(page);
+  ({ application, page } = await launchAudit("vite", "/audit-interactions.html", testInfo));
 });
 
 test.afterAll(async () => { await application?.close(); });
-
-const byTestId = (report: AuditReport, testId: string) => report.findings.filter((finding) => finding.element?.testId === testId);
-
-function only(report: AuditReport, testId: string): AuditFinding {
-  const matches = byTestId(report, testId);
-  expect(matches, `findings for ${testId}`).toHaveLength(1);
-
-  return matches[0];
-}
 
 test("audits keyboard focus, opened menus and hover content without activating navigating triggers", async ({}, testInfo) => {
   const mobile = page.frameLocator('[data-testid="mobile-preview"]');
@@ -37,13 +20,8 @@ test("audits keyboard focus, opened menus and hover content without activating n
   const panel = page.getByRole("complementary", { name: "Responsive audit" });
   await panel.getByRole("button", { name: "Re-run", exact: true }).click();
   await expect(panel.getByRole("status")).toContainText("Checking keyboard focus and menus", { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(() => !!window.lastAuditReport), { timeout: 120_000 }).toBe(true);
-  const report = await page.evaluate(() => window.lastAuditReport);
-
-  if (!report) throw new Error("The audit report was not delivered.");
-  await writeFile(testInfo.outputPath("interaction-report.json"), JSON.stringify({ ...report, snapshots: report.snapshots.map(({ image, ...snapshot }) => ({ ...snapshot, imageBytes: image.length })) }, null, 2));
-
-  for (const snapshot of report.snapshots) await writeFile(testInfo.outputPath(`snapshot-${snapshot.profileId}.jpg`), Buffer.from(snapshot.image.split(",")[1], "base64"));
+  const report = await auditReport(page);
+  await saveReport(report, "interaction-report", testInfo);
 
   // The pass ran at both narrow profiles, within its bounds, and the audited page never left its URL.
   expect(report.route).toBe("/audit-interactions.html");
@@ -104,14 +82,14 @@ test("audits keyboard focus, opened menus and hover content without activating n
   expect(report.axe).toMatchObject({ profiles: AUDIT_PROFILES.filter((profile) => profile.axe).map((profile) => profile.id), note: null });
   expect(report.findings.filter((finding) => finding.kind === "axe")).toEqual([]);
 
-  // The navigating triggers were never clicked: their handlers would have written to the shared session storage.
+  // The navigating triggers were never clicked: their handlers would have written to the shared local storage.
   expect(await mobile.locator("body").evaluate(() => localStorage.getItem("mauxi-fixture:navigated"))).toBeNull();
   // The filter popup has no aria-expanded and ignores a second click on its button. It was opened, and the pass saw it still
   // showing and closed it with Escape instead of trusting the unchanged (absent) aria-expanded and leaving it open.
   expect(await mobile.locator("body").evaluate(() => localStorage.getItem("mauxi-fixture:filters"))).toBe("closed");
 
   // The panel mentions the interaction checks only when some could not finish; the canvas shows the moment focus was hidden.
-  await expect(panel.getByRole("region", { name: "Interaction checks" })).toHaveCount(interactions.notes.length ? 1 : 0);
+  await expect(panel.getByRole("region", { name: "Interaction checks" })).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="focus-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="menu-zoom-400"] .finding-marker')).toHaveCount(1);
   await expect(page.locator('.snapshot-board[data-profile-id="hover-phone-sm"] .finding-marker')).toHaveCount(1);

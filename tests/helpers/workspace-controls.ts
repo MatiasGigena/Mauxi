@@ -1,7 +1,8 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type { BrowserRequest } from "../../src/application/browser-contract";
+import type { ConfirmProjectRequest } from "../../src/application/project-contract";
 
 export const BrowserTargetSchema = Type.Object({ workspaceId: Type.String(), previewId: Type.Union([Type.Literal("desktop"), Type.Literal("mobile")]), documentId: Type.String(), url: Type.String() });
 
@@ -20,20 +21,32 @@ export async function runBrowser(page: Page, request: BrowserRequest) {
   return Value.Parse(BrowserResultSchema, await page.evaluate(r => window.mauxi!.browserTest(r), request));
 }
 
+/** Starts the first plan under `root` whose app folder ends with `appRoot`, without the setup UI, and returns the workspace window. */
+export async function startProject(app: ElectronApplication, root: string, appRoot = "", startPath?: string): Promise<Page> {
+  const page = await app.firstWindow();
+  const discovery = await page.evaluate(selected => window.mauxi!.inspectProjectPath(selected), root);
+  const plan = discovery.plans.find(candidate => candidate.appRoot.endsWith(appRoot))!;
+  const next = app.waitForEvent("window");
+  const confirm: ConfirmProjectRequest = { discoveryId: discovery.discoveryId, planId: plan.id };
+
+  if (startPath) confirm.startPath = startPath;
+  await page.evaluate(request => window.mauxi!.confirmProject(request), confirm);
+
+  return next;
+}
+
 export async function closeProject(page: Page) {
   await page.getByRole("button", { name: "Project menu", exact: true }).click();
   await page.getByRole("button", { name: "Close project", exact: true }).click();
 }
 
-export async function toggleRoutes(page: Page, expected?: boolean) {
+export async function toggleRoutes(page: Page, expected: boolean) {
   await page.getByRole("button", { name: "Desktop actions", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Desktop actions" });
   const toggle = dialog.getByRole("button", { name: "Link preview routes", exact: true });
-
-  if (expected !== undefined) await expect(toggle).toHaveAttribute("aria-pressed", String(expected));
+  await expect(toggle).toHaveAttribute("aria-pressed", String(expected));
   await toggle.click();
-
-  if (expected !== undefined) await expect(toggle).toHaveAttribute("aria-pressed", String(!expected));
+  await expect(toggle).toHaveAttribute("aria-pressed", String(!expected));
   await dialog.getByRole("button", { name: "Close actions" }).click();
 }
 
@@ -42,6 +55,37 @@ export async function expectRoutes(page: Page, linked: boolean, preview: "Deskto
   const dialog = page.getByRole("dialog", { name: `${preview} actions` });
   await expect(dialog.getByRole("button", { name: "Link preview routes", exact: true })).toHaveAttribute("aria-pressed", String(linked));
   await dialog.getByRole("button", { name: "Close actions" }).click();
+}
+
+/** Waits for every finite animation under `selector` to finish. */
+export async function settled(page: Page, selector: string) {
+  await page.locator(selector).evaluate(async node => {
+    await Promise.all(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
+  });
+}
+
+/** Turns Select on or off from the preview's actions menu, which offers it at every zoom; a narrow header hides its own button. */
+export async function toggleSelect(page: Page, preview: "Desktop" | "Mobile") {
+  await page.getByRole("button", { name: `${preview} actions`, exact: true }).click();
+  await page.getByRole("dialog", { name: `${preview} actions` }).getByRole("button", { name: /^(Select in|Stop selecting)/ }).click();
+}
+
+/** Turns on Select in one preview and clicks its known target through the scaled frame; Select stays on. */
+export async function selectKnownTarget(page: Page, preview: "Desktop" | "Mobile", chips: number) {
+  const testId = `${preview.toLowerCase()}-preview`;
+  const frame = page.frameLocator(`[data-testid="${testId}"]`);
+  await toggleSelect(page, preview);
+  await expect.poll(() => frame.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
+  const box = (await page.getByTestId(testId).boundingBox())!;
+
+  const point = await frame.getByTestId("known-target").evaluate(node => {
+    const r = node.getBoundingClientRect();
+
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: innerWidth, height: innerHeight };
+  });
+
+  await page.mouse.click(box.x + point.x * box.width / point.width, box.y + point.y * box.height / point.height);
+  await expect(page.locator(".selection-chip")).toHaveCount(chips, { timeout: 30_000 });
 }
 
 async function pan(page: Page, x: number, y: number) {

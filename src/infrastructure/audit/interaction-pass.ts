@@ -4,7 +4,7 @@ import { INTERACTION_LIMITS, type InteractionIssue, type InteractionRequest, typ
 type Point = { x: number; y: number };
 
 /** What the pass needs from the audit window; every call goes through CDP on the offscreen page. */
-export interface InteractionDriver {
+interface InteractionDriver {
   step(request: InteractionRequest): Promise<InteractionResult>;
   press(key: "Tab" | "Escape"): Promise<void>;
   click(point: Point): Promise<void>;
@@ -23,10 +23,12 @@ export interface InteractionDriver {
  */
 export async function runInteractionPass(driver: InteractionDriver, profiles: readonly AuditProfile[], signal: AbortSignal, onProfile: (profile: AuditProfile) => void): Promise<InteractionRun> {
   const started = Date.now();
-  const run: InteractionRun = { durationMs: 0, profiles: [], focusStops: 0, disclosures: 0, hovers: 0, notes: [], samples: [], snapshots: [] };
+  const run: InteractionRun = { durationMs: 0, profiles: [], focusStops: 0, disclosures: 0, hovers: 0, notes: [], incomplete: false, samples: [], snapshots: [] };
   const over = () => Date.now() - started > INTERACTION_LIMITS.budgetMs;
 
   const note = (text: string) => { if (run.notes.length < 24 && !run.notes.includes(text)) run.notes.push(text.slice(0, 300)); };
+
+  const unfinished = (text: string) => { run.incomplete = true; note(text); };
 
   const snapshot = async (profile: AuditProfile, id: string, label: string, detail: string) => {
     const image = await driver.capture();
@@ -41,7 +43,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
   const focusWalk = async (profile: AuditProfile) => {
     const start = await driver.step({ action: "focus-start" });
 
-    if (!start.count) { note(`No focusable elements at ${profile.label}.`);
+    if (!start.count) { unfinished(`No focusable elements at ${profile.label}.`);
 
  return; }
 
@@ -50,20 +52,20 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
     let stops = 0;
 
     for (let index = 0; index < INTERACTION_LIMITS.focusStops; index++) {
-      if (over()) { note("The interaction time budget ran out during the keyboard focus walk."); break; }
+      if (over()) { unfinished("The interaction time budget ran out during the keyboard focus walk."); break; }
 
       await driver.press("Tab");
       await driver.settle(0);
       const result = await driver.step({ action: "focus-measure" });
 
       if (result.done) {
-        if (!stops || result.reason === "focus entered an iframe") note(`Keyboard focus walk at ${profile.label} stopped after ${stops} stops: ${result.reason ?? "no focus"}.`);
+        if (!stops || result.reason === "focus entered an iframe") unfinished(`Keyboard focus walk at ${profile.label} stopped after ${stops} stops: ${result.reason ?? "no focus"}.`);
         break;
       }
 
       stops++;
 
-      if (stops === INTERACTION_LIMITS.focusStops) note(`Keyboard focus walk at ${profile.label} stopped at the ${INTERACTION_LIMITS.focusStops}-stop limit.`);
+      if (stops === INTERACTION_LIMITS.focusStops) unfinished(`Keyboard focus walk at ${profile.label} stopped at the ${INTERACTION_LIMITS.focusStops}-stop limit.`);
 
       for (const issue of result.issues ?? []) {
         if (recorded >= INTERACTION_LIMITS.issuesPerWalk) break;
@@ -86,13 +88,13 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
     let captured = false;
 
     for (let index = 0; index < (list.count ?? 0); index++) {
-      if (over()) { note("The interaction time budget ran out during the disclosure pass.");
+      if (over()) { unfinished("The interaction time budget ran out during the disclosure pass.");
 
  return true; }
 
       const target = await driver.step({ action: "disclosure-target", index });
 
-      if (!target.point) { note(`Did not open ${target.label ?? "a disclosure"} at ${profile.label}: ${target.reason}.`); continue; }
+      if (!target.point) { unfinished(`Did not open ${target.label ?? "a disclosure"} at ${profile.label}: ${target.reason}.`); continue; }
 
       const blocked = driver.blockedNavigations();
       await driver.click(target.point);
@@ -101,7 +103,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
       const navigated = measured.urlChanged || driver.blockedNavigations() > blocked;
 
       if (measured.opened) run.disclosures++;
-      else if (!navigated) note(`${target.label} at ${profile.label}: ${measured.reason}.`);
+      else if (!navigated) unfinished(`${target.label} at ${profile.label}: ${measured.reason}.`);
 
       for (const issue of measured.issues ?? []) {
         record(profile, issue, captured ? null : await snapshot(profile, `menu-${profile.id}`, `Menu open, ${profile.label}`, `${target.label}`.slice(0, 120)));
@@ -109,7 +111,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
       }
 
       if (navigated) {
-        note(`Activating ${target.label} tried to change the page URL; it was blocked or reverted and the remaining interaction checks were skipped.`);
+        unfinished(`Activating ${target.label} tried to change the page URL; it was blocked or reverted and the remaining interaction checks were skipped.`);
         await driver.step({ action: "disclosure-force-close", index });
         await driver.settle(250);
 
@@ -134,7 +136,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
 
       if (!check.restored) check = await driver.step({ action: "disclosure-force-close", index });
 
-      if (!check.restored || check.urlChanged) { note(`Could not return ${target.label} to its initial state at ${profile.label}; the remaining interaction checks were skipped.`);
+      if (!check.restored || check.urlChanged) { unfinished(`Could not return ${target.label} to its initial state at ${profile.label}; the remaining interaction checks were skipped.`);
 
  return false; }
     }
@@ -147,19 +149,19 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
     let captured = false;
 
     for (let index = 0; index < Math.min(list.count ?? 0, INTERACTION_LIMITS.hovers); index++) {
-      if (over()) { note("The interaction time budget ran out during the hover pass.");
+      if (over()) { unfinished("The interaction time budget ran out during the hover pass.");
 
  return; }
 
       const target = await driver.step({ action: "hover-target", index });
 
-      if (!target.point) { note(`Did not hover ${target.label ?? "a tooltip trigger"} at ${profile.label}: ${target.reason}.`); continue; }
+      if (!target.point) { unfinished(`Did not hover ${target.label ?? "a tooltip trigger"} at ${profile.label}: ${target.reason}.`); continue; }
 
       await driver.hover(target.point);
       await driver.settle(120);
       const measured = await driver.step({ action: "hover-measure", index });
 
-      if (!measured.opened) { note(`${target.label} at ${profile.label}: ${measured.reason}.`); continue; }
+      if (!measured.opened) { unfinished(`${target.label} at ${profile.label}: ${measured.reason}.`); continue; }
 
       run.hovers++;
 
@@ -183,7 +185,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
   for (const [position, profile] of profiles.entries()) {
     if (!intact) break;
 
-    if (over()) { note("The interaction time budget ran out; remaining profiles were skipped."); break; }
+    if (over()) { unfinished("The interaction time budget ran out; remaining profiles were skipped."); break; }
 
     onProfile(profile);
     run.profiles.push(profile.id);
@@ -197,7 +199,7 @@ export async function runInteractionPass(driver: InteractionDriver, profiles: re
       if (intact && position === profiles.length - 1) await hovers(profile);
     } catch (error) {
       if (signal.aborted) throw error;
-      note(`Interaction checks at ${profile.label} stopped: ${error instanceof Error ? error.message : String(error)}`);
+      unfinished(`Interaction checks at ${profile.label} stopped: ${error instanceof Error ? error.message : String(error)}`);
     }
 
     try { await driver.step({ action: "cleanup" }); } catch (error) { if (signal.aborted) throw error; }

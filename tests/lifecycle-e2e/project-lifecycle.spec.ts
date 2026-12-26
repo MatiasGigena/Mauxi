@@ -1,25 +1,20 @@
 import { toggleRoutes, closeProject, expectRoutes } from "../helpers/workspace-controls";
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isPortOccupied } from "../../src/infrastructure/project/dev-process";
 
 let application: ElectronApplication;
 let page: Page;
 let originalConfig = "";
+let state = "";
 const root = path.resolve(".");
 const configPath = path.resolve("fixtures/vite/vite.config.ts");
 
-async function portIsFree(): Promise<boolean> {
-  try { await fetch("http://127.0.0.1:45173", { signal: AbortSignal.timeout(500) });
-
-  return false; }
-  catch { return true; }
-}
-
 test.beforeAll(async () => {
   originalConfig = await readFile(configPath, "utf8");
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-lifecycle-e2e-"));
+  state = await mkdtemp(path.join(os.tmpdir(), "mauxi-lifecycle-e2e-"));
   application = await electron.launch({
     args: [path.resolve("dist-electron/main.js")],
     env: {
@@ -38,6 +33,8 @@ test.afterAll(async () => {
   await application?.close().catch(() => undefined);
 
   if (originalConfig) await writeFile(configPath, originalConfig);
+
+  if (state) await rm(state, { recursive: true, force: true });
 });
 
 test("confirms, starts, connects, and safely closes one project", async () => {
@@ -51,7 +48,6 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await page.evaluate(async (request) => window.mauxi!.confirmProject(request), {
     discoveryId: discovery.discoveryId,
     planId: plan!.id,
-    mode: "start" as const,
   });
   page = await workspaceWindow;
   await page.waitForLoadState("domcontentloaded");
@@ -63,7 +59,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   }));
 
   expect(storage.workspace).not.toBe(storage.shellDefault);
-  expect(await portIsFree()).toBe(false);
+  expect(await isPortOccupied(45173)).toBe(true);
 
   await toggleRoutes(page, true);
   await page.getByRole("button", { name: "Move Mobile artboard with arrow keys" }).focus();
@@ -71,7 +67,6 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await page.getByRole("button", { name: "Mobile actions", exact: true }).click();
   await page.getByLabel("Width", { exact: true }).fill("420");
   await page.getByRole("button", { name: "Apply viewport", exact: true }).click();
-  await expect(page.getByRole("separator", { name: "Resize chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Focus Mobile", exact: true }).click();
   await expect.poll(() => page.evaluate(async () => (await window.mauxi!.getBootstrap()).active?.canvas?.focus?.previewId)).toBe("mobile");
   const saved = await page.evaluate(async () => (await window.mauxi!.getBootstrap()).active!.canvas!);
@@ -82,7 +77,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   await closeProject(page);
   page = await welcomeWindow;
   await expect(page.getByRole("button", { name: "Open Project" })).toBeVisible();
-  await expect.poll(portIsFree, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => isPortOccupied(45173), { timeout: 10_000 }).toBe(false);
 
   const cleaned = await readFile(configPath, "utf8");
   expect(cleaned).not.toContain("mauxi-owned:start preview-bridge");
@@ -93,7 +88,7 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   const reopened = await page.evaluate(async (projectRoot) => window.mauxi!.inspectProjectPath(projectRoot), root);
   expect(reopened.rememberedPlanId).toBe(plan!.id);
   const reopenedWindow = application.waitForEvent("window");
-  await page.evaluate(async (request) => window.mauxi!.confirmProject(request), { discoveryId: reopened.discoveryId, planId: reopened.rememberedPlanId!, mode: "start" as const });
+  await page.evaluate(async (request) => window.mauxi!.confirmProject(request), { discoveryId: reopened.discoveryId, planId: reopened.rememberedPlanId! });
   page = await reopenedWindow;
   await expect(page.getByRole("button", { name: "Unfocus Mobile", exact: true })).toBeVisible();
   await expectRoutes(page, false, "Mobile");
@@ -104,5 +99,5 @@ test("confirms, starts, connects, and safely closes one project", async () => {
   const secondWelcome = application.waitForEvent("window");
   await closeProject(page);
   page = await secondWelcome;
-  await expect.poll(portIsFree, { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => isPortOccupied(45173), { timeout: 10_000 }).toBe(false);
 });

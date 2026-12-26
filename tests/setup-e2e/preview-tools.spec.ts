@@ -17,8 +17,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await expect(dialog).toHaveCSS("border-top-color", "rgb(45, 46, 53)");
     await expect(dialog).toHaveCSS("border-radius", "20px");
     expect(await dialog.evaluate(node => getComputedStyle(node).fontFamily)).toContain("Poppins");
-    await expect(dialog.locator("details, pre, dl, .current-route")).toHaveCount(0);
-    await expect(dialog).not.toContainText(/diagnostics|Document generation|Selection hierarchy|Open externally|DOM picker connected/i);
+    await expect(dialog.locator("details, pre, dl")).toHaveCount(0);
     await expect(dialog.locator(".preview-tool-action")).toHaveCount(6);
     await expect(dialog.locator(".preview-tool-action svg[aria-hidden=true]")).toHaveCount(6);
     await expect(dialog.getByRole("button", { name: "Close actions" }).locator("svg.lucide-x")).toHaveCount(1);

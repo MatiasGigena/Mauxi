@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { Type } from "typebox";
 import { Check } from "typebox/schema";
+import { atomicWrite } from "../atomic-write";
 
 const SavedLocation = Type.Object({ version: Type.Literal(1), directory: Type.String() });
 
@@ -31,14 +31,7 @@ export class ProjectPickerLocation {
 
     const write = this.writes.catch(() => undefined).then(async () => {
       await mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.${randomUUID()}.tmp`;
-
-      try {
-        await writeFile(temporary, `${JSON.stringify({ version: 1, directory })}\n`, { mode: 0o600 });
-        await rename(temporary, this.file);
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      await atomicWrite(this.file, `${JSON.stringify({ version: 1, directory })}\n`, 0o600);
     });
 
     this.writes = write;

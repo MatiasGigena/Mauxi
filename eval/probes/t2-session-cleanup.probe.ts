@@ -20,14 +20,16 @@ function session(pid: number, start: string) {
   return { version: 1, runtime: { path: dir, token: "token", created: true } };
 }
 
-function startTime(pid: number): string {
-  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+/** The fields of /proc/<pid>/stat from the process state on. */
+function stat(pid: number): string[] {
+  const text = readFileSync(`/proc/${pid}/stat`, "utf8");
 
-  return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+  return text.slice(text.lastIndexOf(")") + 2).split(" ");
 }
 
+/** A zombie counts as stopped: it may wait for its parent to reap it. */
 function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try { return stat(pid)[0] !== "Z"; } catch { return false; }
 }
 
 const results: Record<string, string> = {};
@@ -69,13 +71,19 @@ await probe("orphan_descendant_detected", async () => {
 
 // 3. Live group: must stop every member and resolve.
 await probe("live_group_stopped", async () => {
-  const leader = spawn("bash", ["-c", "sleep 30 & sleep 30 & wait"], { detached: true, stdio: "ignore" });
+  const leader = spawn("bash", ["-c", "sleep 30 & a=$!; sleep 30 & echo $a $!; wait"], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+  const children = await new Promise<string>((resolve) => leader.stdout.once("data", (data) => resolve(String(data).trim())));
 
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  await stopSessionProcess(session(leader.pid!, startTime(leader.pid!)));
+  await stopSessionProcess(session(leader.pid!, stat(leader.pid!)[19]));
   await new Promise((resolve) => setTimeout(resolve, 100));
 
-  return alive(leader.pid!) ? "leader-still-alive" : "ok";
+  try {
+    const left = [leader.pid!, ...children.split(" ").map(Number)].filter(alive).length;
+
+    return left > 0 ? `${left}-members-still-alive` : "ok";
+  } finally {
+    try { process.kill(-leader.pid!, "SIGKILL"); } catch {}
+  }
 });
 
 process.stdout.write(`${JSON.stringify(results)}\n`);

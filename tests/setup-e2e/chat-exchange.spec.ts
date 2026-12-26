@@ -1,12 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { AgentSnapshot } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
+import { settled } from "../helpers/workspace-controls";
+import { startFakeAgent } from "./fixtures";
 
 interface ChatExchangeTest {
-  agentSnapshot: AgentSnapshot;
-  emit: () => void;
-  sendMode: "accept" | "reject" | "throw" | "delayed" | "queued";
-  releaseSend?: () => void;
   growthAnimations: Array<Parameters<Element["animate"]>>;
   minimizeAnimations: Array<{ className: string; duration: EffectTiming["duration"] }>;
   exchangeNode: Element | null;
@@ -17,61 +13,19 @@ declare global {
 }
 
 async function start(page: Page) {
-  await mockDesktop(page);
-  await page.getByRole("button", { name: "Start project", exact: true }).click();
-  await expect(page.locator(".chat-dock")).toBeVisible();
-  await page.evaluate(() => {
-    const setup = window.setupTest!;
-
-    const state: ChatExchangeTest = {
-      agentSnapshot: {
-        ready: true, workspaceId: "test-workspace", sessionId: "session",
-        providers: [], models: [{ key: "fake/one", name: "Fake", provider: "fake", id: "one", available: true, supportsImages: true, thinkingLevels: ["off"] }],
-        selectedModel: "fake/one", messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
-      },
-      emit: () => setup.agentListeners.forEach(listener => listener({ type: "snapshot", snapshot: { ...state.agentSnapshot } })),
-      sendMode: "accept",
-      growthAnimations: [],
-      minimizeAnimations: [],
-      exchangeNode: null,
-    };
-
-    window.chatExchangeTest = state;
-    state.emit();
-    window.mauxi!.agentSend = async request => {
-      if (state.sendMode === "reject") return { accepted: false };
-
-      if (state.sendMode === "throw") throw new Error("Send failed");
-
-      if (state.sendMode === "delayed") await new Promise<void>(resolve => { state.releaseSend = resolve; });
-
-      if (state.sendMode !== "queued") {
-        state.agentSnapshot.messages = [...state.agentSnapshot.messages, { id: `user-${state.agentSnapshot.messages.length}`, role: "user", text: request.text }];
-      }
-
-      state.agentSnapshot.runState = "working";
-      state.emit();
-
-      return { accepted: true };
-    };
-  });
+  await startFakeAgent(page);
+  await page.evaluate(() => { window.chatExchangeTest = { growthAnimations: [], minimizeAnimations: [], exchangeNode: null }; });
 }
 
 async function output(page: Page, text: string, pending = true) {
   await page.evaluate(({ text, pending }) => {
-    const state = window.chatExchangeTest!;
+    const state = window.fakeAgent!;
     const snapshot = state.agentSnapshot;
     const messages = snapshot.messages.filter(message => !message.id.startsWith("output-" + (snapshot.messages.filter(item => item.role === "user").length)));
     snapshot.messages = [...messages, { id: `output-${messages.filter(item => item.role === "user").length}`, role: "assistant", text, pending }];
     snapshot.runState = pending ? "working" : "idle";
     state.emit();
   }, { text, pending });
-}
-
-async function settled(page: Page) {
-  await page.locator(".chat-dock").evaluate(async node => {
-    await Promise.all(node.getAnimations({ subtree: true }).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {})));
-  });
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
@@ -84,7 +38,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     const initial = (await dock.boundingBox())!;
     await page.evaluate(() => {
       const state = window.chatExchangeTest!;
-      state.growthAnimations = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
         if (this.classList.contains("chat-surface")) state.growthAnimations.push(args);
@@ -96,7 +49,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
     const editor = page.getByRole("textbox", { name: "Message", exact: true });
     await editor.fill("First line\nSecond line\nThird line\nFourth line");
-    await settled(page);
+    await settled(page, ".chat-dock");
     const expanded = (await dock.boundingBox())!;
     expect(expanded.height).toBeGreaterThan(initial.height + 40);
     expect(expanded.y + expanded.height).toBeCloseTo(initial.y + initial.height, 0);
@@ -105,16 +58,16 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     if (reducedMotion === "reduce") expect(animations).toHaveLength(0);
     else expect(animations[0][1]).toEqual({ duration: 200, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
     await editor.fill("Short");
-    await settled(page);
+    await settled(page, ".chat-dock");
     expect((await dock.boundingBox())!.height).toBeCloseTo(initial.height, 0);
     await editor.fill("A long wrapping line ".repeat(100));
-    await settled(page);
+    await settled(page, ".chat-dock");
     expect((await editor.boundingBox())!.height).toBeLessThanOrEqual(160);
     expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(440);
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(editor).toBeVisible();
     await editor.fill("Short again");
-    await settled(page);
+    await settled(page, ".chat-dock");
     expect(await page.locator(".chat-surface").evaluate(node => node.getAnimations().length)).toBe(0);
     await page.setViewportSize({ width: 1280, height: 800 });
     expect(await page.getByTestId("canvas").boundingBox()).toEqual(canvasBefore);
@@ -131,14 +84,14 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByRole("region", { name: "User prompt" })).toHaveText("YouMake the hero simpler");
     await expect(editor).toHaveValue("");
-    await settled(page);
+    await settled(page, ".chat-dock");
     const workingExchange = (await page.locator(".chat-exchange").boundingBox())!;
     expect((await editor.boundingBox())!.y - (workingExchange.y + workingExchange.height)).toBeCloseTo(20, 0);
     await output(page, "I’m simplifying the hero.");
-    await settled(page);
+    await settled(page, ".chat-dock");
     const short = (await page.locator(".chat-dock").boundingBox())!;
     await output(page, Array.from({ length: 40 }, (_, i) => `Response line ${i + 1}`).join("\n"));
-    await settled(page);
+    await settled(page, ".chat-dock");
     const capped = (await page.locator(".chat-dock").boundingBox())!;
     expect(capped.height).toBeGreaterThan(short.height);
     expect(capped.height).toBeLessThanOrEqual(viewport.height * .55 + 1);
@@ -159,10 +112,9 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 800 
     await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Now change the footer");
     await expect(page.getByText("Make the hero simpler", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Completed first output", { exact: true })).toHaveCount(0);
-    expect(await page.evaluate(() => window.chatExchangeTest!.agentSnapshot.messages.some(message => message.text === "Make the hero simpler"))).toBe(true);
     await output(page, "Footer updated", false);
     await expect(page.getByRole("log", { name: "Agent response" })).toContainText("Footer updated");
-    await settled(page);
+    await settled(page, ".chat-dock");
     await page.screenshot({ path: testInfo.outputPath("latest-exchange.png") });
   });
 }
@@ -173,13 +125,13 @@ test("queued and rejected sends don't show a previous turn as the new response",
   await editor.fill("First");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await output(page, "First output", false);
-  await page.evaluate(() => { window.chatExchangeTest!.sendMode = "reject"; });
+  await page.evaluate(() => { window.fakeAgent!.sendMode = "reject"; });
   await editor.fill("Rejected prompt");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("not accepted");
   await expect(editor).toHaveValue("Rejected prompt");
   await expect(page.getByRole("log")).toContainText("First output");
-  await page.evaluate(() => { window.chatExchangeTest!.sendMode = "queued"; });
+  await page.evaluate(() => { window.fakeAgent!.sendMode = "queued"; });
   await editor.fill("Queued prompt");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Queued prompt");
@@ -187,25 +139,12 @@ test("queued and rejected sends don't show a previous turn as the new response",
   await output(page, "Old run keeps streaming");
   await expect(page.getByText("Old run keeps streaming", { exact: true })).toHaveCount(0);
   await page.evaluate(() => {
-    const state = window.chatExchangeTest!;
+    const state = window.fakeAgent!;
     state.agentSnapshot.messages.push({ id: "queued-user", role: "user", text: "Queued prompt" });
     state.emit();
   });
   await output(page, "Queued response", false);
   await expect(page.getByRole("log")).toContainText("Queued response");
-});
-
-test("sending preserves text typed while acceptance is pending", async ({ page }) => {
-  await start(page);
-  await page.evaluate(() => { window.chatExchangeTest!.sendMode = "delayed"; });
-  const editor = page.getByRole("textbox", { name: "Message", exact: true });
-  await editor.fill("Submitted draft");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => !!window.chatExchangeTest!.releaseSend)).toBe(true);
-  await editor.fill("Next draft\nKeep this line");
-  await page.evaluate(() => window.chatExchangeTest!.releaseSend!());
-  await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Submitted draft");
-  await expect(editor).toHaveValue("Next draft\nKeep this line");
 });
 
 test("streaming follows output until the user scrolls up, and resumes at the bottom", async ({ page }) => {
@@ -215,15 +154,15 @@ test("streaming follows output until the user scrolls up, and resumes at the bot
   const lines = Array.from({ length: 50 }, (_, i) => `Line ${i}`).join("\n");
   const response = page.getByRole("log", { name: "Agent response" });
   await output(page, lines);
-  await settled(page);
+  await settled(page, ".chat-dock");
   await expect.poll(() => response.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
   await response.evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event("scroll")); });
   await output(page, lines + "\nMore text");
-  await settled(page);
+  await settled(page, ".chat-dock");
   expect(await response.evaluate(node => node.scrollTop)).toBe(0);
   await response.evaluate(node => { node.scrollTop = node.scrollHeight; node.dispatchEvent(new Event("scroll")); });
   await output(page, lines + "\nMore text\nLast line");
-  await settled(page);
+  await settled(page, ".chat-dock");
   await expect.poll(() => response.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
 });
 
@@ -239,14 +178,14 @@ test("settings retain the latest exchange and compaction doesn't revive an accep
   await page.getByRole("button", { name: "Close models and providers", exact: true }).click();
   await expect(page.getByRole("log")).toContainText("Current output");
   await page.evaluate(() => {
-    const state = window.chatExchangeTest!;
+    const state = window.fakeAgent!;
     state.agentSnapshot.messages = [{ id: "compacted-user", role: "user", text: "Compacted latest prompt" }, { id: "compacted-output", role: "assistant", text: "Compacted output" }];
     state.emit();
   });
   await expect(page.getByRole("region", { name: "User prompt" })).toContainText("Compacted latest prompt");
   await expect(page.getByRole("log")).toContainText("Compacted output");
   await page.evaluate(() => {
-    const state = window.chatExchangeTest!;
+    const state = window.fakeAgent!;
     state.agentSnapshot = { ...state.agentSnapshot, sessionId: "new-session", messages: [] };
     state.emit();
   });
@@ -270,10 +209,9 @@ for (const { viewport, reducedMotion } of [
     await editor.fill("Hi");
     await editor.press("Enter");
     await output(page, "Hi! What would you like help with?", false);
-    await settled(page);
+    await settled(page, ".chat-dock");
     await page.evaluate(() => {
       const state = window.chatExchangeTest!;
-      state.minimizeAnimations = [];
       state.exchangeNode = document.querySelector(".chat-exchange");
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
@@ -288,14 +226,14 @@ for (const { viewport, reducedMotion } of [
     await expect(page.getByRole("region", { name: "Latest exchange" })).toHaveCount(0);
     await expect(page.locator(".chat-exchange")).toHaveAttribute("inert", "");
     await expect(editor).not.toBeFocused();
-    await settled(page);
+    await settled(page, ".chat-dock");
     const minimized = (await dock.boundingBox())!;
     expect(minimized.height).toBeCloseTo(initial.height, 0);
     expect(minimized.y + minimized.height).toBeCloseTo(initial.y + initial.height, 0);
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
     await editor.click();
     await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Hi! What would you like help with?");
-    await settled(page);
+    await settled(page, ".chat-dock");
     expect(await page.locator(".chat-exchange").evaluate(node => node === window.chatExchangeTest!.exchangeNode)).toBe(true);
     expect(await canvas.boundingBox()).toEqual(canvasBounds);
     const animations = await page.evaluate(() => window.chatExchangeTest!.minimizeAnimations);
@@ -315,21 +253,21 @@ test("minimized streaming preserves the draft, history and manual response scrol
   await editor.press("Enter");
   const lines = Array.from({ length: 50 }, (_, i) => `Line ${i}`).join("\n");
   await output(page, lines);
-  await settled(page);
+  await settled(page, ".chat-dock");
   await page.getByRole("log", { name: "Agent response" }).evaluate(node => { node.scrollTop = 0; node.dispatchEvent(new Event("scroll")); });
   await editor.fill("Next draft\nKeep this line");
   await page.getByTestId("canvas").click({ position: { x: 5, y: 5 } });
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveCount(0);
   await output(page, lines + "\nStill working while minimized");
-  await settled(page);
+  await settled(page, ".chat-dock");
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveCount(0);
   await expect(editor).toHaveValue("Next draft\nKeep this line");
   await expect(page.getByRole("button", { name: "Follow up", exact: true })).toBeEnabled();
   await editor.focus();
   await expect(page.getByRole("log", { name: "Agent response" })).toContainText("Still working while minimized");
-  await settled(page);
+  await settled(page, ".chat-dock");
   expect(await page.getByRole("log", { name: "Agent response" }).evaluate(node => node.scrollTop)).toBe(0);
-  expect(await page.evaluate(() => window.chatExchangeTest!.agentSnapshot.messages.filter(message => message.role === "user").length)).toBe(1);
+  expect(await page.evaluate(() => window.fakeAgent!.agentSnapshot.messages.filter(message => message.role === "user").length)).toBe(1);
   await editor.fill("");
   await page.getByTestId("canvas").click({ position: { x: 5, y: 5 } });
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
@@ -342,7 +280,7 @@ test("clicking inside a preview minimizes, unrelated shell clicks do not", async
   await editor.fill("Keep this conversation");
   await editor.press("Enter");
   await output(page, "Completed response", false);
-  await settled(page);
+  await settled(page, ".chat-dock");
   await page.getByRole("button", { name: "Project menu" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Completed response");
@@ -356,7 +294,7 @@ test("clicking inside a preview minimizes, unrelated shell clicks do not", async
   await editor.focus();
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Completed response");
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-  await settled(page);
+  await settled(page, ".chat-dock");
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Completed response");
 });
 
@@ -366,7 +304,7 @@ test("rapid minimize and reopen reverses retained motion without duplicate excha
   await editor.fill("Keep the same exchange");
   await editor.press("Enter");
   await output(page, "Retained response", false);
-  await settled(page);
+  await settled(page, ".chat-dock");
   await page.evaluate(async () => {
     const target = document.querySelector('[aria-label="Focus Desktop"]')!;
     const editor = document.querySelector<HTMLTextAreaElement>("#chat-message")!;
@@ -381,11 +319,11 @@ test("rapid minimize and reopen reverses retained motion without duplicate excha
     }
   });
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Retained response");
-  await settled(page);
+  await settled(page, ".chat-dock");
   expect(await page.locator(".chat-exchange").evaluate(node => node === window.chatExchangeTest!.exchangeNode)).toBe(true);
   await page.getByTestId("canvas").click({ position: { x: 5, y: 5 } });
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveCount(0);
-  await settled(page);
+  await settled(page, ".chat-dock");
   expect(await page.locator(".chat-content").evaluate(node => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
   await editor.click();
   await expect(page.getByRole("log", { name: "Agent response" })).toHaveText("Retained response");

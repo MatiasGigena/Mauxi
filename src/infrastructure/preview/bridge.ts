@@ -9,7 +9,6 @@ import { Check } from "typebox/schema";
 import {
   BRIDGE_PROTOCOL,
   type BridgeToShellMessage,
-  type ComponentOwner,
   type DomAncestryEntry,
   type ElementFingerprint,
   isShellMessage,
@@ -20,15 +19,12 @@ import { SelectionOverlay } from "./selection-overlay";
 
 interface PreviousBootstrap {
   session: string | null;
-  previewId: string | null;
   parent: string | null;
   navigationId: string | null;
   unsafeRoute: boolean;
 }
 
 type OutgoingMessage<Message extends BridgeToShellMessage> = Message extends BridgeToShellMessage ? Omit<Message, "protocol" | "session" | "generation"> : never;
-
-type ReadyMessage = OutgoingMessage<Extract<BridgeToShellMessage, { kind: "ready" }>> & { previewId: string | null };
 
 const BootstrapRecord = Type.Record(Type.String(), Type.Unknown());
 const BootstrapText = Type.String();
@@ -40,7 +36,7 @@ function bootstrapText(record: Static<typeof BootstrapRecord>, key: string): str
 }
 
 function readPreviousBootstrap(): PreviousBootstrap {
-  const empty: PreviousBootstrap = { session: null, previewId: null, parent: null, navigationId: null, unsafeRoute: false };
+  const empty: PreviousBootstrap = { session: null, parent: null, navigationId: null, unsafeRoute: false };
 
   if (!window.name.startsWith("mauxi:")) return empty;
   let value: unknown;
@@ -51,7 +47,6 @@ function readPreviousBootstrap(): PreviousBootstrap {
 
   return {
     session: bootstrapText(value, "session"),
-    previewId: bootstrapText(value, "previewId"),
     parent: bootstrapText(value, "parent"),
     navigationId: bootstrapText(value, "navigationId"),
     unsafeRoute: value.unsafeRoute === true,
@@ -61,16 +56,16 @@ function readPreviousBootstrap(): PreviousBootstrap {
 const params = new URLSearchParams(location.search);
 const previous = readPreviousBootstrap();
 const session = params.get("mauxiSession") ?? previous.session;
-const previewId = params.get("mauxiPreview") ?? previous.previewId;
-const expectedParent = params.get("mauxiParent") ?? previous.parent ?? "null";
+const expectedParent = params.get("mauxiParent") ?? previous.parent;
 let navigationId = previous.navigationId;
 let unsafeRoute = previous.unsafeRoute;
+let lastSubmit: Event | null = null;
 let reportedUrl: string | null = null;
 let reportedSafe = true;
 let routeRevision = 0;
 
 function saveBootstrap() {
-  window.name = `mauxi:${JSON.stringify({ origin: location.origin, session, previewId, parent: expectedParent, navigationId, unsafeRoute })}`;
+  window.name = `mauxi:${JSON.stringify({ origin: location.origin, session, parent: expectedParent, navigationId, unsafeRoute })}`;
 }
 
 saveBootstrap();
@@ -85,7 +80,6 @@ let refinementPath: Element[] = [];
 let refinementIndex = 0;
 let overlapTargets: Element[] = [];
 let overlapIndex = 0;
-let pointer = { x: 0, y: 0 };
 let trackingPicker = false;
 const instanceKeys = new WeakMap<Element, string>();
 const selectedElements = new Map<string, Element>();
@@ -100,9 +94,9 @@ pickerCursorStyle.dataset.mauxiOverlay = "true";
 
 pickerCursorStyle.textContent = "html:root, html:root * { cursor: crosshair !important; }";
 
-function send(message: OutgoingMessage<BridgeToShellMessage> | ReadyMessage): void {
-  if (!session || window.parent === window) return;
-  window.parent.postMessage({ protocol: BRIDGE_PROTOCOL, session, generation, ...message }, expectedParent === "null" ? "*" : expectedParent);
+function send(message: OutgoingMessage<BridgeToShellMessage>): void {
+  if (!session || !expectedParent || window.parent === window) return;
+  window.parent.postMessage({ protocol: BRIDGE_PROTOCOL, session, generation, ...message }, expectedParent);
 }
 
 const SENSITIVE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -130,7 +124,7 @@ function boundedText(element: Element): string {
 
 function safeHtml(element: Element): string {
   const clone = cloneElement(element);
-  const sensitive = [...(clone.matches(SENSITIVE_SELECTOR) ? [clone] : []), ...clone.querySelectorAll(SENSITIVE_SELECTOR)];
+  const sensitive = [...(isSensitiveElement(element) ? [clone] : []), ...clone.querySelectorAll(SENSITIVE_SELECTOR)];
 
   for (const node of sensitive) {
     node.removeAttribute("value"); node.removeAttribute("checked"); node.removeAttribute("selected");
@@ -193,7 +187,8 @@ function simpleSelector(element: Element): string {
 }
 
 function selectable(candidate: Element): boolean {
-  return !candidate.closest("[data-mauxi-overlay]") && isElementGrabbable(candidate);
+  // React Grab also looks inside same-origin iframes, whose elements this bridge cannot outline or describe.
+  return candidate.ownerDocument === document && !candidate.closest("[data-mauxi-overlay]") && isElementGrabbable(candidate);
 }
 
 function elementAt(x: number, y: number): Element | null {
@@ -228,13 +223,8 @@ function instanceKey(element: Element): string {
 }
 
 function drawSelectionChrome(): void {
-  const selected = markedSelections.flatMap(id => {
-    const element = selectedElements.get(id);
-
-    return element?.isConnected ? [element] : [];
-  });
-
-  selectionOverlay.render(selectionEnabled && hoverTarget ? { element: hoverTarget, index: refinementIndex, depth: refinementPath.length } : null, selected, pickerHidden);
+  const selected = markedSelections.flatMap(id => selectedElements.get(id) ?? []);
+  selectionOverlay.render(selectionEnabled ? hoverTarget : null, selected, pickerHidden);
 }
 
 function drawOutline(element: Element | null): void {
@@ -243,7 +233,6 @@ function drawOutline(element: Element | null): void {
 }
 
 function updatePoint(x: number, y: number): void {
-  pointer = { x, y };
   const next = elementAt(x, y);
 
   if (!next) { hoverBase = null; refinementPath = []; overlapTargets = []; drawOutline(null);
@@ -266,14 +255,6 @@ function cycleOverlap(delta: number): void {
   drawOutline(refinementPath[0] ?? hoverBase);
 }
 
-function ownershipFor(filePath: string | null): "application" | "library" | "unknown" {
-  if (!filePath) return "unknown";
-
-  if (/(^|[\\/])(?:node_modules|next[\\/]dist|react-dom)([\\/]|$)/i.test(filePath)) return "library";
-
-  return /\.(?:[cm]?[jt]sx?)(?:[?#].*)?$/i.test(filePath) ? "application" : "unknown";
-}
-
 function isCrossOriginFrame(element: HTMLIFrameElement): boolean {
   try { return new URL(element.src || location.href, location.href).origin !== location.origin; }
   catch { return true; }
@@ -283,22 +264,21 @@ function syncChildFrameShields(): void {
   const wanted = selectionEnabled ? new Set(document.querySelectorAll("iframe")) : new Set<HTMLIFrameElement>();
 
   for (const [frame, shield] of childFrameShields) {
-    if (!wanted.has(frame) || !frame.isConnected) { shield.remove(); childFrameShields.delete(frame); }
+    if (!wanted.has(frame)) { shield.remove(); childFrameShields.delete(frame); }
   }
 
   for (const frame of wanted) {
     let shield = childFrameShields.get(frame);
 
     if (!shield) {
-      shield = document.createElement("div"); shield.dataset.mauxiOverlay = "true"; shield.dataset.mauxiFrameShield = "true";
+      shield = document.createElement("div"); shield.dataset.mauxiOverlay = "true";
       const frameTestId = frame.getAttribute("data-testid");
 
       if (frameTestId) shield.dataset.mauxiFrameTarget = frameTestId;
       Object.assign(shield.style, { position: "fixed", zIndex: "2147483646", background: "transparent", cursor: "crosshair" });
       frameShieldOwners.set(shield, frame); document.documentElement.append(shield); childFrameShields.set(frame, shield);
-      shield.addEventListener("pointermove", (event) => {
-        pointer = { x: event.clientX, y: event.clientY };
-        hoverBase = frame; refinementPath = hierarchy(frame); refinementIndex = 0; hoverTarget = frame; drawOutline(frame);
+      shield.addEventListener("pointermove", () => {
+        hoverBase = frame; refinementPath = hierarchy(frame); refinementIndex = 0; drawOutline(frame);
       });
     }
 
@@ -322,7 +302,7 @@ function ancestryFor(element: Element): DomAncestryEntry[] {
   }));
 }
 
-async function describe(element: Element, clientX: number, clientY: number, selectionId: string) {
+async function describe(element: Element, selectionId: string) {
   let context: Awaited<ReturnType<typeof getElementContext>> | null = null;
 
   try { context = await getElementContext(element); }
@@ -330,25 +310,14 @@ async function describe(element: Element, clientX: number, clientY: number, sele
 
   const contextPath = context?.filePath && context.filePath.length <= 1_024 ? context.filePath : null;
   const componentName = context?.componentName?.slice(0, 256) ?? null;
-  const sourceOwnership = ownershipFor(contextPath);
 
-  const source: SourceLocation = context && contextPath ? {
-    filePath: contextPath, lineNumber: context.lineNumber, columnNumber: context.columnNumber, componentName,
-    method: "react-grab", fileFingerprint: null, role: "jsx-element", ownership: sourceOwnership,
-    verification: sourceOwnership === "library" ? "library" : "unverified",
-  } : {
-    filePath: "", lineNumber: null, columnNumber: null, componentName,
-    method: "unresolved", fileFingerprint: null, role: "unknown", ownership: "unknown", verification: "missing-or-ambiguous",
+  // The shell does not trust the page to classify its own source: it sets role, ownership and verification itself.
+  const source: SourceLocation = {
+    ...(context && contextPath
+      ? { filePath: contextPath, lineNumber: context.lineNumber, columnNumber: context.columnNumber, method: "react-grab" }
+      : { filePath: "", lineNumber: null, columnNumber: null, method: "unresolved" }),
+    componentName, fileFingerprint: null, role: "unknown", ownership: "unknown", verification: "unverified",
   };
-
-  const owners: ComponentOwner[] = (context?.stack ?? []).slice(0, 32).flatMap((frame) => {
-    const componentName = frame.functionName?.replace(/^at\s+/, "").slice(0, 256);
-
-    if (!componentName || !/^[A-Z]/.test(componentName)) return [];
-    const filePath = frame.fileName?.slice(0, 1_024) ?? null;
-
-    return [{ componentName, filePath, lineNumber: frame.lineNumber ?? null, columnNumber: frame.columnNumber ?? null, ownership: ownershipFor(filePath) }];
-  }).slice(0, 16).map((owner, index) => ({ ...owner, role: index === 0 ? "component-owner" : "caller" }));
 
   const bounds = element.getBoundingClientRect();
   const styles = getComputedStyle(element);
@@ -362,20 +331,19 @@ async function describe(element: Element, clientX: number, clientY: number, sele
   };
 
   const padding = 48;
-  const desiredWidth = Math.min(960, Math.max(1, bounds.width + padding * 2), innerWidth);
-  const desiredHeight = Math.min(720, Math.max(1, bounds.height + padding * 2), innerHeight);
+  const desiredWidth = Math.min(960, bounds.width + padding * 2, innerWidth);
+  const desiredHeight = Math.min(720, bounds.height + padding * 2, innerHeight);
   const cropX = Math.max(0, Math.min(innerWidth - desiredWidth, bounds.x + bounds.width / 2 - desiredWidth / 2));
   const cropY = Math.max(0, Math.min(innerHeight - desiredHeight, bounds.y + bounds.height / 2 - desiredHeight / 2));
   const crop = { x: cropX, y: cropY, width: desiredWidth, height: desiredHeight, space: "preview-css-pixels" as const };
   const reason = unsupportedReason(element);
 
   return {
-    selectionId, documentGeneration: generation, capturedAt: new Date().toISOString(), url: boundedUrl(),
+    selectionId, documentGeneration: generation, url: boundedUrl(),
     viewport: { width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio },
-    coordinates: { clientX, clientY, space: "preview-css-pixels" as const },
     element: { tag: fingerprint.tag, label: labelOf(element, text, 1_024), role: element.getAttribute("role")?.slice(0, 128) ?? null, text, html: safeHtml(element) },
     bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }, source,
-    componentOwners: owners, domAncestry: ancestryFor(element), support: { status: reason ? "unsupported" as const : "supported" as const, reason },
+    domAncestry: ancestryFor(element), support: { status: reason ? "unsupported" as const : "supported" as const, reason },
     fingerprint,
     computedStyles: { display: styles.display, position: styles.position, color: styles.color, backgroundColor: styles.backgroundColor, font: styles.font, padding: styles.padding, margin: styles.margin, border: styles.border, borderRadius: styles.borderRadius, opacity: styles.opacity, zIndex: styles.zIndex },
     screenshot: { status: "pending" as const, crop },
@@ -384,14 +352,14 @@ async function describe(element: Element, clientX: number, clientY: number, sele
 
 function cancelPageAction(event: Event): void {
   if (!selectionEnabled) return;
-  event.preventDefault(); event.stopImmediatePropagation(); event.stopPropagation();
+  event.preventDefault(); event.stopImmediatePropagation();
 }
 
-async function commitSelection(target: Element | null, clientX: number, clientY: number, interaction: "pointer" | "keyboard" = "pointer"): Promise<void> {
+async function commitSelection(target: Element | null, interaction: "pointer" | "keyboard" = "pointer"): Promise<void> {
   if (!selectionEnabled || !target) return;
   const revision = routeRevision;
   const selectionId = crypto.randomUUID();
-  const capture = await describe(target, clientX, clientY, selectionId);
+  const capture = await describe(target, selectionId);
 
   if (revision !== routeRevision || !target.isConnected || !selectionEnabled) return;
   selectedElements.set(selectionId, target);
@@ -409,7 +377,7 @@ document.addEventListener("click", (event) => {
   if (!selectionEnabled) return;
   cancelPageAction(event);
   const shieldOwner = event.target instanceof Element ? frameShieldOwners.get(event.target) : undefined;
-  void commitSelection(shieldOwner ?? hoverTarget ?? elementAt(event.clientX, event.clientY), event.clientX, event.clientY);
+  void commitSelection(shieldOwner ?? hoverTarget ?? elementAt(event.clientX, event.clientY));
 }, true);
 
 document.addEventListener("scroll", drawSelectionChrome, true);
@@ -431,9 +399,7 @@ function startPickerTracking() {
 }
 
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
-  const parentOriginMatches = event.origin === expectedParent || (expectedParent === "file://" && event.origin === "null");
-
-  if (event.source !== window.parent || !parentOriginMatches) return;
+  if (event.source !== window.parent || event.origin !== expectedParent) return;
 
   try { if (JSON.stringify(event.data).length > 65_536) return; } catch { return; }
 
@@ -503,7 +469,7 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     } else if (message.action === "overlap-next" || message.action === "overlap-previous") {
       cycleOverlap(message.action === "overlap-next" ? 1 : -1);
     } else {
-      void commitSelection(hoverTarget, pointer.x, pointer.y, "keyboard");
+      void commitSelection(hoverTarget, "keyboard");
     }
 
     return;
@@ -576,13 +542,13 @@ window.addEventListener("popstate", reportRoute);
 
 window.addEventListener("hashchange", reportRoute);
 
-function markFormNavigation() { unsafeRoute = true; saveBootstrap(); }
+function markFormNavigation(event: Event | null) { unsafeRoute = true; lastSubmit = event; saveBootstrap(); }
 
 const nativeSubmit = HTMLFormElement.prototype.submit;
 
 HTMLFormElement.prototype.submit = function () {
   if (selectionEnabled) return;
-  const previousUnsafe = unsafeRoute; markFormNavigation();
+  const previousUnsafe = unsafeRoute; markFormNavigation(null);
 
   try { return nativeSubmit.call(this); } catch (error) { unsafeRoute = previousUnsafe; saveBootstrap(); throw error; }
 };
@@ -591,7 +557,7 @@ document.addEventListener("submit", (event) => { if (selectionEnabled) { cancelP
 
 return; }
 
-markFormNavigation(); }, true);
+markFormNavigation(event); }, true);
 
 document.addEventListener("keyup", (event) => {
   if (canvasControlsEnabled && event.code === "Space") send({ kind: "canvas-shortcut", action: "space-end" });
@@ -639,7 +605,7 @@ document.addEventListener("keydown", (event) => {
 
   return; }
 
-  if (event.key === "Enter") { cancelPageAction(event); void commitSelection(hoverTarget, pointer.x, pointer.y, "keyboard");
+  if (event.key === "Enter") { cancelPageAction(event); void commitSelection(hoverTarget, "keyboard");
 
   return; }
 
@@ -648,6 +614,9 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("click", (event) => {
   if (!selectionEnabled && event.target instanceof Element) {
+    // The page cancelled its last submit, so a navigation after this click is not that form's.
+    if (lastSubmit?.defaultPrevented) { unsafeRoute = false; lastSubmit = null; saveBootstrap(); }
+
     const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
 
     if (!anchor) return;
@@ -661,7 +630,7 @@ document.addEventListener("click", (event) => {
 }, true);
 
 function reportReady() {
-  send({ kind: "ready", url: boundedUrl(), viewport: { width: innerWidth, height: innerHeight }, reactGrab: true, previewId });
+  send({ kind: "ready", url: boundedUrl() });
 }
 
 reportReady();

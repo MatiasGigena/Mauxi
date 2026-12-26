@@ -1,14 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
 import { sweepWidths } from "../../src/application/audit-contract";
-import { showSnapshots } from "../helpers/entry-audit";
+import { FIXED, LAB_CSS, PLANTED, showSnapshots, stable } from "../helpers/entry-audit";
 import { launch, text } from "../helpers/fake-provider";
-
-const LAB_CSS = path.resolve("fixtures/vite/src/audit-lab/audit-lab.css");
-const PLANTED = "width: 600px; /* planted: fixed width */";
-const FIXED = "max-width: 600px; flex-wrap: wrap;";
 
 /** The camera zoom on every animation frame for ms milliseconds. */
 function recordZoom(page: Page, ms: number) {
@@ -28,36 +22,22 @@ function recordZoom(page: Page, ms: number) {
 }
 
 /** Waits until the camera stops moving and returns its zoom and a tile's screen box. */
-async function settled(page: Page, profileId = "phone-sm") {
-  const read = () => page.evaluate((id) => {
+function settled(page: Page, profileId = "phone-sm") {
+  return stable(() => page.evaluate((id) => {
     const rect = document.querySelector(`.snapshot-board[data-profile-id="${id}"]`)!.getBoundingClientRect();
 
     return { zoom: Number(document.querySelector<HTMLInputElement>('[aria-label="Camera zoom"]')!.value), x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width) };
-  }, profileId);
-
-  // The first poll runs at once, maybe before a flight's first frame: it only records, so two readings are always 150 ms apart.
-  let last: Awaited<ReturnType<typeof read>> | null = null;
-
-  await expect.poll(async () => {
-    const now = await read();
-    const still = JSON.stringify(now) === JSON.stringify(last);
-    last = now;
-
-    return still;
-  }, { intervals: [150], timeout: 10_000 }).toBe(true);
-
-  return last!;
+  }, profileId));
 }
 
 const previewWidth = (page: Page, id: "desktop" | "mobile") => page.locator(`[data-testid="${id}-preview"]`).evaluate((frame) => Number(frame.getAttribute("width")));
 
-// Tier 3 of the audit sheet on the Vite audit lab: peeks with an animated camera that Esc undoes, the width scope as a
+// The audit sheet on the Vite audit lab: peeks with an animated camera that Esc undoes, the width scope as a
 // slider that resizes the live previews, and ghosts of findings a re-run no longer reports.
 test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", async ({}, testInfo) => {
   const original = await readFile(LAB_CSS, "utf8");
   expect(original).toContain(PLANTED);
-  const state = await mkdtemp(path.join(os.tmpdir(), "mauxi-audit-peek-"));
-  const { page, close } = await launch(state, () => text("No browser actions needed."), {}, "/audit-lab.html", "Local model");
+  const { page, close } = await launch(() => text("No browser actions needed."), { startPath: "/audit-lab.html", modelName: "Local model" });
   const evidence: Array<{ step: string; data: object }> = [];
   const save = () => writeFile(testInfo.outputPath("audit-peek-evidence.json"), JSON.stringify(evidence, null, 2));
 
@@ -171,11 +151,9 @@ test("audit sheet: peek and return, width scope scrubbing and resolved ghosts", 
     await expect(page.locator('.snapshot-board[data-spotlight="lit"]:has(.resolved-marker[data-spotlit])').first()).toBeAttached();
     evidence.push({ step: "resolved", data: { resolvedId, ghosts: await ghosts.count(), markers } });
     await page.screenshot({ path: testInfo.outputPath("04-resolved-ghosts.png") });
-    await save();
   } finally {
     await save();
     await writeFile(LAB_CSS, original);
     await close();
-    await rm(state, { recursive: true, force: true });
   }
 });

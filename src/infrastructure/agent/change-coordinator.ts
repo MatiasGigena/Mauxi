@@ -1,13 +1,15 @@
+import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
+import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, utimes, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { sha256 } from "../instrumentation/journal";
 import type { AgentChangeFileView, AgentChangeSetView } from "../../application/agent-contract";
 import { exchangeLinuxFiles, inspectLinuxMetadata, inspectLinuxPath, LinuxFileMetadataSchema, METADATA_LIMITATION, type DesiredMetadata, type LinuxFileMetadata } from "./linux-file-metadata";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { hasErrorCode } from "../error-code";
+import { isInsideRoot } from "../inside-root";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_SET_BYTES = 10 * 1024 * 1024;
@@ -15,58 +17,12 @@ const MAX_CHANGE_SETS = 64;
 const MAX_SCAN_FILES = 2_000;
 const MAX_SCAN_BYTES = 20 * 1024 * 1024;
 export const RECOVERY_VAULT_LIMITS = { entries: 128, bytes: 128 * 1024 * 1024 } as const;
+const UNREADABLE = "unhashed:unreadable";
 const vaultTails = new Map<string, Promise<unknown>>();
 
 class MutationNotStartedError extends Error {}
 
 const EXCLUDED_DIRECTORIES = new Set([".git", ".mauxi", "node_modules", ".next", "dist", "dist-electron", "build", "release", "coverage", ".cache", "playwright-report", "test-results"]);
-
-type ChangeState = "prepared" | "active" | "settled" | "failed" | "undoing" | "undone" | "conflicted";
-
-type ChangeKind = "create" | "modify" | "delete";
-
-interface FileRecord {
-  path: string;
-  kind: ChangeKind;
-  beforeContent: string | null;
-  afterContent: string | null;
-  beforeHash: string | null;
-  afterHash: string | null;
-  mode?: number;
-  beforeMetadata?: LinuxFileMetadata;
-  installedMetadata?: LinuxFileMetadata | null;
-  attribution: "managed" | "command";
-  pending: boolean;
-  commandPending?: boolean;
-  reviewWarning?: string;
-  nonUndoable?: boolean;
-}
-
-interface StoredChangeSet {
-  id: string;
-  label: string;
-  state: ChangeState;
-  createdAt: string;
-  updatedAt: string;
-  files: FileRecord[];
-  baseline?: Record<string, string>;
-  baselineIncomplete?: boolean;
-  unexpectedPaths: string[];
-  coverageWarnings: string[];
-  errors: string[];
-  recoveries?: RecoveryRecord[];
-}
-
-interface RecoveryRecord { path: string; directory: string; status: "prepared" | "retained" }
-
-interface ChangeStore {
-  version: 1;
-  workspaceId: string;
-  workspaceRoot: string;
-  activeId?: string;
-  changeSets: StoredChangeSet[];
-  blockedReason?: string;
-}
 
 const NullableString = Type.Union([Type.String(), Type.Null()]);
 
@@ -77,15 +33,21 @@ const FileRecordSchema = Type.Object({
   afterContent: NullableString,
   beforeHash: NullableString,
   afterHash: NullableString,
-  mode: Type.Optional(Type.Number()),
   beforeMetadata: Type.Optional(LinuxFileMetadataSchema),
   installedMetadata: Type.Optional(Type.Union([LinuxFileMetadataSchema, Type.Null()])),
   attribution: Type.Union([Type.Literal("managed"), Type.Literal("command")]),
   pending: Type.Boolean(),
-  commandPending: Type.Optional(Type.Boolean()),
   reviewWarning: Type.Optional(Type.String()),
   nonUndoable: Type.Optional(Type.Boolean()),
 });
+
+type FileRecord = Static<typeof FileRecordSchema>;
+
+type ChangeKind = FileRecord["kind"];
+
+const RecoveryRecordSchema = Type.Object({ path: Type.String(), directory: Type.String(), status: Type.Union([Type.Literal("prepared"), Type.Literal("retained")]) });
+
+type RecoveryRecord = Static<typeof RecoveryRecordSchema>;
 
 const StoredChangeSetSchema = Type.Object({
   id: Type.String(),
@@ -96,23 +58,25 @@ const StoredChangeSetSchema = Type.Object({
   files: Type.Array(FileRecordSchema),
   baseline: Type.Optional(Type.Record(Type.String(), Type.String())),
   baselineIncomplete: Type.Optional(Type.Boolean()),
+  baselineStartedAt: Type.Optional(Type.Number()),
   unexpectedPaths: Type.Array(Type.String()),
   coverageWarnings: Type.Array(Type.String()),
   errors: Type.Array(Type.String()),
-  recoveries: Type.Optional(Type.Array(Type.Object({ path: Type.String(), directory: Type.String(), status: Type.Union([Type.Literal("prepared"), Type.Literal("retained")]) }))),
+  recoveries: Type.Optional(Type.Array(RecoveryRecordSchema)),
 });
 
-const ChangeStoreIdentitySchema = Type.Object({ version: Type.Literal(1), workspaceRoot: Type.String(), changeSets: Type.Array(Type.Unknown()) });
+type StoredChangeSet = Static<typeof StoredChangeSetSchema>;
 
 const ChangeStoreSchema = Type.Object({
   version: Type.Literal(1),
+  /** Nothing reads this, but older builds refuse a store without it. */
   workspaceId: Type.String(),
   workspaceRoot: Type.String(),
   activeId: Type.Optional(Type.String()),
   changeSets: Type.Array(StoredChangeSetSchema),
-  blockedReason: Type.Optional(Type.String()),
 });
 
+type ChangeStore = Static<typeof ChangeStoreSchema>;
 
 interface ProjectPath { absolute: string; relative: string }
 
@@ -120,8 +84,8 @@ interface FileSnapshot {
   path: string;
   content: string | null;
   hash: string | null;
-  mode?: number;
   identity?: string;
+  ctimeMs?: number;
   metadata?: LinuxFileMetadata;
 }
 
@@ -129,16 +93,10 @@ function fileIdentity(info: Stats): string {
   return `${info.dev}:${info.ino}:${info.mode}:${info.uid}:${info.gid}:${info.size}:${info.mtimeMs}`;
 }
 
-export interface CommandCheckpoint {
+interface CommandCheckpoint {
   changeSetId: string;
   covered: FileSnapshot[];
   workspace: Map<string, string>;
-}
-
-function inside(root: string, candidate: string): boolean {
-  const relative = path.relative(root, candidate);
-
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function displayPath(value: string): string { return value.split(path.sep).join("/"); }
@@ -219,19 +177,17 @@ export interface ChangeFileSystem {
 const nodeFileSystem: ChangeFileSystem = { open, rename, link, writeFile, stat, exchangeLinuxFiles };
 
 export class ChangeCoordinator {
-  private store: ChangeStore;
   private tail: Promise<unknown> = Promise.resolve();
+  /** Set while the file on disk lags this.store after a failed persist; the next persisted request checkpoint clears it. */
+  private blockedReason?: string;
 
   private constructor(
-    readonly workspaceId: string,
     readonly root: string,
     private readonly filePath: string,
     private readonly repositoryBoundary: string,
     private readonly files: ChangeFileSystem,
-    initial?: ChangeStore,
-  ) {
-    this.store = initial ?? { version: 1, workspaceId, workspaceRoot: root, changeSets: [] };
-  }
+    private readonly store: ChangeStore,
+  ) {}
 
   static async create(workspaceId: string, workspaceRoot: string, directory: string, files: ChangeFileSystem = nodeFileSystem): Promise<ChangeCoordinator> {
     const root = await realpath(workspaceRoot);
@@ -254,26 +210,24 @@ export class ChangeCoordinator {
       repositoryBoundary = ancestors[index]!; break;
     }
 
-    if (inside(repositoryBoundary, path.resolve(directory))) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
+    if (isInsideRoot(repositoryBoundary, path.resolve(directory))) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const storage = await realpath(directory);
 
-    if (inside(repositoryBoundary, storage)) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
+    if (isInsideRoot(repositoryBoundary, storage)) throw new Error("Checkpoint storage and its recovery vault must be outside the project and its repository.");
     const filePath = path.join(storage, `${sha256(root).slice(0, 24)}.json`);
-    let initial: ChangeStore | undefined;
+    let store: ChangeStore = { version: 1, workspaceId, workspaceRoot: root, changeSets: [] };
 
     try {
       const parsed: unknown = JSON.parse(await readFile(filePath, "utf8"));
 
-      if (Value.Check(ChangeStoreIdentitySchema, parsed) && parsed.workspaceRoot === root) {
-        if (!Value.Check(ChangeStoreSchema, parsed)) throw new Error("Stored checkpoints are malformed.");
-        parsed.workspaceId = workspaceId; initial = parsed;
-      }
+      if (!Value.Check(ChangeStoreSchema, parsed) || parsed.workspaceRoot !== root) throw new Error(`Stored checkpoints are malformed or belong to another project or app version. ${filePath} was left unchanged; move it aside to start without its undo history.`);
+      store = parsed;
     } catch (error) {
       if (!hasErrorCode(error, "ENOENT")) throw new Error(`Checkpoint recovery is unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
 
-    const coordinator = new ChangeCoordinator(workspaceId, root, filePath, repositoryBoundary, files, initial);
+    const coordinator = new ChangeCoordinator(root, filePath, repositoryBoundary, files, store);
     await coordinator.reconcileInterruptedState();
 
     return coordinator;
@@ -330,7 +284,7 @@ export class ChangeCoordinator {
       }
 
       for (const file of set.files.filter((item) => item.pending)) {
-        if (file.commandPending || file.attribution === "command") {
+        if (file.attribution === "command") {
           await this.observeCommandFile(set, file);
           set.coverageWarnings.push("Interrupted command: current covered files are a bounded partial observation, not proven command output. External and undeclared effects cannot be reconstructed or automatically undone.");
           changed = true;
@@ -345,15 +299,6 @@ export class ChangeCoordinator {
 
         changed = true;
       }
-
-      for (const file of set.files) {
-        if (file.attribution === "managed" && file.beforeHash !== file.afterHash && file.installedMetadata === undefined) {
-          file.nonUndoable = true;
-          const warning = `Installed inode/metadata was not durably recorded for ${file.path}; review only, no automatic undo (legacy or interrupted checkpoint).`;
-
-          if (!set.coverageWarnings.includes(warning)) { set.coverageWarnings.push(warning); changed = true; }
-        }
-      }
     }
 
     if (this.store.activeId) { delete this.store.activeId; changed = true; }
@@ -362,7 +307,7 @@ export class ChangeCoordinator {
   }
 
   private current(): StoredChangeSet {
-    if (this.store.blockedReason) throw new Error(`Managed writes are blocked: ${this.store.blockedReason}`);
+    if (this.blockedReason) throw new Error(`Managed writes are blocked: ${this.blockedReason}`);
     const set = this.store.changeSets.find((item) => item.id === this.store.activeId);
 
     if (!set || set.state !== "active") throw new Error("No active request checkpoint. The write was blocked.");
@@ -371,11 +316,18 @@ export class ChangeCoordinator {
   }
 
   private async captureBaseline(set: StoredChangeSet): Promise<void> {
+    // Stamped by the filesystem, whose coarse clock can lag Date.now(). Preparing the request has already written this file.
+    const now = new Date();
+    await utimes(this.filePath, now, now);
+    set.baselineStartedAt = (await this.files.stat(this.filePath)).ctimeMs;
     const baseline = await this.scanWorkspace();
     set.baselineIncomplete = baseline.delete("<coverage-limit>");
     set.baseline = Object.fromEntries(baseline);
 
     if (set.baselineIncomplete) set.coverageWarnings.push("The request baseline reached its 2,000-file or 20 MiB coverage limit; changes to files outside that snapshot may be unattributable.");
+    const unreadable = [...baseline].flatMap(([name, hash]) => (hash === UNREADABLE ? [name] : []));
+
+    if (unreadable.length) set.coverageWarnings.push(`Mauxi could not read ${unreadable.length} project path${unreadable.length === 1 ? "" : "s"} (${unreadable.slice(0, 5).join(", ")}${unreadable.length > 5 ? ", …" : ""}); changes there cannot be detected.`);
   }
 
   private undoEligible(set: StoredChangeSet): boolean {
@@ -421,7 +373,6 @@ export class ChangeCoordinator {
 
   async prepare(label: string): Promise<string> {
     return this.exclusive(async () => {
-      if (this.store.blockedReason) throw new Error(`Cannot create checkpoint: ${this.store.blockedReason}`);
       const unfinished = this.store.changeSets.filter((item) => item.state === "prepared" || item.state === "active" || item.state === "undoing");
 
       if (unfinished.length >= 8) throw new Error("Checkpoint storage has eight unfinished operations. Resolve them before sending another request.");
@@ -442,6 +393,8 @@ export class ChangeCoordinator {
       try { await this.persist(); }
       catch (error) { this.store.changeSets = previous; throw new Error(`Checkpoint could not be persisted; no managed writes are allowed: ${error instanceof Error ? error.message : String(error)}`); }
 
+      this.blockedReason = undefined;
+
       return set.id;
     });
   }
@@ -454,14 +407,11 @@ export class ChangeCoordinator {
 
       if (this.store.activeId && this.store.activeId !== id) throw new Error("Another request checkpoint is active.");
       await this.captureBaseline(set);
-      const previousActiveId = this.store.activeId;
       set.state = "active"; set.updatedAt = new Date().toISOString(); this.store.activeId = id;
 
       try { await this.persist(); }
       catch (error) {
-        set.state = "prepared";
-
-        if (previousActiveId) this.store.activeId = previousActiveId; else delete this.store.activeId;
+        set.state = "prepared"; delete this.store.activeId;
         throw error;
       }
     });
@@ -486,7 +436,7 @@ export class ChangeCoordinator {
         delete this.store.activeId;
 
         try { await this.persist(); }
-        catch { this.store.blockedReason = "queued checkpoint failure could not be persisted"; }
+        catch { this.blockedReason = "queued checkpoint failure could not be persisted"; }
 
         throw error;
       }
@@ -521,7 +471,7 @@ export class ChangeCoordinator {
     if (!input || input.includes("\0") || path.isAbsolute(input)) throw new Error("Use a relative path inside the open project.");
     const absolute = path.resolve(this.root, input);
 
-    if (!inside(this.root, absolute)) throw new Error("Path escapes the open project.");
+    if (!isInsideRoot(this.root, absolute)) throw new Error("Path escapes the open project.");
     const relative = displayPath(path.relative(this.root, absolute));
 
     if (!relative || protectedPath(relative)) throw new Error("This path is protected from agent writes.");
@@ -546,7 +496,7 @@ export class ChangeCoordinator {
       const descriptorPath = `/proc/self/fd/${directory.fd}`;
       const canonicalParent = await realpath(descriptorPath);
 
-      if (!inside(this.root, canonicalParent)) throw new Error("Resolved parent directory escapes the open project.");
+      if (!isInsideRoot(this.root, canonicalParent)) throw new Error("Resolved parent directory escapes the open project.");
 
       return await operation(path.join(descriptorPath, path.basename(resolved.absolute)));
     } finally { await directory.close(); }
@@ -575,13 +525,16 @@ export class ChangeCoordinator {
         const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
 
         if (bytesRead > MAX_FILE_BYTES) throw new Error(`File grew beyond bounded text coverage: ${resolved.relative}`);
-        const content = buffer.subarray(0, bytesRead).toString("utf8");
+        const raw = buffer.subarray(0, bytesRead);
+        const content = raw.toString("utf8");
 
         if (content.includes("\0")) throw new Error(`Binary files cannot be checkpointed: ${resolved.relative}`);
 
+        if (!isUtf8(raw)) throw new Error(`Only UTF-8 text files can be checkpointed: ${resolved.relative}`);
+
         if (fileIdentity(await file.stat()) !== fileIdentity(info)) throw new Error(`File changed during metadata inspection: ${resolved.relative}`);
 
-        return { path: resolved.relative, content, hash: sha256(content), mode: info.mode, identity: fileIdentity(info), metadata };
+        return { path: resolved.relative, content, hash: sha256(content), identity: fileIdentity(info), ctimeMs: info.ctimeMs, metadata };
       } finally { await file.close(); }
     });
   }
@@ -593,6 +546,14 @@ export class ChangeCoordinator {
   private assertRequestBaseline(set: StoredChangeSet, before: FileSnapshot, existing?: FileRecord): void {
     if (existing) return;
     const baseline = set.baseline ?? {};
+
+    if (before.ctimeMs !== undefined && before.path.split("/").some((part) => EXCLUDED_DIRECTORIES.has(part))) {
+      // The scan skips these folders, so the inode change time, which programs cannot set back, stands in for the missing hash.
+      if (set.baselineStartedAt === undefined || before.ctimeMs >= set.baselineStartedAt) throw new Error(`File is in a folder that request checkpoints do not scan, and it changed after this request started: ${before.path}. Start a new request to edit it.`);
+
+      return;
+    }
+
     const covered = Object.prototype.hasOwnProperty.call(baseline, before.path) && !baseline[before.path]?.startsWith("unhashed:");
 
     if (set.baselineIncomplete && !covered) throw new Error(`File was outside this request's bounded baseline: ${before.path}. Start a new request after reducing project coverage.`);
@@ -615,7 +576,7 @@ export class ChangeCoordinator {
         const descriptor = `/proc/self/fd/${directory.fd}`;
         const [canonical, vaultInfo, targetInfo] = await Promise.all([realpath(descriptor), this.files.stat(descriptor), this.files.stat(path.dirname(target))]);
 
-        if (inside(this.repositoryBoundary, canonical)) throw new Error("Recovery vault must be outside the project and its repository; no in-project fallback is allowed.");
+        if (isInsideRoot(this.repositoryBoundary, canonical)) throw new Error("Recovery vault must be outside the project and its repository; no in-project fallback is allowed.");
 
         if (vaultInfo.dev !== targetInfo.dev) {
           throw new Error(`The recovery vault (${canonical}) and target are on different filesystems. Atomic no-clobber recovery is unavailable. Move the app-owned checkpoint storage to the project filesystem; this file was not mutated and no in-project fallback is allowed.`);
@@ -624,7 +585,7 @@ export class ChangeCoordinator {
         const entries = await readdir(descriptor, { withFileTypes: true });
         let bytes = Math.max(vaultInfo.size, vaultInfo.blocks * 512);
         const full = () => new Error(`Recovery vault limit (${RECOVERY_VAULT_LIMITS.entries} entries / ${RECOVERY_VAULT_LIMITS.bytes / 1024 / 1024} MiB) reached at ${canonical}. Stop external writers, review intent.json, and manually clean resolved entries. This file was not mutated.`);
-        const unexpected = entries.find((entry) => !entry.isDirectory() || entry.isSymbolicLink());
+        const unexpected = entries.find((entry) => !entry.isDirectory());
 
         if (unexpected) throw new Error(`Unexpected recovery vault entry: ${unexpected.name}. Review it manually before further mutations.`);
 
@@ -713,6 +674,20 @@ export class ChangeCoordinator {
 
         try { await handle.sync(); } finally { await handle.close(); } };
 
+        // The stat follows the read so a write during the read is also caught.
+        const verifyDisplaced = async (message: string) => {
+          const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+
+          try {
+            const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
+            const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
+            await displaced.sync();
+            const info = await displaced.stat();
+
+            if (!info.isFile() || (expectedIdentity && fileIdentity(info) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || info.size > MAX_FILE_BYTES || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error(message);
+          } finally { await displaced.close(); }
+        };
+
         const backup = path.join(directory, "displaced"); const staged = path.join(directory, "replacement");
         let created = false; let preparedMetadata: LinuxFileMetadata | undefined;
 
@@ -758,16 +733,7 @@ export class ChangeCoordinator {
               await this.files.exchangeLinuxFiles(target, backup);
             } else await this.files.rename(target, backup);
             await sync(directory); await sync(path.dirname(target));
-            const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-
-            try {
-              const info = await displaced.stat();
-              const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
-              const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
-              await displaced.sync();
-
-              if (!info.isFile() || (expectedIdentity && fileIdentity(info) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || info.size > MAX_FILE_BYTES || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error("Displaced file changed after revalidation");
-            } finally { await displaced.close(); }
+            await verifyDisplaced("Displaced file changed after revalidation");
           }
 
           await checkParent();
@@ -781,17 +747,7 @@ export class ChangeCoordinator {
 
           await sync(path.dirname(target));
 
-          if (expectedHash !== null) {
-            const displaced = await this.files.open(backup, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-
-            try {
-              const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);
-              const { bytesRead } = await displaced.read(buffer, 0, buffer.length, 0);
-              await displaced.sync();
-
-              if ((expectedIdentity && fileIdentity(await displaced.stat()) !== expectedIdentity) || (await inspectLinuxMetadata(displaced)).identity !== expectedMetadata?.identity || bytesRead > MAX_FILE_BYTES || sha256(buffer.subarray(0, bytesRead)) !== expectedHash) throw new Error("Displaced inode changed during installation; its external data is retained");
-            } finally { await displaced.close(); }
-          }
+          if (expectedHash !== null) await verifyDisplaced("Displaced inode changed during installation; its external data is retained");
 
           await checkParent();
           const installed = content === null ? null : await inspectLinuxPath(target);
@@ -818,52 +774,51 @@ export class ChangeCoordinator {
     });
   }
 
-  async write(input: string, content: string, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
-    if (Buffer.byteLength(content) > MAX_FILE_BYTES || content.includes("\0")) throw new Error("Managed writes are limited to 2 MiB text files.");
+  /** Records, revalidates and applies one managed change; null content deletes the file. */
+  private async change(input: string, content: string | null, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind }> {
+    const deleting = content === null;
+    const operation = deleting ? "delete" : "write";
 
     return this.exclusive(async () => {
       const set = this.current();
-      const before = await this.readRelative(input, true);
+      const before = await this.readRelative(input, !deleting);
 
       if (expectedHash !== undefined && before.hash !== expectedHash) throw new Error(`File changed while the edit was being prepared: ${before.path}`);
       const existing = set.files.find((item) => item.path === before.path);
 
-      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The write was blocked.`);
+      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The ${operation} was blocked.`);
       this.assertRequestBaseline(set, before, existing);
-      const afterHash = sha256(content);
+      const afterHash = deleting ? null : sha256(content);
 
-      if (before.hash === afterHash) return { path: before.path, kind: existing?.kind ?? "modify", bytes: Buffer.byteLength(content) };
+      if (before.hash === afterHash) return { path: before.path, kind: existing?.kind ?? "modify" };
       const previousRecord = existing ? structuredClone(existing) : undefined;
+      const beforeContent = existing ? existing.beforeContent : before.content;
+      const next = { kind: beforeContent === null ? "create" : deleting ? "delete" : "modify", afterContent: content, afterHash, pending: true } as const;
 
-      const record: FileRecord = existing ?? {
-        path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content,
-        afterContent: content, beforeHash: before.hash, afterHash, mode: before.mode, beforeMetadata: before.metadata, attribution: "managed", pending: true,
+      const record: FileRecord = existing ? Object.assign(existing, next) : {
+        ...next, path: before.path, beforeContent, beforeHash: before.hash, beforeMetadata: before.metadata, attribution: "managed",
       };
-
-      const restoreRecord = () => {
-        if (existing && previousRecord) Object.assign(existing, previousRecord);
-        else { const index = set.files.indexOf(record);
-
-        if (index >= 0) set.files.splice(index, 1); }
-      };
-
-      record.afterContent = content; record.afterHash = afterHash; record.pending = true;
-      record.kind = record.beforeContent === null ? "create" : "modify";
 
       if (!existing) set.files.push(record);
 
-      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error("This request exceeds the 10 MiB checkpoint limit. No write was made."); }
+      const restoreRecord = () => {
+        if (previousRecord) Object.assign(record, previousRecord);
+        else set.files.splice(set.files.indexOf(record), 1);
+      };
+
+      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error(`This request exceeds the 10 MiB checkpoint limit. No ${operation} was made.`); }
 
       set.updatedAt = new Date().toISOString();
 
       try { await this.persist(); }
-      catch (error) { restoreRecord(); this.store.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no write was made: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { restoreRecord(); this.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no ${operation} was made: ${error instanceof Error ? error.message : String(error)}`); }
 
-      const revalidated = await this.readRelative(before.path, true);
+      try {
+        const revalidated = await this.readRelative(before.path, !deleting).catch((error) => { throw new MutationNotStartedError(error instanceof Error ? error.message : String(error)); });
 
-      if (revalidated.hash !== before.hash) { restoreRecord(); await this.persist(); throw new Error(`File changed before the write could be applied: ${before.path}`); }
-
-      try { record.installedMetadata = await this.mutate(set, before.path, before.hash, content, before.metadata, before.identity); }
+        if (revalidated.hash !== before.hash) throw new MutationNotStartedError(`File changed before the ${operation} could be applied: ${before.path}`);
+        record.installedMetadata = await this.mutate(set, before.path, before.hash, content, before.metadata, before.identity);
+      }
       catch (error) {
         if (error instanceof MutationNotStartedError) { restoreRecord(); await this.persist(); }
 
@@ -873,10 +828,16 @@ export class ChangeCoordinator {
       record.pending = false;
 
       try { await this.persist(); }
-      catch (error) { this.store.blockedReason = "checkpoint finalization failed after a write"; throw new Error(`The file changed, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { this.blockedReason = `checkpoint finalization failed after a ${operation}`; throw new Error(`The file ${deleting ? "was deleted" : "changed"}, but checkpoint finalization failed. Further writes are blocked: ${error instanceof Error ? error.message : String(error)}`); }
 
-      return { path: before.path, kind: record.kind, bytes: Buffer.byteLength(content) };
+      return { path: before.path, kind: record.kind };
     });
+  }
+
+  async write(input: string, content: string, expectedHash?: string | null): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
+    if (Buffer.byteLength(content) > MAX_FILE_BYTES || content.includes("\0")) throw new Error("Managed writes are limited to 2 MiB text files.");
+
+    return { ...await this.change(input, content, expectedHash), bytes: Buffer.byteLength(content) };
   }
 
   async edit(input: string, oldText: string, newText: string): Promise<{ path: string; kind: ChangeKind; bytes: number }> {
@@ -890,59 +851,28 @@ export class ChangeCoordinator {
   }
 
   async delete(input: string): Promise<{ path: string; kind: "delete" }> {
-    return this.exclusive(async () => {
-      const set = this.current(); const before = await this.readRelative(input, false);
-      const existing = set.files.find((item) => item.path === before.path);
-
-      if (existing && (before.hash !== existing.afterHash || (existing.attribution === "managed" && !this.matchesInstalled(existing, before)))) throw new Error(`External edits overlap the active change in ${before.path}. The delete was blocked.`);
-      this.assertRequestBaseline(set, before, existing);
-      const previousRecord = existing ? structuredClone(existing) : undefined;
-      const record: FileRecord = existing ?? { path: before.path, kind: "delete", beforeContent: before.content, afterContent: null, beforeHash: before.hash, afterHash: null, mode: before.mode, beforeMetadata: before.metadata, attribution: "managed", pending: true };
-
-      const restoreRecord = () => {
-        if (existing && previousRecord) Object.assign(existing, previousRecord);
-        else { const index = set.files.indexOf(record);
-
-        if (index >= 0) set.files.splice(index, 1); }
-      };
-
-      record.kind = record.beforeContent === null ? "create" : "delete"; record.afterContent = null; record.afterHash = null; record.pending = true;
-
-      if (!existing) set.files.push(record);
-
-      if (this.setSize(set) > MAX_SET_BYTES) { restoreRecord(); throw new Error("This request exceeds the 10 MiB checkpoint limit. No delete was made."); }
-
-      try { await this.persist(); }
-      catch (error) { restoreRecord(); this.store.blockedReason = "checkpoint persistence failed"; throw new Error(`Checkpoint failed; no delete was made: ${error instanceof Error ? error.message : String(error)}`); }
-
-      const revalidated = await this.readRelative(before.path, false);
-
-      if (revalidated.hash !== before.hash) { restoreRecord(); await this.persist(); throw new Error(`File changed before deletion: ${before.path}`); }
-
-      try { record.installedMetadata = await this.mutate(set, before.path, before.hash, null, before.metadata, before.identity); }
-      catch (error) {
-        if (error instanceof MutationNotStartedError) { restoreRecord(); await this.persist(); }
-
-        throw error;
-      }
-
-      record.pending = false; await this.persist();
-
-      return { path: before.path, kind: "delete" };
-    });
+    return { path: (await this.change(input, null)).path, kind: "delete" };
   }
 
   private async scanWorkspace(): Promise<Map<string, string>> {
     const result = new Map<string, string>(); let files = 0; let bytes = 0;
 
-    const walk = async (directory: string, relative: string): Promise<void> => {
-      if (files >= MAX_SCAN_FILES || bytes >= MAX_SCAN_BYTES) return;
-      const parent = await this.files.open(directory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    // An entry this user cannot read, or that vanished after readdir, must not block the whole request.
+    const openEntry = async (target: string, name: string, flags: number): Promise<FileHandle | undefined> => {
+      try { return await this.files.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | flags); }
+      catch (error) {
+        if (hasErrorCode(error, "EACCES")) result.set(displayPath(name), UNREADABLE);
+        else if (!hasErrorCode(error, "ENOENT")) throw error;
 
+        return undefined;
+      }
+    };
+
+    const walk = async (parent: FileHandle, relative: string): Promise<void> => {
       try {
         const descriptor = `/proc/self/fd/${parent.fd}`;
 
-        if (!inside(this.root, await realpath(descriptor))) throw new Error("Scan directory escapes the open project.");
+        if (!isInsideRoot(this.root, await realpath(descriptor))) throw new Error("Scan directory escapes the open project.");
         const entries = (await readdir(descriptor, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
 
         for (const entry of entries) {
@@ -952,11 +882,18 @@ export class ChangeCoordinator {
           const target = path.join(descriptor, entry.name);
           const name = path.join(relative, entry.name);
 
-          if (entry.isDirectory()) { await walk(target, name); continue; }
+          if (entry.isDirectory()) {
+            const directory = await openEntry(target, name, constants.O_DIRECTORY);
+
+            if (directory) await walk(directory, name);
+            continue;
+          }
 
           if (!entry.isFile()) continue;
           files++;
-          const file = await this.files.open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          const file = await openEntry(target, name, constants.O_NONBLOCK);
+
+          if (!file) continue;
 
           try {
             const info = await file.stat();
@@ -992,7 +929,7 @@ export class ChangeCoordinator {
       } finally { await parent.close(); }
     };
 
-    await walk(this.root, "");
+    await walk(await this.files.open(this.root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW), "");
 
     if (files >= MAX_SCAN_FILES || bytes >= MAX_SCAN_BYTES) result.set("<coverage-limit>", `${files}:${bytes}`);
 
@@ -1023,8 +960,8 @@ export class ChangeCoordinator {
       for (const before of covered) {
         const existing = set.files.find((item) => item.path === before.path);
 
-        if (existing) { existing.pending = true; existing.commandPending = true; existing.nonUndoable = true; existing.attribution = "command"; }
-        else set.files.push({ path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content, afterContent: before.content, beforeHash: before.hash, afterHash: before.hash, mode: before.mode, attribution: "command", pending: true, commandPending: true, nonUndoable: true });
+        if (existing) { existing.pending = true; existing.nonUndoable = true; existing.attribution = "command"; }
+        else set.files.push({ path: before.path, kind: before.content === null ? "create" : "modify", beforeContent: before.content, afterContent: before.content, beforeHash: before.hash, afterHash: before.hash, attribution: "command", pending: true, nonUndoable: true });
       }
 
       set.coverageWarnings.push("Commands can affect caches, databases, remote APIs, generated files, and activity outside the project; those effects are not fully undoable.");
@@ -1035,7 +972,7 @@ export class ChangeCoordinator {
 
       try { await this.persist(); }
       catch (error) {
-        set.files = previousFiles; set.coverageWarnings = previousWarnings; this.store.blockedReason = "command checkpoint persistence failed";
+        set.files = previousFiles; set.coverageWarnings = previousWarnings; this.blockedReason = "command checkpoint persistence failed";
         throw new Error(`Command checkpoint failed; the command was not started: ${error instanceof Error ? error.message : String(error)}`);
       }
 
@@ -1046,7 +983,7 @@ export class ChangeCoordinator {
   /** Records a command's effect on one covered file. Pass `observed` to apply a read made ahead of time; the budget is always applied here, in call order. */
   private async observeCommandFile(set: StoredChangeSet, record: FileRecord, observed?: PromiseSettledResult<FileSnapshot>): Promise<void> {
     record.nonUndoable = true; record.attribution = "command";
-    record.pending = false; record.commandPending = false;
+    record.pending = false;
     delete record.reviewWarning;
 
     try {
@@ -1179,6 +1116,4 @@ export class ChangeCoordinator {
       unexpectedPaths: [...set.unexpectedPaths], coverageWarnings: [...new Set(set.coverageWarnings)], errors: [...set.errors],
     }));
   }
-
-  get hasActive(): boolean { return !!this.store.activeId; }
 }

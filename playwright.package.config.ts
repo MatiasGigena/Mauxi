@@ -5,7 +5,6 @@ export default defineConfig({
   outputDir: "test-results/package",
   timeout: 180_000,
   workers: 1,
-  fullyParallel: false,
   reporter: [["list"]],
   use: { trace: "retain-on-failure" },
 });

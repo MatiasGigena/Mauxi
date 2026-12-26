@@ -1,14 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discovery, mockDesktop } from "./fixtures";
-
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
+import { discovery, mockDesktop, setupTest } from "./fixtures";
 
 async function openConfiguration(page: Page) {
   await mockDesktop(page);
@@ -112,6 +103,13 @@ test("duplicate commands retain distinct plan identities and long lists scroll i
   await expect(page.getByRole("option")).toHaveCount(18);
   expect(await page.locator(".script-select-options").evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   expect(await page.locator(".launch-screen").evaluate(node => node.scrollTop)).toBe(before);
+  const options = page.locator(".script-select-options");
+  await options.evaluate(node => { node.scrollTop = 20; });
+  const list = (await options.boundingBox())!;
+  await page.mouse.move(list.x + list.width / 2, list.y + 4);
+  await expect(page.getByRole("option").first()).toHaveAttribute("data-active", "true");
+  expect(await options.evaluate(node => node.scrollTop)).toBe(20);
+  await trigger.press("End");
   await trigger.press("Enter");
   await expect(page.locator(".project-path")).toHaveText("/projects/app-17");
   await trigger.click();

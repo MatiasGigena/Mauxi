@@ -7,7 +7,7 @@ const target: BrowserTarget = { workspaceId: "workspace", previewId: "desktop", 
 const actionTarget: BrowserActionTarget = { tag: "button", text: "Delete fixture record", label: "Delete fixture record", role: "button", testId: "delete-record", type: "button", bounds: { x: 20, y: 30, width: 100, height: 40 } };
 
 function setup(approve: (request: BrowserRequest, signal: AbortSignal, target?: BrowserActionTarget) => Promise<boolean> = async () => true) {
-  const adapter: VisibleBrowserAdapter = { targets: vi.fn(async () => [target]), describeTarget: vi.fn(async () => structuredClone(actionTarget)), execute: vi.fn(async () => ({ text: "actual observation" })) };
+  const adapter: VisibleBrowserAdapter = { targets: vi.fn(async () => [target]), describeTarget: vi.fn(async () => structuredClone(actionTarget)), execute: vi.fn(async () => ({ text: "actual observation" })), release: vi.fn(async () => undefined) };
   const control = new BrowserControl("workspace", adapter, vi.fn(approve));
   control.grant();
 
@@ -22,23 +22,24 @@ function setup(approve: (request: BrowserRequest, signal: AbortSignal, target?: 
   return { adapter, control, request };
 }
 
+async function released(control: BrowserControl) { await vi.waitFor(() => expect(control.state().releasing).toBe(false)); }
+
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r; });
 
 return { promise, resolve }; }
 
 describe("visible browser host ownership", () => {
-  it("serializes both previews and records only completed actual checks", async () => {
+  it("serializes both previews and returns their actual observations", async () => {
     const { adapter, control, request } = setup();
     const pending = deferred<{ text: string }>();
     vi.mocked(adapter.execute).mockImplementationOnce(() => pending.promise);
     vi.mocked(adapter.targets).mockResolvedValue([target, { ...target, previewId: "mobile", documentId: "mobile-document" }]);
     const a = control.run(request()); const b = control.run({ ...request("console"), previewId: "mobile", documentId: "mobile-document" });
     await vi.waitFor(() => expect(adapter.execute).toHaveBeenCalledTimes(1));
-    expect(control.state().evidence).toHaveLength(0);
-    pending.resolve({ text: "desktop DOM read" }); await Promise.all([a, b]);
+    pending.resolve({ text: "desktop DOM read" });
+    expect(await Promise.all([a, b])).toEqual([{ text: "desktop DOM read" }, { text: "actual observation" }]);
     expect(adapter.execute).toHaveBeenCalledTimes(2);
     expect(vi.mocked(adapter.execute).mock.calls.map(([request]) => request.previewId)).toEqual(["desktop", "mobile"]);
-    expect(control.state().evidence.map(e => e.summary)).toEqual(["desktop DOM read", "actual observation"]);
   });
   it("revocation invalidates queued/new actions, drains in-flight work before human input resumes", async () => {
     const { adapter, control, request } = setup();
@@ -51,9 +52,11 @@ describe("visible browser host ownership", () => {
     expect(control.state()).toMatchObject({ owner: "human", releasing: true });
     expect(() => control.grant()).toThrow(/busy/);
     await expect(control.run(old)).rejects.toThrow();
+    expect(adapter.release).not.toHaveBeenCalled();
     pending.resolve({ text: "already dispatched capture" }); await a; await rejected;
     expect(adapter.execute).toHaveBeenCalledTimes(1);
-    expect(control.state().releasing).toBe(false);
+    await released(control);
+    expect(adapter.release).toHaveBeenCalledTimes(1);
     control.grant(); await expect(control.run(old)).rejects.toThrow(/stale/);
   });
   it("fails closed before approval if the original target cannot be described", async () => {
@@ -70,7 +73,7 @@ describe("visible browser host ownership", () => {
     await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
     control.revoke("disconnected"); approval.resolve(true);
     await expect(pending).rejects.toThrow(); expect(adapter.execute).not.toHaveBeenCalled();
-    control.grant(); vi.mocked(adapter.targets).mockResolvedValue([{ ...target, documentId: "new" }]);
+    await released(control); control.grant(); vi.mocked(adapter.targets).mockResolvedValue([{ ...target, documentId: "new" }]);
     await expect(control.run(request())).rejects.toThrow(/Stale/);
   });
   it("does not execute an approval whose exact document changed while the user considered it", async () => {
@@ -86,10 +89,39 @@ describe("visible browser host ownership", () => {
     const { control, request } = setup();
 
     for (let n = 0; n < 24; n++) await control.run(request());
-    control.revoke("done"); control.grant();
+    control.revoke("done"); await released(control); control.grant();
     await expect(control.run(request())).rejects.toThrow(/budget/);
     expect(control.state().owner).toBe("human");
     control.resetBudget(); expect(control.state().remaining).toBe(24);
+  });
+  it("gives each queued action its own time for approval and names the limit", async () => {
+    const timeouts: AbortController[] = [];
+
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      timeouts.push(controller);
+
+      return controller.signal;
+    });
+
+    const approvals = [deferred<boolean>(), deferred<boolean>()];
+
+    const { control, request } = setup((_request, signal) => new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("Dialog cancelled")));
+      void approvals[timeouts.length - 1].promise.then(resolve);
+    }));
+
+    try {
+      const first = control.run(request("click")); const second = control.run(request("click"));
+      await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
+      expect(timeouts).toHaveLength(1);
+      approvals[0].resolve(true); await first;
+      const rejected = expect(second).rejects.toThrow(/timed out after 60 seconds/);
+      await vi.waitFor(() => expect(timeouts).toHaveLength(2));
+      await vi.waitFor(() => expect(control.state().activity).toBe("click · desktop"));
+      timeouts[1].abort(); await rejected;
+      expect(control.state()).toMatchObject({ owner: "human", activity: "Control returned: Browser action timed out after 60 seconds" });
+    } finally { timeout.mockRestore(); }
   });
   it("rejects evaluation, extra authority flags, oversize and forged page permission messages", () => {
     const { request } = setup();

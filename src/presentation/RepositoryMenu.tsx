@@ -40,7 +40,7 @@ export function RepositoryMenu({ root, onClose }: { root: string; onClose: () =>
     {open && <section id="repository-actions" className="repository-popover action-modal" aria-label="Project actions">
       <p className="repository-name" title={root}>{root.split("/").pop()}</p>
       <button ref={close} type="button" className="action-modal-secondary" disabled={pending} onClick={() => void closeProject()}><LogOut size={16} aria-hidden="true" /><span>{pending ? "Closing project…" : "Close project"}</span></button>
-      <button type="button" className="preview-tool-action theme-action" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}<span>{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
+      <button type="button" className="preview-tool-action" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}<span>{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
       {error && <p className="send-error" role="alert">{error}</p>}
     </section>}
   </div>;

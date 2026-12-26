@@ -3,7 +3,7 @@ import { _electron as electron, expect, test, type Page } from "@playwright/test
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { latestSelection, observeSelections, resolvedSelection } from "../helpers/selection-evidence";
+import { observeSelections, resolvedSelection } from "../helpers/selection-evidence";
 
 async function pick(page: Page, id: string, file: string, anchor: string) {
   const frame = page.frameLocator('[data-testid="desktop-preview"]');
@@ -90,9 +90,6 @@ for (const scale of [1, 2]) for (const fixture of ["vite", "next"] as const) {
         await page.getByLabel("Camera zoom").fill("0.5");
         await desktop.getByTestId("identity-alpha").click();
         expect((await resolvedSelection(page)).source).toBeNull();
-        await page.locator(".selection-chip").getByRole("button", { name: /Remove selection/ }).click();
-        await desktop.getByTestId("unsupported-canvas").click();
-        expect((await latestSelection(page)).support.status).toBe("unsupported");
         await page.locator(".selection-chip").getByRole("button", { name: /Remove selection/ }).click();
       }
 

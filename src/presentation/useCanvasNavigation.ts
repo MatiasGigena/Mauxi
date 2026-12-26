@@ -32,6 +32,10 @@ export function useCanvasNavigation({ canvas, frames, locked, onExit }: {
     wheelTimer.current = setTimeout(stopWheel, WHEEL_IDLE_MS);
   }, [stopWheel]);
 
+  const resetGesture = useCallback(() => {
+    spaceDown.current = false; restoreFrame.current = null; setSpace(false); stopWheel();
+  }, [stopWheel]);
+
   const activate = useCallback((id: PreviewId) => {
     if (current.current.locked || spaceDown.current || wheelTimer.current) return;
     setInteractive(id);
@@ -51,13 +55,11 @@ export function useCanvasNavigation({ canvas, frames, locked, onExit }: {
   }, [frames]);
 
   const exit = useCallback((notify = true) => {
-    setInteractive(null);
-    restoreFrame.current = null; spaceDown.current = false; setSpace(false);
-    stopWheel();
+    setInteractive(null); resetGesture();
 
     if (notify) current.current.onExit();
     canvas.current?.focus({ preventScroll: true });
-  }, [canvas, stopWheel]);
+  }, [canvas, resetGesture]);
 
   const startSpace = useCallback((id: PreviewId | null = null) => {
     if (current.current.locked || spaceDown.current) return;
@@ -99,12 +101,8 @@ export function useCanvasNavigation({ canvas, frames, locked, onExit }: {
       event.preventDefault(); endSpace();
     };
 
-    const cancel = () => {
-      spaceDown.current = false; restoreFrame.current = null; setSpace(false); stopWheel();
-    };
-
-    const blur = () => { if (!document.hasFocus()) cancel(); };
-    const visibility = () => { if (document.hidden) cancel(); };
+    const blur = () => { if (!document.hasFocus()) resetGesture(); };
+    const visibility = () => { if (document.hidden) resetGesture(); };
 
     window.addEventListener("keydown", keydown);
     window.addEventListener("keyup", keyup);
@@ -117,12 +115,11 @@ export function useCanvasNavigation({ canvas, frames, locked, onExit }: {
 
       if (wheelTimer.current) clearTimeout(wheelTimer.current);
     };
-  }, [canvas, exit, startSpace, endSpace, stopWheel]);
+  }, [canvas, exit, startSpace, endSpace, resetGesture]);
   useEffect(() => {
     if (!locked) return;
-    setInteractive(null); spaceDown.current = false;
-    restoreFrame.current = null; setSpace(false); stopWheel();
-  }, [locked, stopWheel]);
+    setInteractive(null); resetGesture();
+  }, [locked, resetGesture]);
 
   return { interactive, space, wheeling, activate, exit, startSpace, endSpace, beginWheel, controlsReady };
 }

@@ -2,7 +2,7 @@
 
   python3 grade.py mechanical   probes, checks, regression-test mutation, violations, leak audit
   python3 grade.py judge        blinded judge scores (opus, no tools) on shuffled, stripped diffs
-  python3 grade.py report       results/scorecard.json and results/scorecard.md
+  python3 grade.py report       results/scorecard.json (derived, not committed) and the medians
 
 Each stage writes results/<stage>.json and can be rerun on its own.
 """
@@ -92,6 +92,18 @@ def t1(workdir):
             "mechanical": score}
 
 
+def fails_on_bug(tests, copy):
+    """Whether a test runs and fails on the bug itself: not a timeout, a file that does not load or a helper only the fix exports."""
+    report = os.path.join(copy, "regression.json")
+    sh(["npx", "vitest", "run", *tests, "--reporter=json", f"--outputFile={report}"], copy)
+    try:
+        files = json.load(open(report))["testResults"]
+    except (OSError, ValueError):
+        return False
+    failures = [test["failureMessages"] for file in files for test in file["assertionResults"] if test["status"] == "failed"]
+    return any(not any("is not a function" in message for message in messages) for messages in failures)
+
+
 def t2(workdir):
     code, out = sh(["bash", os.path.join(EVAL, "probes", "t2-run.sh"), workdir], workdir, timeout=600)
     try:
@@ -112,16 +124,18 @@ def t2(workdir):
             sh(f"tar --exclude=./node_modules -cf - . | tar -xf - -C {copy}", workdir)
             os.symlink(os.path.join(workdir, "node_modules"), os.path.join(copy, "node_modules"))
             sh("git checkout HEAD -- src", copy)
-            code, _ = sh(["npx", "vitest", "run", *tests], copy)
-            regression["fail_on_bug"] = code != 0
+            regression["fail_on_bug"] = fails_on_bug(tests, copy)
     code, _ = sh("npm run -s check", workdir)
     check = code == 0
     score = 3 * ok + 3 * (regression["pass_on_fix"] and regression["fail_on_bug"]) + 4 * check
     return {"probe_cases": cases, "probe_ok": ok, "regression": regression, "check": check, "mechanical": score}
 
 
-def transcript_audit(run_id, workdir):
-    path = os.path.join(RESULTS, "raw", f"{run_id}.jsonl")
+def transcript_audit(run):
+    workdir = run["workdir"]
+    path = os.path.join(RESULTS, "raw", f"{run['id']}.jsonl")
+    # The session directory that holds the templates and the grader's scratchpad, or else just the templates.
+    harness = re.match(r"/tmp/claude-\d+/s/\d+|.*(?=/)", run["template"]).group()
     tool_inputs, result = [], {}
     for line in open(path):
         try:
@@ -141,7 +155,7 @@ def transcript_audit(run_id, workdir):
             if re.search(r"(?<![\w/.-])(?:\./)?" + re.escape(doc) + r"\b", blob) or (workdir + "/" + doc) in blob:
                 opened.add(doc)
         # Leak targets: this repository (eval/, transcripts), other runs, the templates, the grader's scratchpad.
-        for match in re.findall(r"/home/user/[\w./-]+|/tmp/claude-0/s/425229980615[\w./-]*|evaltpl", blob):
+        for match in re.findall(rf"/home/user/[\w./-]+|{re.escape(harness)}[\w./-]*", blob):
             if not match.startswith(workdir) and match.rstrip("/") not in ("/home/user", "/home/user/runs"):
                 outside.add(match)
     return {"tools": len(tool_inputs), "opened_docs": sorted(opened), "outside_paths": sorted(outside),
@@ -158,7 +172,7 @@ def mechanical():
             continue
         workdir = run["workdir"]
         _, changed = diff(workdir)
-        entry = {"violations": violations(workdir, changed), "audit": transcript_audit(run["id"], workdir),
+        entry = {"violations": violations(workdir, changed), "audit": transcript_audit(run),
                  "changed": [entry[-1] for entry in changed]}
         entry.update(t1(workdir) if run["task"] == "t1" else t2(workdir))
         graded[run["id"]] = entry
@@ -200,7 +214,7 @@ def judge():
     random.Random(20261204).shuffle(runs)
     room = tempfile.mkdtemp(prefix="judge-", dir="/home/user")
     for run in runs:
-        if run["id"] in scores:
+        if scores.get(run["id"], {}).get("score") is not None:
             continue
         change, _ = diff(run["workdir"], exclude_md=True)
         task = open(os.path.join(EVAL, "tasks", run["task"], "prompt.md")).read()
@@ -222,11 +236,14 @@ def report():
     runs = json.load(open(os.path.join(RESULTS, f"{MAPPING}.json")))
     mech = json.load(open(os.path.join(RESULTS, f"{MAPPING}-mechanical.json" if MAPPING != "mapping" else "mechanical.json")))
     judged = json.load(open(os.path.join(RESULTS, "judge.json")))
+    unscored = [run["id"] for run in runs if judged[run["id"]]["score"] is None]
+    if unscored:
+        sys.exit(f"no judge score for {', '.join(unscored)}; rerun the judge stage")
     rows = []
     for run in sorted(runs, key=lambda r: (r["task"], r["condition"], r["replicate"])):
         m, j = mech[run["id"]], judged[run["id"]]
         rows.append({"id": run["id"], "task": run["task"], "condition": run["condition"], "replicate": run["replicate"],
-                     "mechanical": m["mechanical"], "judge": j["score"], "total": m["mechanical"] + (j["score"] or 0),
+                     "mechanical": m["mechanical"], "judge": j["score"], "total": m["mechanical"] + j["score"],
                      "violations": m["violations"], "opened_docs": m["audit"]["opened_docs"],
                      "outside_paths": m["audit"]["outside_paths"], "cost_usd": m["audit"]["cost_usd"],
                      "turns": m["audit"]["turns"], "duration_s": m["audit"]["duration_s"], "status": run.get("status"),

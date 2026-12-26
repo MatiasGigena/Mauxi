@@ -3,13 +3,13 @@ import { ChevronDown } from "lucide-react";
 import type { IntegrationPreview } from "../application/project-contract";
 import type { useDisclosureMotion } from "./useDisclosureMotion";
 
-export function DiffLines({ diff }: { diff: string }) {
+function DiffLines({ diff }: { diff: string }) {
   const lines = diff.split("\n");
 
   return <pre className="guided-diff"><code>{lines.map((line, index) => {
     const kind = line.startsWith("+") && !line.startsWith("+++") ? "added" : line.startsWith("-") && !line.startsWith("---") ? "removed" : "context";
 
-    return <span key={index} className={`diff-line ${kind}`}>{line}{index < lines.length - 1 ? "\n" : ""}</span>;
+    return <span key={index} className={kind}>{line}{index < lines.length - 1 ? "\n" : ""}</span>;
   })}</code></pre>;
 }
 
@@ -34,7 +34,7 @@ export function IntegrationChanges({ files, motion }: { files: IntegrationPrevie
 
   function toggle(index: number, event: MouseEvent<HTMLButtonElement>) { change(selected === index ? null : index, event.detail === 0); }
 
-  return <div ref={root} className="guided-file-list" data-selected={selected ?? "none"} onKeyDown={event => {
+  return <div ref={root} className="guided-file-list" onKeyDown={event => {
     if (event.key === "Escape" && selected !== null) { event.preventDefault(); event.stopPropagation(); change(null, true); }
   }}>
     {files.length === 0 && <p className="empty-integration">No files need to be changed.</p>}

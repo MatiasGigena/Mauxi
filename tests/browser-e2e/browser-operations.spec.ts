@@ -1,4 +1,4 @@
-import { browserIdentities, closeProject, runBrowser } from "../helpers/workspace-controls";
+import { browserIdentities, closeProject, runBrowser, startProject } from "../helpers/workspace-controls";
 import { entryAuditSettled } from "../helpers/entry-audit";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -13,11 +13,7 @@ for (const fixture of ["vite", "next"]) test(`${fixture}: visible hover/type/scr
   let stderr = ""; app.process().stderr?.on("data", data => { stderr += String(data); });
 
   try {
-    let page = await app.firstWindow();
-    const discovery = await page.evaluate(root => window.mauxi!.inspectProjectPath(root), path.resolve("."));
-    const plan = discovery.plans.find(p => p.appRoot.endsWith(`/fixtures/${fixture}`))!;
-    const next = app.waitForEvent("window");
-    await page.evaluate(request => window.mauxi!.confirmProject(request), { discoveryId: discovery.discoveryId, planId: plan.id, mode: "start" as const }); page = await next;
+    let page = await startProject(app, path.resolve("."), `/fixtures/${fixture}`);
     await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 60_000 }).catch(async error => {
       await writeFile(testInfo.outputPath(`${fixture}-startup-debug.json`), JSON.stringify({ shell: await page.evaluate(() => ({ text: document.body.innerText, origin: location.origin })), frames: await Promise.all(page.frames().map(f => f.evaluate(() => ({ url: location.href, origin: location.origin, ready: document.readyState, name: window.name })).catch(() => null))), bootstrap: await page.evaluate(() => window.mauxi!.getBootstrap()), stderr }, null, 2));
       throw error;
@@ -45,7 +41,6 @@ for (const fixture of ["vite", "next"]) test(`${fixture}: visible hover/type/scr
       });
       await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).owner)).toBe("agent");
       const info = await browserIdentities(page);
-      expect(info.state.owner).toBe("agent");
 
       return { ...info.targets.find(t => t.previewId === "desktop")!, generation: info.state.generation };
     };

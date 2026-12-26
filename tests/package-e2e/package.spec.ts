@@ -1,8 +1,11 @@
-import { BrowserTargetSchema, closeProject as closeWorkspace } from "../helpers/workspace-controls";
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { closeProject, openProject, packagedEnvironment, projectProcesses } from "../helpers/appimage";
+import type { ChatDelta } from "../helpers/fake-provider";
+import { listen } from "../helpers/listen";
+import { BrowserTargetSchema, selectKnownTarget, toggleSelect } from "../helpers/workspace-controls";
+import { _electron as electron, expect, test, type ElectronApplication } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -18,12 +21,6 @@ const BrowserTargetsSchema = Type.Object({ generation: Type.Number(), targets: T
 const UntrustedIpcSchema = Type.Array(Type.Object({ channel: Type.String(), rejected: Type.Boolean() }));
 
 type ChatRequest = Static<typeof ChatRequestSchema>;
-
-interface ChatDelta {
-  role?: "assistant";
-  content?: string;
-  tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }>;
-}
 
 interface PackageEvidence {
   artifact: string;
@@ -43,22 +40,6 @@ interface PackageEvidence {
 const exec = promisify(execFile);
 const artifact = path.resolve(process.env.MAUXI_APPIMAGE ?? "release/Mauxi-0.1.0-x86_64.AppImage");
 
-async function projectProcesses(root: string): Promise<number[]> {
-  const result: number[] = [];
-
-  for (const pid of await readdir("/proc")) {
-    if (!/^\d+$/.test(pid)) continue;
-
-    try {
-      const cwd = await readlink(`/proc/${pid}/cwd`);
-
-      if (cwd === root || cwd.startsWith(`${root}/`)) result.push(Number(pid));
-    } catch {}
-  }
-
-  return result;
-}
-
 async function alive(pids: number[]): Promise<number[]> {
   const running: number[] = [];
 
@@ -68,27 +49,6 @@ async function alive(pids: number[]): Promise<number[]> {
   }
 
   return running;
-}
-
-async function openProject(app: ElectronApplication, page: Page, root: string) {
-  await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
-  await page.getByRole("button", { name: "Open Project", exact: true }).click();
-  const next = app.waitForEvent("window");
-  await page.getByRole("button", { name: /Confirm.*start/i }).click();
-  page = await next;
-  await expect(page.locator(".bridge-ready")).toHaveCount(2, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate(async () => (await window.mauxi!.agentBootstrap()).ready)).toBe(true);
-
-  return page;
-}
-
-async function closeProject(app: ElectronApplication, page: Page) {
-  const next = app.waitForEvent("window");
-  await closeWorkspace(page);
-  page = await next;
-  await expect(page.getByRole("button", { name: "Open Project", exact: true })).toBeVisible();
-
-  return page;
 }
 
 async function expectProjectClean(project: string, framework: "vite" | "next", expectedConfig: string, pids: number[]) {
@@ -108,12 +68,7 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
   const npm = (await exec("which", ["npm"])).stdout.trim();
   await symlink(npm, path.join(bin, "npm"));
 
-  const env = {
-    HOME: home, XDG_CONFIG_HOME: path.join(home, "config"), XDG_CACHE_HOME: path.join(home, "cache"),
-    PATH: `${bin}:/usr/bin:/bin`, APPIMAGE_EXTRACT_AND_RUN: "1", NEXT_TELEMETRY_DISABLED: "1", PI_TELEMETRY: "0",
-    ...Object.fromEntries(["DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "LANG"].flatMap(key => process.env[key] ? [[key, process.env[key]!]] : [])),
-  };
-
+  const env = packagedEnvironment(home, bin);
   await expect(exec("/bin/sh", ["-c", "command -v pi"], { env })).rejects.toThrow();
   const projects = fixture === "vite" ? ["vite", "vite-isolated"] : ["next"];
 
@@ -184,12 +139,11 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
     });
   });
 
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const address = Value.Parse(Type.Object({ port: Type.Number() }), server.address());
+  const port = await listen(server);
   const profile = path.join(env.XDG_CONFIG_HOME, "Mauxi", "pi-profile");
   await mkdir(profile, { recursive: true });
   await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { "alpha-local": {
-    baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "local-placeholder", api: "openai-completions",
+    baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "local-placeholder", api: "openai-completions",
     models: [{ id: "alpha", name: "Alpha local fake", reasoning: false, input: ["text", "image"], contextWindow: 100_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
   } } }));
   let app: ElectronApplication | undefined;
@@ -239,11 +193,12 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
 
           if (editingNext) expect(await desktop.locator("body").evaluate(() => document.cookie)).not.toContain("mauxi-next-auth");
           report[`${name}CookieLogin`] = { sharedWithinWorkspace: true, httpOnly: editingNext };
-          await page.getByRole("button", { name: /Models & providers|alpha-local ·/ }).click();
+          await page.getByRole("button", { name: "Models & providers", exact: true }).click();
           const provider = page.locator(".provider-list article").filter({ hasText: "alpha-local" });
           await provider.getByRole("button", { name: "Re-authenticate" }).click();
           await page.getByRole("button", { name: "Cancel", exact: true }).click();
           await expect(page.locator(".chat-settings")).toBeVisible();
+          await expect(page.locator('input[type="password"]')).toHaveCount(0);
           await provider.getByRole("button", { name: "Re-authenticate" }).click();
           await page.locator('input[type="password"]').fill("fake-alpha-secret");
           await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -255,23 +210,12 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
             await expect.poll(() => frame.getByTestId("known-target").evaluate(node => Object.entries(node).some(([key, value]) => key.startsWith("__reactProps$") && value?.onClick instanceof Function))).toBe(true);
             await frame.getByTestId("known-target").evaluate((node, background) => { node.style.background = background; node.scrollIntoView({ block: "center" }); }, color);
             const label = side === "desktop" ? "Desktop" : "Mobile";
-            await page.getByRole("button", { name: `Select in ${label}`, exact: true }).click();
-            await expect.poll(() => frame.locator("html").evaluate(node => getComputedStyle(node).cursor)).toBe("crosshair");
-            const frameBox = await page.getByTestId(`${side}-preview`).boundingBox();
-
-            const target = await frame.getByTestId("known-target").evaluate(node => {
-              const r = node.getBoundingClientRect();
-
-              return { x: r.x + r.width / 2, y: r.y + r.height / 2, width: innerWidth, height: innerHeight };
-            });
-
-            await page.mouse.click(frameBox!.x + target.x * frameBox!.width / target.width, frameBox!.y + target.y * frameBox!.height / target.height);
-            await expect(page.locator(".selection-chip")).toHaveCount(side === "desktop" ? 1 : 2);
+            await selectKnownTarget(page, label, side === "desktop" ? 1 : 2);
             await expect(frame.getByTestId("click-count")).toContainText("0");
             const chip = page.locator(`.selection-chip[data-selection-preview="${side}"]`);
             await expect(chip).toHaveCount(1);
             await expect(chip.getByRole("button", { name: /Remove selection/ })).toBeVisible();
-            await page.getByRole("button", { name: `Select in ${label}`, exact: true }).click();
+            await toggleSelect(page, label);
           }
 
           await expect(page.locator(".selection-chip")).toHaveCount(2);
@@ -301,7 +245,6 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
           await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowLeft");
           await expect(desktop.getByText("Polished action", { exact: true })).toBeVisible({ timeout: 30_000 });
           await expect(mobile.getByText("Polished action", { exact: true })).toBeVisible();
-          await expect(page.locator(".change-review")).toHaveCount(0);
           report[`${name}Responsiveness`] = await timing.evaluate(({ sample, observer }) => {
             sample.running = false; observer.disconnect();
             const frames = sample.frames.slice(1).sort((a, b) => a - b);
@@ -339,14 +282,16 @@ for (const fixture of ["vite", "next"] as const) test(`${fixture}: AppImage with
           await page.getByRole("button", { name: "Give agent control", exact: true }).click();
           await page.getByLabel("Message", { exact: true }).fill("Verify both visible previews");
           await page.getByRole("button", { name: "Send", exact: true }).click();
-          await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).evidence.length)).toBe(4);
+          await expect.poll(() => page.evaluate(async () => (await window.mauxi!.browserState()).remaining)).toBe(20);
           await expect(page.getByRole("button", { name: "Give agent control", exact: true })).toBeVisible();
           expect(providerError).toBe("");
           const snapshot = await page.evaluate(() => window.mauxi!.agentBootstrap());
           expect(JSON.stringify(snapshot)).not.toContain("fake-alpha-secret");
-          const checks = await page.evaluate(async () => (await window.mauxi!.browserState()).evidence);
+          const verification = requests.at(-1)!.messages;
+          const observations = verification.slice(verification.findLastIndex(message => message.role === "user" && JSON.stringify(message.content).includes("Verify both visible previews")) + 1);
 
-          for (const id of ["desktop", "mobile"]) expect(checks.some(check => check.previewId === id && !!check.image)).toBe(true);
+          for (const id of ["desktop", "mobile"]) expect(JSON.stringify(observations)).toContain(`Actual visible ${id} capture`);
+          expect(observations.flatMap(message => Array.isArray(message.content) ? message.content.filter(part => part.type === "image_url") : [])).toHaveLength(2);
           await page.screenshot({ path: testInfo.outputPath(`${name}-packaged-verification.png`) });
           await writeFile(sourcePath, original);
           await expect(desktop.getByText("Run action", { exact: true })).toBeVisible();

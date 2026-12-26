@@ -10,7 +10,7 @@ const stories = [
   { title: "Winter on the Pentland Hills", text: "Short days, long views and a flask of tea." },
 ];
 
-/** Shared with the E2E spec through session storage: whether the audit left the filter popup open. */
+/** Shared with the E2E spec through local storage: whether the audit left the filter popup open. */
 const rememberFilters = (open: boolean) => localStorage.setItem("mauxi-fixture:filters", open ? "open" : "closed");
 
 /** Planted interaction cases for the responsive audit. Data-testids name each case the E2E spec asserts. */

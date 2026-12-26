@@ -11,8 +11,8 @@ const GROUPS: Array<{ id: FindingClassification; label: string; hint: string }> 
 
 const CHECKS = "Checks reflow, zoom, text spacing, target size, keyboard focus, menus, tooltips, contrast, names and labels";
 
-/** What a run is doing, for the panel and the canvas matrix title. */
-export function progressText(progress: AuditProgress | null): string {
+/** What a run is doing, for the panel. */
+function progressText(progress: AuditProgress | null): string {
   const profile = progress?.profile && AUDIT_PROFILES.find((item) => item.id === progress.profile);
 
   if (!progress || progress.phase === "loading") return "Loading the page…";
@@ -27,7 +27,7 @@ export function progressText(progress: AuditProgress | null): string {
 }
 
 /** Whole-run completion, across the pages of a site audit. */
-export function progressPercent(progress: AuditProgress | null): number {
+function progressPercent(progress: AuditProgress | null): number {
   const site = progress?.site;
   const fraction = progress ? progress.done / Math.max(1, progress.total) : 0;
 
@@ -165,9 +165,9 @@ export function AuditPanel({ report, progress, running, error, selected, attache
         <button type="button" className="finding-group-title" aria-expanded={showResolved} onClick={() => setShowResolved((open) => !open)}><Check size={14} aria-hidden="true" />Resolved since last run<span>{report.resolved.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
         {showResolved && <ul>{report.resolved.map((finding) => <li key={finding.id} data-finding-id={finding.id} onPointerEnter={() => onHover(finding)} onPointerLeave={() => onHover(null)}><Check size={12} aria-hidden="true" /><span>{finding.title}</span></li>)}</ul>}
       </section>}
-      {(report.unverified?.length ?? 0) > 0 && <section className="finding-group unverified-group">
-        <button type="button" className="finding-group-title" aria-expanded={showUnverified} onClick={() => setShowUnverified((open) => !open)}><RotateCcw size={14} aria-hidden="true" />Not re-checked this run<span>{report.unverified!.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
-        {showUnverified && <ul>{report.unverified!.map((finding) => <li key={finding.id}><span>{finding.title}</span></li>)}</ul>}
+      {report.unverified.length > 0 && <section className="finding-group unverified-group">
+        <button type="button" className="finding-group-title" aria-expanded={showUnverified} onClick={() => setShowUnverified((open) => !open)}><RotateCcw size={14} aria-hidden="true" />Not re-checked this run<span>{report.unverified.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
+        {showUnverified && <ul>{report.unverified.map((finding) => <li key={finding.id}><span>{finding.title}</span></li>)}</ul>}
       </section>}
       {GROUPS.map((group) => {
         const items = visible.filter((finding) => finding.classification === group.id);
@@ -182,7 +182,7 @@ export function AuditPanel({ report, progress, running, error, selected, attache
         <button type="button" className="finding-group-title" title="Keyboard, menu and tooltip checks that could not finish" aria-expanded={showInteractions} onClick={() => setShowInteractions((open) => !open)}><Keyboard size={14} aria-hidden="true" />Interaction checks<span>{skipped.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
         {showInteractions && <ul aria-label="Interaction notes">{skipped.map((note) => <li key={note}>{note}</li>)}</ul>}
       </section>}
-      {report.scrollers.length > 0 && <section className="finding-group scroller-group" aria-label="Allowed scrolling areas">
+      {report.scrollers.length > 0 && <section className="finding-group" aria-label="Allowed scrolling areas">
         <button type="button" className="finding-group-title" title="Kept scrolling on purpose" aria-expanded={showScrollers} onClick={() => setShowScrollers((open) => !open)}>Allowed scrolling areas<span>{report.scrollers.length}</span><ChevronDown className="finding-chevron" size={14} aria-hidden="true" /></button>
         {showScrollers && <ul>{report.scrollers.map((scroller) => <li key={scroller.key}><code>{scroller.element.selector}</code><span>{scroller.signals.join(", ")}</span></li>)}</ul>}
       </section>}

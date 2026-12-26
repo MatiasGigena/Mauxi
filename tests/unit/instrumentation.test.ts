@@ -1,25 +1,28 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { JournalStore } from "../../src/infrastructure/instrumentation/journal";
-import { applyIntegration, cleanupIntegration, createIntegrationPlan, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
+import { applyIntegration, cleanupIntegration, prepareIntegrationPlan, transactionIdFor } from "../../src/infrastructure/instrumentation/plan";
 
 const execFileAsync = promisify(execFile);
+const directories: string[] = [];
 
-const config = `import { defineConfig } from "vite";\nexport default defineConfig(({ command }) => ({\n  plugins: [\n    // Mauxi development integration is inserted here.\n  ],\n}));\n`;
+afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
+
+const config = `import { defineConfig } from "vite";\nexport default defineConfig(({ command }) => ({\n  plugins: [\n  ],\n}));\n`;
 
 async function setup() {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-instrumentation-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-instrumentation-")); directories.push(directory);
   const root = path.join(directory, "project");
   const journalDirectory = path.join(directory, "journals");
-  await import("node:fs/promises").then(({ mkdir }) => mkdir(root));
+  await mkdir(root);
   await writeFile(path.join(root, "vite.config.ts"), config);
   const bridgeEntry = path.join(directory, "bridge.ts");
   await writeFile(bridgeEntry, "globalThis.__proofBridge = true;\n");
-  const plan = createIntegrationPlan(root, "vite");
+  const plan = await prepareIntegrationPlan(root, "vite");
   const store = new JournalStore(journalDirectory);
 
   return { root, plan, store, bridgeEntry };
@@ -74,6 +77,16 @@ describe("owned instrumentation", () => {
     await expect(prepareIntegrationPlan(root, "vite")).resolves.toMatchObject({ configPath: path.join(root, "vite.config.ts") });
     await rm(path.join(root, "vite.config.ts"));
     await expect(prepareIntegrationPlan(root, "vite")).rejects.toThrow("vite.config.cjs");
+  });
+
+  it("keeps permission bits that the umask would strip from the patched config", async () => {
+    const { plan, store, bridgeEntry } = await setup();
+    const mode = async () => (await stat(plan.configPath)).mode & 0o777;
+    await chmod(plan.configPath, 0o666);
+    const applied = await applyIntegration(plan, store, bridgeEntry);
+    expect(await mode()).toBe(0o666);
+    expect((await cleanupIntegration(applied.transactionId, store)).state).toBe("clean");
+    expect(await mode()).toBe(0o666);
   });
 
   it("cleans a setup that failed before its config patch was written", async () => {

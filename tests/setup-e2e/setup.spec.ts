@@ -1,14 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { discovery, mockDesktop, selectScript } from "./fixtures";
-
-
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
+import { discovery, mockDesktop, selectScript, setupTest } from "./fixtures";
 
 const settle = async (page: Page) => {
   await page.waitForFunction(() => !document.querySelector(".project-setup")!.getAnimations({ subtree: true }).some(animation => animation.effect!.getTiming().iterations !== Infinity && animation.playState === "running"));
@@ -18,7 +9,6 @@ test("approved setup uses actual plans, commands, integration files and native I
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await mockDesktop(page);
-  await expect(page.locator(".proto-picker, input[type=file], dialog")).toHaveCount(0);
   await expect(page.locator(".guided-intro")).toContainText("rondo");
   await expect(page.locator(".guided-integration small")).toContainText("1 file edited and 3 added, undone when you close the project.");
   await expect(page.locator(".review-trigger .lucide-plug")).toHaveCount(1);
@@ -72,7 +62,7 @@ test("approved setup uses actual plans, commands, integration files and native I
   await expect(page.locator(".guided-intro")).toContainText("other-project");
   await expect(page.locator(".project-setup")).toHaveAttribute("data-view", "overview");
   await page.getByRole("button", { name: "Start project", exact: true }).click();
-  expect(await (await setupTest(page)).evaluate(state => state.confirms)).toEqual([{ discoveryId: "replacement", planId: "vite-dev", mode: "start", startPath: "/" }]);
+  expect(await (await setupTest(page)).evaluate(state => state.confirms)).toEqual([{ discoveryId: "replacement", planId: "vite-dev", startPath: "/" }]);
   await expect(page.locator(".project-setup")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WorkspaceManager } from "../../application/workspace-manager";
 import { isCanvasState } from "../../application/canvas-state";
+import { boundedString, captureSchema } from "../../application/preview-contract";
 import { THINKING_LEVELS } from "../../application/agent-contract";
 import { PiAgentHost, ProviderSetupCancelled } from "../agent/pi-agent-host";
 import { BrowserControl } from "../../application/browser-control";
@@ -27,15 +28,10 @@ import { isAxeHelpUrl } from "../../application/audit-axe";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const boundedString = (max: number) => Type.Refine(Type.String(), value => value.length <= max);
-const nullableString = Type.Union([Type.String(), Type.Null()]);
 const nullableInteger = Type.Union([Type.Integer(), Type.Null()]);
-const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
 const PreviewIdInput = Type.Union([Type.Literal("desktop"), Type.Literal("mobile")]);
 const WorkspaceIdInput = boundedString(128);
 const SourceLineInput = Type.Optional(nullableInteger);
-const ownershipInput = Type.Union([Type.Literal("application"), Type.Literal("library"), Type.Literal("unknown")]);
-const cssPixels = Type.Literal("preview-css-pixels");
 
 const SourceLocatorInput = Type.Object({
   tag: Type.Refine(Type.String(), tag => /^[a-z][\w:-]{0,63}$/i.test(tag)),
@@ -57,7 +53,7 @@ const CaptureRequestInput = Type.Object({
 
 const BrowserOwnerInput = Type.Object({ workspaceId: Type.String(), owner: Type.Union([Type.Literal("agent"), Type.Literal("human"), Type.Literal("picker")]) });
 const ProjectPathInput = boundedString(4_096);
-const ConfirmProjectInput = Type.Object({ discoveryId: boundedString(128), planId: boundedString(128), mode: Type.Union([Type.Literal("start"), Type.Literal("attach")]), startPath: Type.Optional(Type.String()) });
+const ConfirmProjectInput = Type.Object({ discoveryId: boundedString(128), planId: boundedString(128), startPath: Type.Optional(Type.String()) });
 const SaveCanvasInput = Type.Object({ workspaceId: WorkspaceIdInput, canvas: Type.Unknown() });
 const BridgeReadyInput = Type.Object({ workspaceId: WorkspaceIdInput, previewId: PreviewIdInput, generation: boundedString(128), url: boundedString(4_096) });
 const AgentLoginInput = Type.Object({ workspaceId: WorkspaceIdInput, providerId: boundedString(200), type: Type.Union([Type.Literal("api_key"), Type.Literal("oauth")]) });
@@ -75,50 +71,7 @@ const PROOF_ROOTS = { vite: "vite", next: "next", "next-turbopack": "next" } as 
 const CaptureReleaseInput = Type.Array(Type.Refine(Type.String(), file => file.length > 0 && file.length <= 4_096), { maxItems: 8 });
 
 const SelectionInput = Type.Object({
-  capture: Type.Object({
-    selectionId: Type.String(),
-    workspaceId: Type.String(),
-    previewId: PreviewIdInput,
-    documentGeneration: Type.String(),
-    capturedAt: Type.String(),
-    url: Type.String(),
-    viewport: Type.Object({ width: Type.Number(), height: Type.Number(), deviceScaleFactor: Type.Number() }),
-    coordinates: Type.Object({ clientX: Type.Number(), clientY: Type.Number(), space: cssPixels }),
-    element: Type.Object({ tag: Type.String(), label: Type.String(), role: nullableString, text: Type.String(), html: Type.String() }),
-    bounds: Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number() }),
-    source: Type.Object({
-      filePath: Type.String(),
-      lineNumber: nullableNumber,
-      columnNumber: nullableNumber,
-      componentName: nullableString,
-      method: Type.Union([Type.Literal("react-grab"), Type.Literal("jsx-attribute"), Type.Literal("unresolved")]),
-      fileFingerprint: nullableString,
-      role: Type.Union([Type.Literal("jsx-element"), Type.Literal("component-owner"), Type.Literal("caller"), Type.Literal("unknown")]),
-      ownership: ownershipInput,
-      verification: Type.Union([Type.Literal("unverified"), Type.Literal("verified"), Type.Literal("missing-or-ambiguous"), Type.Literal("library")]),
-    }),
-    componentOwners: Type.Array(Type.Object({
-      componentName: Type.String(),
-      filePath: nullableString,
-      lineNumber: nullableNumber,
-      columnNumber: nullableNumber,
-      role: Type.Union([Type.Literal("component-owner"), Type.Literal("caller")]),
-      ownership: ownershipInput,
-    })),
-    domAncestry: Type.Array(Type.Object({ tag: Type.String(), label: Type.String(), selector: nullableString, testId: nullableString, selected: Type.Boolean() })),
-    support: Type.Object({ status: Type.Union([Type.Literal("supported"), Type.Literal("unsupported")]), reason: nullableString }),
-    fingerprint: Type.Object({ selector: nullableString, tag: Type.String(), testId: nullableString, text: Type.String(), sourceKey: nullableString, instanceKey: Type.String() }),
-    computedStyles: Type.Record(Type.String(), Type.String()),
-    screenshot: Type.Object({
-      status: Type.Union([Type.Literal("pending"), Type.Literal("captured"), Type.Literal("unavailable")]),
-      crop: Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number(), space: cssPixels }),
-      path: Type.Optional(Type.String()),
-      width: Type.Optional(Type.Number()),
-      height: Type.Optional(Type.Number()),
-      capturedAt: Type.Optional(Type.String()),
-      reason: Type.Optional(Type.String()),
-    }),
-  }),
+  capture: Type.Object({ ...captureSchema.properties, workspaceId: Type.String(), previewId: PreviewIdInput }),
   status: Type.Union([Type.Literal("current"), Type.Literal("stale")]),
   interaction: Type.Optional(Type.Union([Type.Literal("pointer"), Type.Literal("keyboard")])),
   staleReason: Type.Optional(Type.String()),
@@ -128,7 +81,7 @@ const SelectionInput = Type.Object({
 const AgentSendInput = Type.Object({
   workspaceId: WorkspaceIdInput,
   text: boundedString(100_000),
-  behavior: Type.Union([Type.Literal("prompt"), Type.Literal("steer"), Type.Literal("followUp")]),
+  behavior: Type.Union([Type.Literal("prompt"), Type.Literal("followUp")]),
   selections: Type.Array(SelectionInput, { maxItems: 8 }),
   findings: Type.Optional(FindingContextListSchema),
 });
@@ -179,8 +132,12 @@ const auditScanner = new AuditScanner({
 
     return mainWindow.webContents.session;
   },
-  onProgress: progress => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:audit-progress", siteStep ? { ...progress, site: siteStep } : progress); },
+  onProgress: progress => { sendToRenderer("mauxi:audit-progress", siteStep ? { ...progress, site: siteStep } : progress); },
 });
+
+function sendToRenderer<T>(channel: string, payload: T): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
 
 /** Host-verified source candidates for findings whose element carries a unique literal JSX test ID. */
 async function verifyFindingSources(report: AuditReport, root: string): Promise<void> {
@@ -218,7 +175,8 @@ async function runAudit(target: AuditTarget, batch = false, signal?: AbortSignal
   const key = `${target.workspaceId}:${target.route}`;
   const epoch = auditEpoch;
 
-  if (!batch) sendAuditState(true);
+  // Single-route runs announce their start and end to the panel whoever started them (user or agent); site batches report through site events.
+  if (!batch) sendToRenderer("mauxi:audit-state", true);
 
   try {
     const report = await auditScanner.run({ url: url.href, route: target.route, origin: target.origin, previous: auditReports.get(key) ?? null, snapshotScale: batch ? 0.5 : 1 }, signal);
@@ -234,21 +192,12 @@ async function runAudit(target: AuditTarget, batch = false, signal?: AbortSignal
     const site = siteReports.get(target.workspaceId);
     const index = site?.pages.findIndex((page) => page.route === target.route) ?? -1;
 
-    if (site && index >= 0) { site.pages[index] = sitePage(report); sendSite(site); }
+    if (site && index >= 0) { site.pages[index] = sitePage(report); sendToRenderer("mauxi:audit-site", site); }
 
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:audit-report", report);
+    sendToRenderer("mauxi:audit-report", report);
 
     return report;
-  } finally { if (!batch && epoch === auditEpoch) sendAuditState(false); }
-}
-
-/** Single-route runs announce their start and end to the panel whoever started them (user or agent); site batches report through site events. */
-function sendAuditState(running: boolean): void {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:audit-state", running);
-}
-
-function sendSite(report: AuditSiteReport): void {
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:audit-site", report);
+  } finally { if (!batch && epoch === auditEpoch) sendToRenderer("mauxi:audit-state", false); }
 }
 
 /** Routes for a site audit, normalized with the discovery link policy; unsafe or external routes are refused. */
@@ -273,10 +222,9 @@ async function runSiteAudit(base: AuditBase, requested: string[], signal?: Abort
   signal?.throwIfAborted();
   const run = { cancelled: false };
   const epoch = auditEpoch;
-  const send = () => { if (epoch === auditEpoch) sendSite(report); };
+  const send = () => { if (epoch === auditEpoch) sendToRenderer("mauxi:audit-site", report); };
   const stop = () => { run.cancelled = true; };
-  const started = Date.now();
-  const report: AuditSiteReport = { id: crypto.randomUUID(), startedAt: new Date(started).toISOString(), durationMs: 0, state: "running", pages: routes.map((route) => ({ route, status: "pending", summary: null, bugRanges: [], resolved: 0, durationMs: 0 })) };
+  const report: AuditSiteReport = { state: "running", pages: routes.map((route) => ({ route, status: "pending", summary: null, bugRanges: [], resolved: 0 })) };
   siteRun = run;
   signal?.addEventListener("abort", stop, { once: true });
   siteReports.set(base.workspaceId, report);
@@ -286,20 +234,18 @@ async function runSiteAudit(base: AuditBase, requested: string[], signal?: Abort
     for (const [index, route] of routes.entries()) {
       if (run.cancelled) { report.pages[index].status = "skipped"; continue; }
 
-      siteStep = { index, total: routes.length, route };
+      siteStep = { index, total: routes.length };
       report.pages[index].status = "running";
       send();
 
       try { report.pages[index] = sitePage(await runAudit({ ...base, route }, true, signal)); }
       catch (error) { report.pages[index] = { ...report.pages[index], status: run.cancelled ? "skipped" : "failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 600) }; }
 
-      report.durationMs = Date.now() - started;
       send();
     }
   } finally {
     siteRun = null; siteStep = null; signal?.removeEventListener("abort", stop);
     report.state = run.cancelled ? "cancelled" : "done";
-    report.durationMs = Date.now() - started;
     send();
   }
 
@@ -338,7 +284,18 @@ function cancelAudits(reason?: Error): void {
   auditScanner.cancel(reason);
 }
 
-function resetAudits(): void { auditEpoch++; cancelAudits(new AuditClosed("Workspace closed")); auditReports.clear(); siteReports.clear(); auditTarget = null; }
+function resetAudits(): void {
+  auditEpoch++;
+  cancelAudits(new AuditClosed("Workspace closed"));
+  // The cancelled runs may no longer publish their own end, and this window stays open when cleanup fails.
+  sendToRenderer("mauxi:audit-state", false);
+
+  for (const report of siteReports.values()) if (report.state === "running") {
+    sendToRenderer("mauxi:audit-site", { ...report, state: "cancelled", pages: report.pages.map((page) => page.status === "running" || page.status === "pending" ? { ...page, status: "skipped" } : page) });
+  }
+
+  auditReports.clear(); siteReports.clear(); auditTarget = null;
+}
 
 function cleanupCaptureCache(): void {
   try { captures.cleanup(); }
@@ -365,7 +322,7 @@ function activeBrowser(): BrowserControl {
   visibleBrowser = new ElectronVisibleBrowser(mainWindow, active.workspaceId, active.origin, active.appRoot, reason => control?.revoke(reason));
   control = new BrowserControl(active.workspaceId, visibleBrowser, async (request, signal, target) => (await activeAgent()).approveBrowserAction(request, signal, target));
   browserControl = control;
-  browserControl.subscribe(state => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:browser-state", state); });
+  browserControl.subscribe(state => { sendToRenderer("mauxi:browser-state", state); });
 
   return browserControl;
 }
@@ -386,10 +343,6 @@ function assertTrustedSender(event: Electron.IpcMainInvokeEvent): void {
   if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
     throw new Error("Untrusted IPC sender");
   }
-}
-
-function sourceLocator(locator: Static<typeof SourceLocatorInput> | undefined): { tag: string; testIds: string[] } | undefined {
-  return locator && { tag: locator.tag, testIds: locator.testIds };
 }
 
 function assertCaptureBounds(input: Static<typeof CaptureRequestInput>, bounds: Rectangle): void {
@@ -458,24 +411,20 @@ async function activeAgent(): Promise<PiAgentHost> {
       // The tool's signal cancels the run or batch this call started, never a user-started audit.
       run: async (requested, signal) => {
         signal?.throwIfAborted();
-        const current = manager.snapshot().active;
-
-        if (!current || current.workspaceId !== active.workspaceId) throw new Error("Stale agent workspace");
+        const base = auditBase({ workspaceId: active.workspaceId });
         const route = requested ?? (auditTarget?.workspaceId === active.workspaceId ? auditTarget.route : "/");
         // The audit window shares the workspace session: unlike the user, the agent gets the batch policy for its one route too.
-        siteRoutes([route], current.origin);
+        siteRoutes([route], base.origin);
         await afterRunningAudit(signal);
 
-        return runAudit({ workspaceId: active.workspaceId, origin: current.origin, root: current.appRoot, route }, false, signal);
+        return runAudit({ ...base, route }, false, signal);
       },
       site: async (routes, signal) => {
         signal?.throwIfAborted();
-        const current = manager.snapshot().active;
-
-        if (!current || current.workspaceId !== active.workspaceId) throw new Error("Stale agent workspace");
+        const base = auditBase({ workspaceId: active.workspaceId });
         await afterRunningAudit(signal);
 
-        return runSiteAudit({ workspaceId: active.workspaceId, origin: current.origin, root: current.appRoot }, routes, signal);
+        return runSiteAudit(base, routes, signal);
       },
     });
 
@@ -485,7 +434,7 @@ async function activeAgent(): Promise<PiAgentHost> {
         try { approvedAuthUrls.add(new URL(link.url).toString()); } catch {}
       }
 
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:agent-event", agentEvent);
+      sendToRenderer("mauxi:agent-event", agentEvent);
     });
 
     try { await created.initialize(); }
@@ -590,7 +539,7 @@ async function createWindow(partition?: string, workspaceRoot: string | null = n
 
   const previewOriginAllowed = (target: string): boolean => {
     const approved = manager.snapshot().active?.origin;
-    const origins = approved ? [new URL(approved).origin] : process.env.MAUXI_PROOF === "1" ? ["http://127.0.0.1:45173", "http://127.0.0.1:45000", "http://127.0.0.1:45001"] : [];
+    const origins = approved ? [new URL(approved).origin] : process.env.MAUXI_PROOF === "1" ? Object.values<string>(PROOF_ORIGINS) : [];
 
     try { return origins.includes(new URL(target).origin); } catch { return false; }
   };
@@ -639,7 +588,7 @@ function registerIpc(): void {
     if (!Value.Check(BrowserOwnerInput, input)) throw new Error("Invalid handoff");
 
     if (input.owner === "human" && (!mainWindow || manager.snapshot().active?.workspaceId !== input.workspaceId)) {
-      return { workspaceId: input.workspaceId, owner: "human", generation: 0, revision: 0, releasing: false, activity: "", remaining: 0, evidence: [] } satisfies BrowserState;
+      return { workspaceId: input.workspaceId, owner: "human", generation: 0, revision: 0, releasing: false, activity: "", remaining: 0 } satisfies BrowserState;
     }
 
     const browser = activeBrowser();
@@ -746,7 +695,7 @@ function registerIpc(): void {
 
     if (!Value.Check(SourceRequestInput, input) || input.workspaceId !== active.workspaceId) throw new Error("Invalid source request");
 
-    return resolveWorkspaceSource(active.appRoot, input.hint, input.lineNumber, input.columnNumber, sourceLocator(input.locator));
+    return resolveWorkspaceSource(active.appRoot, input.hint, input.lineNumber, input.columnNumber, input.locator);
   });
 
   ipcMain.handle("mauxi:resolve-fixture-source", async (event, input) => {
@@ -756,7 +705,7 @@ function registerIpc(): void {
 
     if (!Value.Check(FixtureSourceRequestInput, input)) throw new Error("Invalid fixture source request");
 
-    return resolveWorkspaceSource(path.resolve(process.cwd(), "fixtures", input.fixture), input.hint, input.lineNumber, input.columnNumber, sourceLocator(input.locator));
+    return resolveWorkspaceSource(path.resolve(process.cwd(), "fixtures", input.fixture), input.hint, input.lineNumber, input.columnNumber, input.locator);
   });
 
   ipcMain.handle("mauxi:audit-run", async (event, input) => {
@@ -775,7 +724,7 @@ function registerIpc(): void {
 
     if (siteRun) throw new Error("An audit is already running.");
 
-    return unlessClosed(() => auditScanner.discover({ url: new URL(input.route, base.origin).href, route: input.route, origin: base.origin, depth: 2 }));
+    return unlessClosed(() => auditScanner.discover({ url: new URL(input.route, base.origin).href, origin: base.origin, depth: 2 }));
   });
 
   ipcMain.handle("mauxi:audit-site", async (event, input) => {
@@ -848,11 +797,7 @@ function registerIpc(): void {
 
     if (!Value.Check(AgentSendInput, input)) throw new Error("Invalid agent request");
 
-    let selectionSize = 0;
-
-    try { selectionSize = JSON.stringify(input.selections).length; } catch { throw new Error("Invalid selections"); }
-
-    if (selectionSize > 256_000) throw new Error("Attached context is too large");
+    if (JSON.stringify(input.selections).length > 256_000) throw new Error("Attached context is too large");
     const imagePaths = selectionCapturePaths(input.selections);
     const release = captures.protectInputs(imagePaths);
 
@@ -921,10 +866,8 @@ function registerIpc(): void {
     assertTrustedSender(event);
 
     if (manager.snapshot().active?.workspaceId !== active?.workspaceId) throw new Error("Workspace changed during capture");
-    const outputPath = captures.write(input.previewId, image.toPNG(), input.selectionId);
-    const size = image.getSize();
 
-    return { path: outputPath, width: size.width, height: size.height };
+    return { path: captures.write(input.previewId, image.toPNG(), input.selectionId) };
   });
 }
 
@@ -949,7 +892,7 @@ app.whenReady().then(async () => {
 
     if (eventRoot !== currentWorkspaceRoot) return;
 
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("mauxi:workspace-event", state);
+    sendToRenderer("mauxi:workspace-event", state);
   });
   await createWindow();
 });

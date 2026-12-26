@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AgentDialogResponse, AgentEvent, AgentSnapshot } from "../../src/application/agent-contract";
-import { mockDesktop } from "./fixtures";
-
+import { mockDesktop, setupTest } from "./fixtures";
 
 type ComposerMotion = { key: string; frames: Keyframe[] | PropertyIndexedKeyframes | null; options?: number | KeyframeAnimationOptions };
 
@@ -20,14 +19,6 @@ declare global {
   interface Window { providerLoginTest?: ProviderLoginTest }
 }
 
-function setupTest(page: Page) {
-  return page.evaluateHandle(() => {
-    if (!window.setupTest) throw new Error("mockDesktop did not install setupTest");
-
-    return window.setupTest;
-  });
-}
-
 async function openProviders(page: Page) {
   await mockDesktop(page);
   await page.getByRole("button", { name: "Start project", exact: true }).click();
@@ -39,7 +30,7 @@ async function openProviders(page: Page) {
     const snapshot: AgentSnapshot = {
       ready: true, workspaceId: "test-workspace",
       providers: Array.from({ length: 20 }, (_, i) => ({ id: `provider-${i}`, name: `Provider ${i}`, authenticated: false, authMethods: [{ type: "api_key", label: `Provider ${i} API key` }] })),
-      models: [], messages: [], thinkingLevel: "off", runState: "idle", queued: { steering: 0, followUp: 0 }, status: "Ready",
+      models: [], messages: [], thinkingLevel: "off", runState: "idle", status: "Ready",
     };
 
     state.emit({ type: "snapshot", snapshot });
@@ -84,14 +75,16 @@ test("provider choice subtitles are hidden regardless of SDK wording", async ({ 
   const { settings, provider } = await openProviders(page);
 
   for (const [title, message] of [
-    ["Amazon Bedrock", "Select Amazon Bedrock authentication method:"],
-    ["Radius", "Sign in to Radius:"],
-    ["Another provider", "Choose how you want to authenticate"],
+    ["Provider 0", "Select Amazon Bedrock authentication method:"],
+    ["Provider 1", "Sign in to Radius:"],
+    ["Provider 2", "Choose how you want to authenticate"],
   ]) {
     await provider.click();
     await expect(page.getByText("Enter your API key", { exact: true })).toBeVisible();
     await page.evaluate(({ title, message }) => {
-      window.providerLoginTest!.emit({ type: "dialog", dialog: {
+      const { emit } = window.providerLoginTest!;
+      emit({ type: "dialog-dismissed", id: "login-key" });
+      emit({ type: "dialog", dialog: {
         id: "auth-method", kind: "select", title, message, options: [
           { id: "token", label: "Bearer token" }, { id: "profile", label: "AWS profile" }, { id: "chain", label: "Existing AWS credential chain" },
         ],
@@ -159,7 +152,8 @@ for (const mode of ["pointer", "keyboard", "reduced"] as const) {
     await expect(cancel).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await page.screenshot({ path: testInfo.outputPath("provider-login.png") });
 
-    if (mode === "keyboard") await input.press("Escape");
+    if (mode === "reduced") { await page.mouse.down(); await expect(cancel).toHaveCSS("transform", "none"); await page.mouse.up(); }
+    else if (mode === "keyboard") await input.press("Escape");
     else await cancel.click();
     await expect(page.locator(".agent-dialog-inline")).toHaveCount(0);
     await expect(settings).toBeVisible();
@@ -217,6 +211,7 @@ test("OAuth progress uses the replacement view on a narrow screen and survives a
     const state = window.providerLoginTest!;
     window.mauxi!.openAuthUrl = async url => { state.openedUrl = url; };
 
+    state.emit({ type: "dialog-dismissed", id: "login-key" });
     state.emit({ type: "dialog", dialog: {
       id: "browser-sign-in", kind: "progress", title: "Sign in with your browser", message: "Complete sign-in, then return here.", cancellable: true,
       links: [{ url: "https://example.com/login", label: "Open sign-in page" }],
@@ -260,4 +255,62 @@ test("OAuth progress uses the replacement view on a narrow screen and survives a
   await expect(page.locator(".agent-dialog-inline")).toHaveCount(0);
   await expect(settings).toBeVisible();
   await expect(provider).toBeFocused();
+});
+
+test("a login whose button is gone does not hide the agent's next question", async ({ page }) => {
+  await openProviders(page);
+  await page.evaluate(() => { window.mauxi!.agentLogin = () => new Promise(resolve => { window.providerLoginTest!.finishLogin = resolve; }); });
+  await page.getByRole("button", { name: "Provider 0 API key", exact: true }).click();
+  await page.getByRole("button", { name: "Close models and providers" }).click();
+  await expect(page.locator(".provider-list")).toHaveCount(0);
+  await page.evaluate(() => {
+    const state = window.providerLoginTest!;
+    state.finishLogin!();
+    state.emit({ type: "dialog", dialog: { id: "question", kind: "select", title: "Mauxi needs your input", message: "Which database?", options: [{ id: "a", label: "Postgres" }] } });
+  });
+  await expect(page.getByRole("dialog", { name: "Mauxi needs your input" }).getByText("Which database?", { exact: true })).toBeVisible();
+});
+
+test("overlapping requests are each answered, and a covered one keeps what was typed", async ({ page }) => {
+  const { provider } = await openProviders(page);
+  await provider.click();
+  const key = page.getByLabel("Enter your API key");
+  await key.fill("not-a-real-key");
+  await page.evaluate(() => {
+    const { emit } = window.providerLoginTest!;
+
+    for (const id of ["first", "second"]) emit({ type: "dialog", dialog: { id, kind: "approval", title: `Approve ${id}`, message: "Run it", operation: id, cwd: "/projects/rondo", warnings: [] } });
+    emit({ type: "dialog", dialog: { id: "question", kind: "text", title: "Mauxi needs your input", message: "Which database?" } });
+  });
+  await expect(page.locator(".permission-dialog")).toHaveCount(1);
+  await expect(page.locator(".permission-dialog pre")).toHaveText("first");
+  await page.getByRole("button", { name: "Approve once" }).click();
+  await expect(page.locator(".permission-dialog pre")).toHaveText("second");
+  await expect(key).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".permission-dialog")).toHaveCount(0);
+  await expect(key).toBeFocused();
+  await expect(key).toHaveValue("not-a-real-key");
+  await key.press("Enter");
+  const question = page.getByLabel("Which database?");
+  await expect(question).toBeFocused();
+  await question.fill("Postgres");
+  await question.press("Enter");
+  await expect(page.locator(".agent-dialog")).toHaveCount(0);
+  expect(await page.evaluate(() => window.providerLoginTest!.responses.map(({ dialogId, value, cancelled }) => ({ dialogId, value, cancelled })))).toEqual([
+    { dialogId: "first", value: "approve", cancelled: false }, { dialogId: "second", value: undefined, cancelled: true },
+    { dialogId: "login-key", value: "not-a-real-key", cancelled: false }, { dialogId: "question", value: "Postgres", cancelled: false },
+  ]);
+});
+
+test("a login prompt goes ahead of the notice the login keeps open", async ({ page }) => {
+  await openProviders(page);
+  await page.evaluate(() => {
+    const { emit } = window.providerLoginTest!;
+    emit({ type: "dialog", dialog: { id: "notice", kind: "info", title: "Provider 0", message: "Complete sign-in in your browser", cancellable: true } });
+    emit({ type: "dialog", dialog: { id: "code", kind: "manual_code", title: "Provider 0", message: "Paste the code" } });
+  });
+  await expect(page.getByLabel("Paste the code")).toBeFocused();
+  await page.evaluate(() => { window.providerLoginTest!.emit({ type: "dialog-dismissed", id: "code" }); });
+  await expect(page.getByRole("dialog", { name: "Provider 0" }).getByText("Complete sign-in in your browser")).toBeVisible();
 });

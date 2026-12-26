@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { BRIDGE_PROTOCOL, isBridgeMessage, type PreviewId, type SelectionCapture, type ShellToBridgeMessage } from "../application/preview-contract";
-import { defaultCanvas, dragBoard, fitCamera, FIT_GAP, FIT_MIN_ZOOM, HEADER_HEIGHT, LIVE_FRAME, LABELS, MAX_ZOOM, OVERVIEW_MIN_ZOOM, PREVIEW_IDS, unfocus, zoomAt, zoomFloor, type Artboard, type Camera, type CanvasState } from "../application/canvas-state";
+import { defaultCanvas, dragBoard, fitCamera, FIT_GAP, FIT_MIN_ZOOM, HEADER_HEIGHT, IGNORED_FINDING_LIMIT, LIVE_FRAME, LABELS, MAX_ZOOM, OVERVIEW_MIN_ZOOM, PREVIEW_IDS, unfocus, zoomAt, zoomFloor, type Artboard, type Camera, type CanvasState } from "../application/canvas-state";
 import { projectRoute, RouteLink, supportedRoute, type RouteCommand } from "../application/route-link";
 import { markSelectionsAfterDocumentChange, markSelectionsAfterRouteChange, selectionCapturePaths, selectionMarkerIds, type StoredSelection } from "../application/selection-state";
 import { selectionCropToShell } from "../application/selection-geometry";
@@ -21,8 +21,6 @@ import { SnapshotOffer } from "./SnapshotOffer";
 import { CAPTION, seenOn } from "../application/audit-layout";
 import { SitePageBar, SiteSetup, SiteSummary, useSiteAudit } from "./AuditSite";
 import { findingContext, type AuditFinding, type AuditFindingContext, type AuditProgress, type AuditReport, type AuditSnapshot } from "../application/audit-contract";
-import { Type } from "typebox";
-import { Check } from "typebox/schema";
 import logo from "./assets/logo-mauxi.png";
 import { errorText } from "./error-text";
 
@@ -47,27 +45,28 @@ function releaseDraftCaptures(files: string[]): void {
 /** Vertical space the peek bar takes under the top bar, kept clear so it never covers the tile it names. */
 const PEEK_BAR_SPACE = 52;
 
-/** The least px every automatic fit keeps between the boards and the top bar above and the chat below, past phone widths (24 on them). */
-const GAP = FIT_GAP;
-const FRAME = LIVE_FRAME;
-
 /** The snapshots offer's height (.snapshot-offer in audit.css): the fit keeps its slot between the top bar and the previews. */
 const OFFER_SLOT = 50;
 
 /** A live preview as fits see it: with its frame's left side and chin. */
-const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?? 0) + FRAME, lead: FRAME });
+const framed = (board: Artboard): Artboard => ({ ...board, inset: (board.inset ?? 0) + LIVE_FRAME, lead: LIVE_FRAME });
+
+/** Whether the window has room for the audit panel beside the canvas; when it has not, the panel opens only on request. */
+const panelFits = () => matchMedia("(min-width: 1100px)").matches;
 
 const sameCamera = (a: Camera, b: Camera | null) => !!b && a.x === b.x && a.y === b.y && a.zoom === b.zoom;
 
-const IgnoredIds = Type.Array(Type.String({ maxLength: 256 }), { maxItems: 500 });
+/** Asks the host which source position a selected element was written at. */
+function resolveSelectionSource(host: NonNullable<Window["mauxi"]>, capture: SelectionCapture, active: ActiveWorkspace | undefined, fixture: Fixture) {
+  const input = {
+    hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
+    locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
+  };
 
-function readIgnored(key: string): Set<string> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-
-    return new Set(Check(IgnoredIds, value) ? value : []);
-  } catch { return new Set(); }
+  return active ? host.resolveSource({ workspaceId: active.workspaceId, ...input }) : host.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
 }
+
+const withoutSource = (item: StoredSelection): StoredSelection => ({ ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" } } });
 
 const emptyRuntimes = (): Record<PreviewId, Runtime> => ({ desktop: { generation: "", ready: false, route: "", safe: false }, mobile: { generation: "", ready: false, route: "", safe: false } });
 
@@ -129,18 +128,17 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** A tile brought into view for a closer look: the camera to return to and whether the peek opened the tile. */
   const [peek, setPeek] = useState<{ profileId: string; label: string; camera: Camera; opened: boolean } | null>(null);
-  /** The width last chosen on the width scope, and the live boards the sheet keeps its layout from while a drag lasts. */
-  const [scrub, setScrub] = useState<{ width: number; frozen: Artboard[] | null } | null>(null);
+  /** The preview the width scope last resized, and the live boards the sheet keeps its layout from while a drag lasts. */
+  const [scrub, setScrub] = useState<{ id: PreviewId; frozen: Artboard[] | null } | null>(null);
   /** A "Show at" highlight waiting for its preview to load a newer document than `stale` and settle at the finding's width. */
   const [showing, setShowing] = useState<{ id: PreviewId; route: string; stale: string | null; deadline: number; selector: string | null; label: string } | null>(null);
   const [attachedFindings, setAttachedFindings] = useState<AuditFindingContext[]>([]);
-  const ignoredKey = `mauxi:audit-ignored:${active?.workspaceId ?? `proof:${fixture}`}`;
-  const [ignoredFindings, setIgnoredFindings] = useState(() => readIgnored(ignoredKey));
-  const site = useSiteAudit(active ? { workspaceId: active.workspaceId } : { fixture }, { onOpen: showReport, onActivity: () => setPanelOpen(true) });
+  const site = useSiteAudit(active ? { workspaceId: active.workspaceId } : { fixture }, { onOpen: showReport, onActivity: () => { if (panelFits()) setPanelOpen(true); } });
   const { reportArrived } = site;
   const session = useMemo(() => crypto.randomUUID(), [active?.workspaceId, fixture]);
   const [layout, setLayout] = useState<CanvasState>(() => active?.canvas ?? defaultCanvas());
   const layoutRef = useRef(layout); layoutRef.current = layout;
+  const ignoredFindings = useMemo(() => new Set(layout.ignoredFindings), [layout.ignoredFindings]);
   const [selecting, setSelecting] = useState<PreviewId | null>(null);
   const [activePreview, setActivePreview] = useState<PreviewId>("desktop");
   const [tools, setTools] = useState<PreviewId | null>(null);
@@ -150,6 +148,12 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const runtimeRef = useRef(runtimes);
   const [selections, setSelections] = useState<StoredSelection[]>([]);
   const selectionsRef = useRef(selections); selectionsRef.current = selections;
+
+  /** Updates one selection from its latest state, so results that arrive together do not overwrite each other. */
+  const patchSelection = useCallback((id: string, patch: (item: StoredSelection) => StoredSelection) => {
+    setSelections((items) => items.map((item) => item.capture.selectionId === id ? patch(item) : item));
+  }, []);
+
   const previousCapturePaths = useRef<string[]>([]);
   const mounted = useRef(true);
   useLayoutEffect(() => {
@@ -225,7 +229,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
 
     return () => { window.removeEventListener("blur", previewFocus); cancelAnimationFrame(frame); };
   }, [minimizeChat]);
-  const baseUrl = active ? new URL(active.startPath ?? "/", active.origin).href : new URL(proofPath, URLS[fixture]).href;
+  const baseUrl = active ? new URL(active.startPath, active.origin).href : new URL(proofPath, URLS[fixture]).href;
   const origin = new URL(baseUrl).origin;
   const routes = useMemo(() => new RouteLink(origin), [origin, session]);
   const urls = useMemo(() => ({ desktop: previewUrl(baseUrl, "desktop", session), mobile: previewUrl(baseUrl, "mobile", session) }), [baseUrl, session]);
@@ -382,10 +386,6 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
             verification: libraryPath ? "library" : message.capture.source.filePath ? "unverified" : "missing-or-ambiguous",
             role: "unknown",
           },
-          componentOwners: message.capture.componentOwners.map((owner) => ({
-            ...owner,
-            ownership: owner.filePath && /(^|[\\/])(?:node_modules|next[\\/]dist|react-dom)([\\/]|$)/i.test(owner.filePath) ? "library" : "unknown",
-          })),
           screenshot: { status: "pending", crop: message.capture.screenshot.crop },
         };
 
@@ -393,16 +393,8 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         setSelections((items) => [{ capture, status: "current" as const, interaction: message.interaction }, ...items].slice(0, 8));
 
         if (capture.source.filePath && capture.source.ownership !== "library" && window.mauxi) {
-          const input = {
-            hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
-            locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
-          };
-
-          const resolution = active ? window.mauxi.resolveSource({ workspaceId: active.workspaceId, ...input }) : window.mauxi.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
-          void resolution.then((resolved) => {
-            setSelections((items) => items.map((item) => {
-              if (item.capture.selectionId !== capture.selectionId) return item;
-
+          void resolveSelectionSource(window.mauxi, capture, active, fixture).then((resolved) => {
+            patchSelection(capture.selectionId, (item) => {
               const source = resolved
                 ? { ...item.capture.source, ...resolved, ownership: "application" as const, verification: "verified" as const, role: "jsx-element" as const }
                 : { ...item.capture.source, fileFingerprint: null, verification: "missing-or-ambiguous" as const };
@@ -410,17 +402,13 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
               const fingerprint = resolved ? { ...item.capture.fingerprint, sourceKey: `${resolved.filePath}:${source.lineNumber ?? "?"}:${source.columnNumber ?? "?"}` } : item.capture.fingerprint;
 
               return { ...item, capture: { ...item.capture, source, fingerprint } };
-            }));
+            });
           }).catch((error) => {
-            setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-              ? { ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" as const } } }
-              : item));
+            patchSelection(capture.selectionId, withoutSource);
             setNotice(`Source unavailable: ${errorText(error)}`);
           });
         } else if (capture.source.verification === "unverified") {
-          setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-            ? { ...item, capture: { ...item.capture, source: { ...item.capture.source, verification: "missing-or-ambiguous" as const } } }
-            : item));
+          patchSelection(capture.selectionId, withoutSource);
         }
 
         void captureSelectionScreenshot(capture);
@@ -435,7 +423,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     window.addEventListener("message", onMessage);
 
     return () => window.removeEventListener("message", onMessage);
-  }, [active, fixture, origin, session, routes, navigate, applyWheel]);
+  }, [active, fixture, origin, session, routes, navigate, applyWheel, patchSelection]);
 
   useEffect(() => { for (const id of PREVIEW_IDS) send(id, { kind: "selection-mode", enabled: selecting === id && !navigationHeld }); }, [selecting, navigationHeld, runtimes, send]);
   useEffect(() => {
@@ -570,9 +558,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   }
 
   async function captureSelectionScreenshot(capture: SelectionCapture) {
-    const finish = (screenshot: SelectionCapture["screenshot"]) => setSelections((items) => items.map((item) => item.capture.selectionId === capture.selectionId
-      ? { ...item, capture: { ...item.capture, screenshot } }
-      : item));
+    const finish = (screenshot: SelectionCapture["screenshot"]) => patchSelection(capture.selectionId, (item) => ({ ...item, capture: { ...item.capture, screenshot } }));
 
     const frame = frames.current[capture.previewId];
     const area = canvas.current;
@@ -605,45 +591,35 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         }
 
         previousCapturePaths.current = [...new Set([...previousCapturePaths.current, result.path])];
-        finish({ ...capture.screenshot, crop: { ...converted.preview, space: "preview-css-pixels" }, status: "captured", path: result.path, width: result.width, height: result.height, capturedAt: new Date().toISOString() });
+        finish({ ...capture.screenshot, crop: { ...converted.preview, space: "preview-css-pixels" }, status: "captured", path: result.path });
       });
     } catch (error) {
-      finish({ ...capture.screenshot, status: "unavailable", reason: errorText(error) });
+      finish({ ...capture.screenshot, status: "unavailable", reason: errorText(error).slice(0, 1_024) });
     }
   }
 
   async function revalidateSelection(item: StoredSelection): Promise<boolean> {
     const capture = item.capture;
     const runtime = runtimeRef.current[capture.previewId];
+    const markStale = (staleReason: string) => patchSelection(capture.selectionId, (current) => ({ ...current, status: "stale", staleReason }));
 
     if (item.requiresRepick || !runtime.ready || runtime.generation !== capture.documentGeneration || runtime.route !== projectRoute(capture.url, origin)) {
-      setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-        ? { ...candidate, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }
-        : candidate));
+      patchSelection(capture.selectionId, (current) => ({ ...current, status: "stale", requiresRepick: true, staleReason: "The page changed. Select this element again." }));
 
       return false;
     }
 
     if (capture.source.verification === "verified" && capture.source.fileFingerprint && window.mauxi) {
       try {
-        const input = {
-          hint: capture.source.filePath, lineNumber: capture.source.lineNumber, columnNumber: capture.source.columnNumber,
-          locator: { tag: capture.element.tag, testIds: [...new Set(capture.domAncestry.flatMap((entry) => entry.testId ? [entry.testId] : []))].slice(0, 12) },
-        };
-
-        const resolved = active ? await window.mauxi.resolveSource({ workspaceId: active.workspaceId, ...input }) : await window.mauxi.resolveFixtureSource({ fixture: SOURCE_FIXTURES[fixture], ...input });
+        const resolved = await resolveSelectionSource(window.mauxi, capture, active, fixture);
 
         if (!resolved || resolved.filePath !== capture.source.filePath || resolved.fileFingerprint !== capture.source.fileFingerprint) {
-          setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-            ? { ...candidate, status: "stale", staleReason: "The source file changed. Select this element again." }
-            : candidate));
+          markStale("The source file changed. Select this element again.");
 
           return false;
         }
       } catch {
-        setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The source file could not be checked. Select this element again." }
-          : candidate));
+        markStale("The source file could not be checked. Select this element again.");
 
         return false;
       }
@@ -652,9 +628,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     return new Promise<boolean>((resolve) => {
       const timer = window.setTimeout(() => {
         pendingRevalidations.current.delete(capture.selectionId);
-        setSelections((items) => items.map((candidate) => candidate.capture.selectionId === capture.selectionId
-          ? { ...candidate, status: "stale", staleReason: "The preview could not confirm this element. Select it again." }
-          : candidate));
+        markStale("The preview could not confirm this element. Select it again.");
         resolve(false);
       }, 2_500);
 
@@ -683,7 +657,6 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     setTools(null); setSelecting(null); setActivePreview(id);
 
     if (active && selecting) void browser.owner("human");
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const frame = frames.current[id];
 
     if (!frame || !window.mauxi || !fullyVisible(id)) { setNotice("Fit the whole preview on screen, then capture it.");
@@ -730,13 +703,19 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     const offState = window.mauxi.onAuditState((running) => {
       setHostAudit(running);
 
-      if (running) { setAuditProgress(null); setStreamed([]); setAuditError(""); setPanelOpen(true); }
+      if (running) { setAuditProgress(null); setStreamed([]); setAuditError(""); }
+
+      if (running && panelFits()) setPanelOpen(true);
 
       // The agent's run forms on the canvas like the user's own; the entry run announced here is this canvas's.
       if (running && !ownRun.current) showSheet();
     });
 
-    const offReport = window.mauxi.onAuditReport((report) => { setAudit(report); setAuditError(""); setPanelOpen(true); reportArrived(report); });
+    const offReport = window.mauxi.onAuditReport((report) => {
+      setAudit(report); setAuditError(""); reportArrived(report);
+
+      if (panelFits()) setPanelOpen(true);
+    });
 
     return () => { offProgress(); offState(); offReport(); };
   }, [reportArrived]);
@@ -885,7 +864,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     const top = (bar ? Math.max(0, bar.bottom - rect.top) : 0) + reserve;
     // An expanded chat covers too much to fit above; the boards then go behind it like the live previews do.
     const bottom = dock?.height && dock.top - rect.top > rect.height / 2 ? dock.top - rect.top : rect.height;
-    const camera = fitCamera(boards, { ...canvasColumn(panel), height: bottom - top, gutter: 0, gap: rect.width > 640 ? GAP : 24, slot }, geometry.current.headerHeight, minZoom, maxZoom);
+    const camera = fitCamera(boards, { ...canvasColumn(panel), height: bottom - top, gutter: 0, gap: rect.width > 640 ? FIT_GAP : 24, slot }, geometry.current.headerHeight, minZoom, maxZoom);
 
     // The boards' top less the bar and the even space above and below it.
     if (slotTop) slotTop.current = top + (camera.y + Math.min(...boards.map((board) => board.y)) * camera.zoom - slot) / 2;
@@ -898,7 +877,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
    * leaves free, unless the user moved the camera since the canvas opened.
    */
   function enterAudit() {
-    const wide = matchMedia("(min-width: 1100px)").matches;
+    const wide = panelFits();
 
     if (wide) setPanelOpen(true);
 
@@ -1106,9 +1085,10 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   const peeking = !!peek;
   const staging = !!stagedId;
 
-  // Esc ends a peek, or else leaves the stage, before the canvas handles it, anywhere but in a text field.
+  // Esc ends a peek, or else leaves the stage, before the canvas handles it, anywhere but in a text field. While an
+  // element is being picked, Esc belongs to the picker.
   useEffect(() => {
-    if (!peeking && !staging) return;
+    if (selecting || (!peeking && !staging)) return;
 
     const keydown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
@@ -1122,7 +1102,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     window.addEventListener("keydown", keydown, true);
 
     return () => window.removeEventListener("keydown", keydown, true);
-  }, [peeking, staging]);
+  }, [peeking, staging, selecting]);
 
   /**
    * Resizes a live preview to a width chosen on the width scope: Mobile up to 1024 px, Desktop above, keeping its height.
@@ -1137,7 +1117,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
     }
 
     const id: PreviewId = width <= 1024 ? "mobile" : "desktop";
-    setScrub((current) => ({ width, frozen: phase === "end" ? null : current?.frozen ?? PREVIEW_IDS.map((preview) => layoutRef.current.boards[preview]) }));
+    setScrub((current) => ({ id, frozen: phase === "end" ? null : current?.frozen ?? PREVIEW_IDS.map((preview) => layoutRef.current.boards[preview]) }));
     setLayout((current) => {
       const restored = unfocus(current);
       const board = restored.boards[id];
@@ -1189,17 +1169,16 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
   }
 
   function toggleIgnored(finding: AuditFinding) {
-    setIgnoredFindings((current) => {
-      const next = new Set(current);
+    setLayout((current) => {
+      const ignored = new Set(current.ignoredFindings);
 
-      if (next.has(finding.id)) next.delete(finding.id); else next.add(finding.id);
+      if (!ignored.delete(finding.id)) ignored.add(finding.id);
 
-      try { localStorage.setItem(ignoredKey, JSON.stringify([...next])); } catch {}
-
-      return next;
+      return { ...current, ignoredFindings: [...ignored].slice(-IGNORED_FINDING_LIMIT) };
     });
   }
 
+  const scoped = scrub?.id ?? "mobile";
   const statusText = active?.status === "failed" ? active.statusDetail : notice;
 
   const siteView = site.mode === "setup"
@@ -1218,7 +1197,7 @@ export function Workspace({ active, onClose }: { active?: ActiveWorkspace; onClo
         try { await onClose(); } catch (error) { setClosing(false); throw error; }
       }} /> : <div className="brand"><img className="brand-mark" src={logo} alt="Mauxi" /></div>}
       {(audit || forming) && <WidthScope findings={scopeFindings} lit={scopeFindings.find((finding) => finding.id === (panelOpen ? hoveredFinding ?? selectedFinding : selectedFinding)) ?? null}
-        value={scrub?.width ?? layout.boards.mobile.width} locked={browser.locked} onScrub={scrubTo} />}
+        value={layout.boards[scoped].width} preview={LABELS[scoped]} locked={browser.locked} onScrub={scrubTo} />}
       {!panelOpen && <button type="button" className="audit-launcher" aria-expanded={false} onClick={() => setPanelOpen(true)} title="Open the responsive audit" aria-label="Responsive audit">
         <ScanSearch size={16} aria-hidden="true" /><span className="audit-launcher-label">Responsive audit</span>{audit && <span className="audit-launcher-count" aria-hidden="true">{audit.summary.bug}</span>}
       </button>}

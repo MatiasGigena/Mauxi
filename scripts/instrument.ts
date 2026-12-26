@@ -4,15 +4,14 @@ import { JournalStore } from "../src/infrastructure/instrumentation/journal";
 import {
   applyIntegration,
   cleanupIntegration,
-  createIntegrationPlan,
   prepareIntegrationPlan,
   transactionIdFor,
 } from "../src/infrastructure/instrumentation/plan";
 
 const action = process.argv[2];
 
-if (!new Set(["apply", "clean", "recover"]).has(action)) {
-  throw new Error("Usage: tsx scripts/instrument.ts <apply|clean|recover>");
+if (!new Set(["apply", "clean"]).has(action)) {
+  throw new Error("Usage: tsx scripts/instrument.ts <apply|clean>");
 }
 
 const stateDirectory = process.env.MAUXI_STATE_DIR ?? path.join(os.homedir(), ".config", "Mauxi", "recovery");
@@ -24,17 +23,13 @@ const targets = [
 ];
 
 for (const target of targets) {
-  const plan = action === "apply"
-    ? await prepareIntegrationPlan(target.root, target.framework)
-    : createIntegrationPlan(target.root, target.framework);
-
-  const id = transactionIdFor(plan);
+  const id = transactionIdFor({ workspaceRoot: path.resolve(target.root) });
 
   const result = action === "apply"
-    ? await applyIntegration(plan, store)
+    ? await applyIntegration(await prepareIntegrationPlan(target.root, target.framework), store)
     : await cleanupIntegration(id, store);
 
-  console.log(`${plan.framework}: ${result.state} (${store.pathFor(id)})`);
+  console.log(`${target.framework}: ${result.state} (${store.pathFor(id)})`);
 
   if (result.conflicts.length) {
     for (const conflict of result.conflicts) console.error(`  conflict: ${conflict}`);

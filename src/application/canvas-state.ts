@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 import { Check } from "typebox/schema";
-import type { PreviewId } from "./preview-contract";
+import { numberIn, type PreviewId } from "./preview-contract";
 
 export const PREVIEW_IDS = ["desktop", "mobile"] as const;
 export const LABELS = { desktop: "Desktop", mobile: "Mobile" };
@@ -38,7 +38,11 @@ export interface CanvasState {
   boards: Record<PreviewId, Artboard>;
   linked: boolean;
   focus: { previewId: PreviewId; camera: Camera; positions: Record<PreviewId, Point> } | null;
+  /** Ids of the audit findings the user hid in this project, oldest first. */
+  ignoredFindings?: string[];
 }
+
+export const IGNORED_FINDING_LIMIT = 500;
 
 export function defaultCanvas(): CanvasState {
   return {
@@ -48,7 +52,7 @@ export function defaultCanvas(): CanvasState {
 }
 
 /** floor: the lowest zoom allowed, lower than MIN_ZOOM only to keep an overview the camera already shows. */
-export const clampZoom = (zoom: number, floor = MIN_ZOOM) => Math.max(floor, Math.min(MAX_ZOOM, zoom));
+const clampZoom = (zoom: number, floor = MIN_ZOOM) => Math.max(floor, Math.min(MAX_ZOOM, zoom));
 
 /** Below MIN_ZOOM (an audit overview), zooming never pushes the camera further out than it already is. */
 export const zoomFloor = (camera: Camera) => Math.max(OVERVIEW_MIN_ZOOM, Math.min(MIN_ZOOM, camera.zoom));
@@ -69,7 +73,7 @@ export function dragBoard(board: Artboard, delta: Point, zoom: number): Artboard
  * above and below the boards (default 24). slot: the screen px of a bar to fit above the boards; the space left over is
  * split evenly between the area's top and the bar, the bar and the boards, and the boards and the area's bottom.
  */
-export interface FitArea { width: number; height: number; x?: number; gutter?: number; gap?: number; slot?: number }
+interface FitArea { width: number; height: number; x?: number; gutter?: number; gap?: number; slot?: number }
 
 export function fitCamera(boards: Artboard[], area: FitArea, headerHeight = HEADER_HEIGHT, minZoom = FIT_MIN_ZOOM, maxZoom = MAX_ZOOM): Camera {
   const left = Math.min(...boards.map((b) => b.x));
@@ -108,14 +112,6 @@ export function unfocus(state: CanvasState): CanvasState {
   return { ...state, camera: state.focus.camera, boards: { desktop: restore("desktop"), mobile: restore("mobile") }, focus: null };
 }
 
-export function fitBoards(state: CanvasState, ids: readonly PreviewId[], area: FitArea, headerHeight = HEADER_HEIGHT): CanvasState {
-  const next = unfocus(state);
-
-  return { ...next, camera: fitCamera(ids.map((id) => next.boards[id]), area, headerHeight) };
-}
-
-const numberIn = (minimum: number, maximum: number) => Type.Number({ minimum, maximum });
-
 const pointFields = { x: numberIn(-1e6, 1e6), y: numberIn(-1e6, 1e6) };
 
 const cameraSchema = Type.Object({ ...pointFields, zoom: numberIn(OVERVIEW_MIN_ZOOM, MAX_ZOOM) });
@@ -137,10 +133,11 @@ const canvasSchema = Type.Object({
       positions: Type.Object({ desktop: pointSchema, mobile: pointSchema }),
     }),
   ]),
+  ignoredFindings: Type.Optional(Type.Array(Type.String({ maxLength: 128 }), { maxItems: IGNORED_FINDING_LIMIT })),
 });
 
 export function isCanvasState(value: unknown): value is CanvasState {
-  try { if (JSON.stringify(value).length > 4096) return false; } catch { return false; }
+  try { if (JSON.stringify(value).length > 70_000) return false; } catch { return false; }
 
   return Check(canvasSchema, value);
 }

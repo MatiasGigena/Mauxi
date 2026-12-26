@@ -56,8 +56,8 @@
   .project-setup .change-project:hover:not(:disabled) { color: var(--text); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .project-setup .row-link-label { transform: none !important; }
-  .project-setup .row-link, .project-setup .guided-file-trigger:active code { transform: none; }
+  .project-setup :is(.row-link, .row-link-label) { transform: none !important; }
+  .project-setup .guided-file-trigger:active code { transform: none; }
 }
 @media (max-width: 650px) {
   .launch-screen.has-setup { padding: 36px 20px; }

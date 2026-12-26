@@ -1,25 +1,16 @@
 import { addSessionIntegration, type SessionPatch } from "./session";
-import { cleanSessionFiles, stopSessionProcess } from "./session-cleanup";
+import { cleanSessionFiles, stagedRuntime, stopSessionProcess } from "./session-cleanup";
 import { randomUUID } from "node:crypto";
 import { parse } from "@babel/parser";
-import type { Node } from "@babel/types";
 import { lstat, mkdir, readFile, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { JournalStore, sha256, type InstrumentationJournal } from "./journal";
-import { Type } from "typebox";
-import { Value } from "typebox/value";
+import { MAX_PROJECT_FILE_BYTES, readProjectFile, type ProjectFile } from "./project-file";
+import { atomicWrite } from "../atomic-write";
+import { astNodes } from "../babel-ast";
 import { hasErrorCode } from "../error-code";
 
-const MAX_CONFIG_BYTES = 524_288;
-const VITE_ANCHOR = "    // Mauxi development integration is inserted here.\n";
-const VITE_PATCH = `    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
-
-const AstNodeTagSchema = Type.Object({ type: Type.String() });
-
-function isAstNode(value: unknown): value is Node {
-  return Value.Check(AstNodeTagSchema, value);
-}
-
+const VITE_PATCH = `\n    // mauxi-owned:start preview-bridge\n    {\n      name: "mauxi-preview-bridge",\n      apply: "serve",\n      transformIndexHtml() {\n        const bridge = \`${"${process.cwd()}"}/.mauxi/bridge.js\`.replaceAll("\\\\", "/");\n        return [{ tag: "script", attrs: { type: "module", src: \`/@fs/\${bridge}\` }, injectTo: "head-prepend" }];\n      },\n    },\n    // mauxi-owned:end preview-bridge\n`;
 
 function relativeModulePath(fromDirectory: string, target: string): string {
   const relative = path.relative(fromDirectory, target).split(path.sep).join("/");
@@ -49,41 +40,10 @@ export interface IntegrationPlan {
   bridgePath: string;
   anchor: string | null;
   patch: string | null;
-  placement: "after" | "append";
   runtimeDirectory?: string;
   sessionPatches?: SessionPatch[];
   sessionRemovals?: string[];
   createdFiles: Array<{ path: string; content: string }>;
-}
-
-export function createIntegrationPlan(workspaceRoot: string, framework: "vite" | "next"): IntegrationPlan {
-  const root = path.resolve(workspaceRoot);
-
-  if (framework === "next") {
-    const clientPath = path.join(root, "instrumentation-client.js");
-
-    return {
-      framework,
-      workspaceRoot: root,
-      configPath: clientPath,
-      bridgePath: path.join(root, ".mauxi", "bridge.js"),
-      anchor: null,
-      patch: null,
-      placement: "append",
-      createdFiles: [{ path: clientPath, content: nextClientHook("./.mauxi/bridge.js") }],
-    };
-  }
-
-  return {
-    framework,
-    workspaceRoot: root,
-    configPath: path.join(root, "vite.config.ts"),
-    bridgePath: path.join(root, ".mauxi", "bridge.js"),
-    anchor: VITE_ANCHOR,
-    patch: VITE_PATCH,
-    placement: "after",
-    createdFiles: [],
-  };
 }
 
 async function exists(filePath: string): Promise<boolean> {
@@ -110,47 +70,28 @@ async function prepareVitePlan(root: string): Promise<IntegrationPlan> {
   const configPath = await firstExistingConfig(root);
 
   if (!configPath) throw new Error("No supported Vite configuration file was found.");
-  const file = await lstat(configPath);
 
-  if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Configuration must be a regular, non-symlink file: ${configPath}`);
+  const { content: config } = await readProjectFile(configPath, `Configuration must be a regular, non-symlink file: ${configPath}`,
+    `Configuration is larger than ${MAX_PROJECT_FILE_BYTES} bytes; Mauxi made no changes.`);
 
-  if (file.size > MAX_CONFIG_BYTES) throw new Error(`Configuration is larger than ${MAX_CONFIG_BYTES} bytes; Mauxi made no changes.`);
-  const config = await readFile(configPath, "utf8");
-  let anchor = VITE_ANCHOR;
-  let patch = VITE_PATCH;
+  const arrays: number[] = [];
 
-  if (!config.includes(anchor)) {
-    const arrays: number[] = [];
-    const pending: Node[] = [parse(config, { sourceType: "unambiguous", plugins: ["typescript"] })];
-
-    while (pending.length) {
-      const node = pending.pop()!;
-
-      if (node.type === "ObjectProperty" && !node.computed
-        && ((node.key.type === "Identifier" && node.key.name === "plugins")
-          || (node.key.type === "StringLiteral" && node.key.value === "plugins"))
-        && node.value.type === "ArrayExpression") arrays.push(node.value.start!);
-
-      for (const value of Object.values(node)) {
-        for (const child of Array.isArray(value) ? value : [value]) {
-          if (isAstNode(child)) pending.push(child);
-        }
-      }
-    }
-
-    if (arrays.length !== 1) throw new Error("The Vite plugins array is missing or ambiguous. Mauxi made no changes.");
-    anchor = config.slice(0, arrays[0] + 1);
-    patch = `\n${VITE_PATCH}`;
+  for (const node of astNodes(parse(config, { sourceType: "unambiguous", plugins: ["typescript"] }))) {
+    if (node.type === "ObjectProperty" && !node.computed
+      && ((node.key.type === "Identifier" && node.key.name === "plugins")
+        || (node.key.type === "StringLiteral" && node.key.value === "plugins"))
+      && node.value.type === "ArrayExpression") arrays.push(node.value.start!);
   }
+
+  if (arrays.length !== 1) throw new Error("The Vite plugins array is missing or ambiguous. Mauxi made no changes.");
 
   return {
     framework: "vite",
     workspaceRoot: root,
     configPath,
     bridgePath: path.join(root, ".mauxi", "bridge.js"),
-    anchor,
-    patch,
-    placement: "after",
+    anchor: config.slice(0, arrays[0] + 1),
+    patch: VITE_PATCH,
     createdFiles: [],
   };
 }
@@ -176,12 +117,9 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
 
   if (existing.length === 1) {
     const clientPath = existing[0];
-    const file = await lstat(clientPath);
 
-    if (!file.isFile() || file.isSymbolicLink()) throw new Error(`Instrumentation client must be a regular, non-symlink file: ${clientPath}`);
-
-    if (file.size > MAX_CONFIG_BYTES) throw new Error(`Instrumentation client is larger than ${MAX_CONFIG_BYTES} bytes; Mauxi made no changes.`);
-    const content = await readFile(clientPath, "utf8");
+    const { content } = await readProjectFile(clientPath, `Instrumentation client must be a regular, non-symlink file: ${clientPath}`,
+      `Instrumentation client is larger than ${MAX_PROJECT_FILE_BYTES} bytes; Mauxi made no changes.`);
 
     if (content.includes("mauxi-owned:start preview-bridge")) throw new Error(`${clientPath} is already instrumented`);
     const importPath = relativeModulePath(path.dirname(clientPath), bridgePath);
@@ -193,7 +131,6 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
       bridgePath,
       anchor: null,
       patch: nextClientHook(importPath, content.length > 0 && !content.endsWith("\n")),
-      placement: "append",
       createdFiles: [],
     };
   }
@@ -209,7 +146,6 @@ async function prepareNextPlan(root: string): Promise<IntegrationPlan> {
     bridgePath,
     anchor: null,
     patch: null,
-    placement: "append",
     createdFiles: [{ path: clientPath, content: nextClientHook(importPath) }],
   };
 }
@@ -247,14 +183,8 @@ export async function previewIntegrationPlan(workspaceRoot: string, framework: "
   };
 }
 
-export function transactionIdFor(plan: IntegrationPlan): string {
+export function transactionIdFor(plan: Pick<IntegrationPlan, "workspaceRoot">): string {
   return sha256(plan.workspaceRoot).slice(0, 20);
-}
-
-async function atomicWrite(filePath: string, content: string | Buffer, mode?: number): Promise<void> {
-  const temporaryPath = `${filePath}.mauxi-${process.pid}-${randomUUID()}.tmp`;
-  await writeFile(temporaryPath, content, { mode });
-  await rename(temporaryPath, filePath);
 }
 
 export async function applyIntegration(
@@ -267,7 +197,7 @@ export async function applyIntegration(
   try {
     const info = await lstat(mauxiDirectory);
 
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Mauxi directory must not be a symlink or file.");
+    if (!info.isDirectory()) throw new Error("Mauxi directory must not be a symlink or file.");
   } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
 
   if (plan.runtimeDirectory) {
@@ -275,31 +205,23 @@ export async function applyIntegration(
     catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
   }
 
-  let originalContent: string | null = null;
-  let configMode: number | undefined;
+  let original: ProjectFile | null = null;
 
   if (plan.patch) {
-    const configFile = await lstat(plan.configPath);
+    original = await readProjectFile(plan.configPath, `Refusing to instrument non-regular file ${plan.configPath}`,
+      `Refusing to instrument file larger than ${MAX_PROJECT_FILE_BYTES} bytes`);
 
-    if (!configFile.isFile() || configFile.isSymbolicLink()) throw new Error(`Refusing to instrument non-regular file ${plan.configPath}`);
+    if (plan.anchor && !original.content.includes(plan.anchor)) throw new Error(`Integration anchor is missing in ${plan.configPath}`);
 
-    if (configFile.size > MAX_CONFIG_BYTES) throw new Error(`Refusing to instrument file larger than ${MAX_CONFIG_BYTES} bytes`);
-    originalContent = await readFile(plan.configPath, "utf8");
-    configMode = configFile.mode;
-
-    if (plan.anchor && !originalContent.includes(plan.anchor)) throw new Error(`Integration anchor is missing in ${plan.configPath}`);
-
-    if (originalContent.includes("mauxi-owned:start preview-bridge")) throw new Error(`${plan.configPath} is already instrumented`);
+    if (original.content.includes("mauxi-owned:start preview-bridge")) throw new Error(`${plan.configPath} is already instrumented`);
   }
 
   const artifactPaths = [plan.bridgePath, ...plan.createdFiles.map((artifact) => artifact.path)];
-  const [occupied, journals] = await Promise.all([Promise.all(artifactPaths.map(exists)), Promise.allSettled([store.list()])]);
+  const occupied = await Promise.all(artifactPaths.map(exists));
   const replaced = artifactPaths.find((_, index) => occupied[index]);
 
   if (replaced) throw new Error(`Refusing to replace existing artifact ${replaced}`);
-
-  if (journals[0].status === "rejected") throw journals[0].reason;
-  const unfinished = journals[0].value.filter((entry) => entry.state !== "clean");
+  const unfinished = (await store.list()).filter((entry) => entry.state !== "clean");
   const transactionId = transactionIdFor(plan);
 
   if (unfinished.length >= 64 && !unfinished.some((entry) => entry.transactionId === transactionId)) {
@@ -335,13 +257,12 @@ export async function applyIntegration(
     state: "planned",
     createdAt: now,
     updatedAt: now,
-    patches: plan.patch && originalContent !== null ? [{
+    patches: plan.patch && original ? [{
       path: plan.configPath,
-      originalHash: sha256(originalContent),
+      originalHash: sha256(original.content),
       appliedHash: null,
       ownedText: plan.patch,
-      originalContent,
-      anchor: plan.anchor ?? "<append>",
+      originalContent: original.content,
       applied: false,
       writeStarted: false,
     }] : [],
@@ -351,7 +272,7 @@ export async function applyIntegration(
 
   for (const patch of plan.sessionPatches ?? []) {
     if (await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed before session setup.");
-    journal.patches.push({ path: patch.path, originalHash: sha256(patch.before), originalContent: patch.before, appliedHash: null, ownedText: "", ownedParts: plan.sessionRemovals, anchor: "<session>", applied: false, writeStarted: false });
+    journal.patches.push({ path: patch.path, originalHash: sha256(patch.before), originalContent: patch.before, appliedHash: null, ownedText: "", ownedParts: plan.sessionRemovals, applied: false, writeStarted: false });
   }
 
   if (plan.runtimeDirectory) {
@@ -361,12 +282,8 @@ export async function applyIntegration(
       const typesPath = path.join(plan.workspaceRoot, "next-env.d.ts");
       let before: string | null = null;
 
-      try {
-        const info = await lstat(typesPath);
-
-        if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_CONFIG_BYTES) throw new Error("Unsupported Next type declaration file.");
-        before = await readFile(typesPath, "utf8");
-      } catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
+      try { before = (await readProjectFile(typesPath, "Unsupported Next type declaration file.")).content; }
+      catch (error) { if (!hasErrorCode(error, "ENOENT")) throw error; }
 
       journal.generatedTypes = { path: typesPath, before };
     }
@@ -377,9 +294,10 @@ export async function applyIntegration(
   await store.write(journal);
 
   if (journal.runtime) {
-    await mkdir(path.dirname(journal.runtime.path), { recursive: true });
-    await mkdir(journal.runtime.path);
-    await writeFile(path.join(journal.runtime.path, "owner"), journal.runtime.token, { flag: "wx", mode: 0o600 });
+    const staged = stagedRuntime(journal.runtime);
+    await mkdir(staged, { recursive: true });
+    await writeFile(path.join(staged, "owner"), journal.runtime.token, { flag: "wx", mode: 0o600 });
+    await rename(staged, journal.runtime.path);
     journal.runtime.created = true;
     await store.write(journal);
   }
@@ -391,21 +309,21 @@ export async function applyIntegration(
     await store.write(journal);
   }
 
-  if (plan.patch && originalContent !== null) {
+  if (plan.patch && original) {
     const latest = await readFile(plan.configPath, "utf8");
 
-    if (sha256(latest) !== sha256(originalContent)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
+    if (sha256(latest) !== sha256(original.content)) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
 
-    const patched = plan.placement === "append"
-      ? `${originalContent}${plan.patch}`
-      : originalContent.replace(plan.anchor!, () => `${plan.anchor}${plan.patch}`);
+    const patched = plan.anchor === null
+      ? `${original.content}${plan.patch}`
+      : original.content.replace(plan.anchor, () => `${plan.anchor}${plan.patch}`);
 
     const record = journal.patches[0];
     record.writeStarted = true;
     await store.write(journal);
 
     if (sha256(await readFile(plan.configPath, "utf8")) !== record.originalHash) throw new Error(`File changed while setup was being prepared: ${plan.configPath}`);
-    await atomicWrite(plan.configPath, patched, configMode);
+    await atomicWrite(plan.configPath, patched, original.mode);
     record.applied = true;
     record.appliedHash = sha256(patched);
   }
@@ -413,7 +331,7 @@ export async function applyIntegration(
   for (const patch of plan.sessionPatches ?? []) {
     const info = await lstat(patch.path);
 
-    if (!info.isFile() || info.isSymbolicLink() || await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed during session setup.");
+    if (!info.isFile() || await readFile(patch.path, "utf8") !== patch.before) throw new Error("Configuration changed during session setup.");
     const record = journal.patches.find(item => item.path === patch.path)!;
     record.writeStarted = true;
     await store.write(journal);
@@ -450,7 +368,7 @@ export async function cleanupIntegration(transactionId: string, store: JournalSt
 
     const currentFile = await lstat(patch.path);
 
-    if (!currentFile.isFile() || currentFile.isSymbolicLink()) {
+    if (!currentFile.isFile()) {
       journal.conflicts.push(`Patched path is no longer a regular file: ${patch.path}`);
       continue;
     }

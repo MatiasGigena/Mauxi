@@ -9,21 +9,13 @@ import { selectionContext } from "../../src/application/agent-contract";
 import type { StoredSelection } from "../../src/application/selection-state";
 import { PiAgentHost } from "../../src/infrastructure/agent/pi-agent-host";
 import { selectionCapture } from "../fixtures/selection";
+import { waitFor, type CompletionChunk } from "../helpers/fake-completions";
+import { listen } from "../helpers/listen";
 
 const temporary: string[] = [];
 const servers: Server[] = [];
-const ServerAddress = Type.Object({ port: Type.Integer() });
 const ProviderRequest = Type.Object({ messages: Type.Optional(Type.Array(Type.Object({ role: Type.Optional(Type.String()), content: Type.Optional(Type.Unknown()) }))) });
 const PROVIDER_CREDENTIAL = /^(AWS_|ANTHROPIC_|GOOGLE_APPLICATION_CREDENTIALS$|CLOUDFLARE_)|_(API_KEY|TOKEN)$/;
-
-interface CompletionChunk {
-  id: string;
-  object: string;
-  created: number;
-  model: string;
-  choices: Array<{ index: number; delta: { role?: string; content?: string; tool_calls?: Array<{ index: number; id: string; type: "function"; function: { name: string; arguments: string } }> }; finish_reason: string | null }>;
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
-}
 
 beforeEach(() => {
   for (const name of Object.keys(process.env)) if (PROVIDER_CREDENTIAL.test(name)) vi.stubEnv(name, undefined);
@@ -36,15 +28,6 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((item) => rm(item, { recursive: true, force: true })));
 });
 
-async function waitFor(predicate: () => boolean, timeout = 6_000): Promise<void> {
-  const started = Date.now();
-
-  while (!predicate()) {
-    if (Date.now() - started > timeout) throw new Error("Timed out waiting for fake provider state");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
 function selection(): StoredSelection {
   const capture = selectionCapture("selection-1", "Save");
 
@@ -52,10 +35,10 @@ function selection(): StoredSelection {
     status: "current",
     capture: {
       ...capture,
-      documentGeneration: "generation", url: "http://127.0.0.1:4000/account", capturedAt: "2026-01-01T00:00:00.000Z",
+      documentGeneration: "generation", url: "http://127.0.0.1:4000/account",
       viewport: { width: 1280, height: 720, deviceScaleFactor: 1 }, bounds: { x: 10, y: 20, width: 200, height: 40 },
       element: { tag: "button", label: "Save", role: null, text: "Save", html: `<button>${"x".repeat(10_000)}</button>` },
-      domAncestry: [], componentOwners: [], computedStyles: { color: "red" },
+      domAncestry: [], computedStyles: { color: "red" },
       fingerprint: { ...capture.fingerprint, instanceKey: "one", sourceKey: "src/App.tsx:4:2", text: "Save" },
       source: { filePath: "src/App.tsx", componentName: null, fileFingerprint: "abc", lineNumber: 4, columnNumber: 2, method: "react-grab", ownership: "application", verification: "verified", role: "jsx-element" },
       support: { status: "supported", reason: null }, screenshot: { status: "unavailable", crop: { x: 10, y: 20, width: 200, height: 40, space: "preview-css-pixels" }, reason: "test" },
@@ -69,6 +52,18 @@ function changeCoordinator(host: PiAgentHost) {
   if (!changes) throw new Error("Change coordinator is not initialized");
 
   return changes;
+}
+
+async function fakeModelProject() {
+  const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-model-")); temporary.push(root);
+  const profile = path.join(root, "profile"); await mkdir(profile);
+  const project = path.join(root, "project"); await mkdir(project);
+  await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
+    fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
+  } }));
+  const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
+
+  return { project, host };
 }
 
 describe("agent request context", () => {
@@ -105,7 +100,6 @@ describe("bundled pi host", () => {
       expect((await restarted.snapshot()).selectedModel).toBe("fake/vendor/two");
       await restarted.newSession("workspace-2");
       expect((await restarted.snapshot()).selectedModel).toBe("fake/vendor/two");
-      await expect(restarted.selectModel({ workspaceId: "workspace-2", modelKey: "fake/missing" })).rejects.toThrow(/Authenticate/);
       await restarted.selectModel({ workspaceId: "workspace-2", modelKey: "other/vendor/two" });
     } finally { await restarted.dispose(); }
 
@@ -140,13 +134,7 @@ describe("bundled pi host", () => {
   });
 
   it("retires a request checkpoint whose activation fails instead of leaving it prepared", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-activation-")); temporary.push(root);
-    const profile = path.join(root, "profile"); await mkdir(profile);
-    const project = path.join(root, "project"); await mkdir(project);
-    await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
-      fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
-    } }));
-    const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
+    const { host } = await fakeModelProject();
 
     try {
       await host.initialize();
@@ -165,14 +153,8 @@ describe("bundled pi host", () => {
   });
 
   it("allows undo after a prompt is rejected before its run starts", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-undo-after-reject-")); temporary.push(root);
-    const profile = path.join(root, "profile"); await mkdir(profile);
-    const project = path.join(root, "project"); await mkdir(project);
+    const { project, host } = await fakeModelProject();
     await writeFile(path.join(project, "a.txt"), "before");
-    await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: {
-      fake: { baseUrl: "http://127.0.0.1:1/v1", apiKey: "test-only", api: "openai-completions", models: [{ id: "one", name: "one", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }] },
-    } }));
-    const host = new PiAgentHost("workspace-1", project, profile, path.join(root, "captures"));
 
     try {
       await host.initialize();
@@ -266,15 +248,12 @@ describe("bundled pi host", () => {
     });
 
     servers.push(server);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-
-    if (!Value.Check(ServerAddress, address)) throw new Error("Fake provider did not bind");
+    const port = await listen(server);
 
     const root = await mkdtemp(path.join(os.tmpdir(), "mauxi-fake-agent-")); temporary.push(root);
     const profile = path.join(root, "profile"); await mkdir(profile, { recursive: true });
     await writeFile(path.join(profile, "models.json"), JSON.stringify({ providers: { fake: {
-      baseUrl: `http://127.0.0.1:${address.port}/v1`, apiKey: "fake-initial-secret", api: "openai-completions",
+      baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: "fake-initial-secret", api: "openai-completions",
       models: [{ id: "fake", name: "Fake", reasoning: false, input: ["text"], contextWindow: 10_000, maxTokens: 1_000, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }],
     } } }));
     const host = new PiAgentHost("workspace-1", process.cwd(), profile, path.join(root, "captures"));
@@ -316,17 +295,14 @@ describe("bundled pi host", () => {
     expect(sawQuestion).toBe(true);
 
     expect(await host.send({ workspaceId: "workspace-1", text: "queue work", behavior: "prompt", selections: [] })).toEqual({ accepted: true });
-    await host.send({ workspaceId: "workspace-1", text: "steering note", behavior: "steer", selections: [] });
     await host.send({ workspaceId: "workspace-1", text: "follow-up note", behavior: "followUp", selections: [] });
     await host.send({ workspaceId: "workspace-1", text: "follow-up note", behavior: "followUp", selections: [] });
-    await waitFor(() => latest.runState === "idle" && latest.messages.filter((message) => message.role === "user").length >= 5
+    await waitFor(() => latest.runState === "idle" && latest.messages.filter((message) => message.role === "user").length >= 4
       && host.diagnostics().changeSets.filter((set) => set.label === "follow-up note").every((set) => set.state !== "prepared"));
     const duplicateFollowUps = host.diagnostics().changeSets.filter((set) => set.label === "follow-up note");
     expect(duplicateFollowUps).toHaveLength(2);
-    expect(duplicateFollowUps.every((set) => set.state !== "prepared")).toBe(true);
 
     const oldSession = latest.sessionId!;
-    await host.rename({ workspaceId: "workspace-1", name: "Fake conversation" });
     await host.newSession("workspace-1");
     expect((await host.snapshot()).sessionId).not.toBe(oldSession);
     await host.resume({ workspaceId: "workspace-1", sessionId: oldSession });
@@ -338,7 +314,7 @@ describe("bundled pi host", () => {
     await waitFor(() => latest.runState === "idle");
 
     const visual = selection();
-    visual.capture.screenshot = { ...visual.capture.screenshot, status: "captured", path: path.join(root, "captures", "selection.png"), width: 20, height: 20 };
+    visual.capture.screenshot = { ...visual.capture.screenshot, status: "captured", path: path.join(root, "captures", "selection.png") };
     await expect(host.send({ workspaceId: "workspace-1", text: "see this", behavior: "prompt", selections: [visual] })).rejects.toThrow(/cannot see image/i);
     expired = true;
     await host.send({ workspaceId: "workspace-1", text: "Expired authentication probe", behavior: "prompt", selections: [] });

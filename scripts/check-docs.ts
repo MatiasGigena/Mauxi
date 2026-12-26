@@ -1,6 +1,6 @@
 // Fails when repository Markdown points at something that does not exist:
 // a relative link or heading anchor, an `npm run <script>` that package.json
-// lacks, or a vendored directory without its LICENSE and UPSTREAM.md.
+// lacks, or a vendored directory with only one of LICENSE and UPSTREAM.md.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -12,9 +12,13 @@ const root = join(import.meta.dirname, "..");
 const scripts = new Set(Object.keys(packageJson.scripts));
 const problems: string[] = [];
 
-const markdown = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"], { cwd: root, encoding: "utf8" })
-  .split("\0")
-  .filter((file) => file !== "" && !file.startsWith("fixtures/") && existsSync(join(root, file)));
+function repositoryFiles(pattern: string): string[] {
+  return execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", pattern], { cwd: root, encoding: "utf8" })
+    .split("\0")
+    .filter((file) => file !== "" && !file.startsWith("fixtures/") && existsSync(join(root, file)));
+}
+
+const markdown = repositoryFiles("*.md");
 
 function slug(heading: string): string {
   return heading
@@ -57,6 +61,10 @@ for (const upstream of markdown.filter((file) => file.endsWith("/UPSTREAM.md")))
   const license = join(root, dirname(upstream), "LICENSE");
 
   if (!existsSync(license) || !statSync(license).isFile()) problems.push(`${upstream}: vendored code needs a LICENSE beside it`);
+}
+
+for (const license of repositoryFiles("*/LICENSE")) {
+  if (!existsSync(join(root, dirname(license), "UPSTREAM.md"))) problems.push(`${license}: vendored code needs an UPSTREAM.md beside it`);
 }
 
 if (problems.length > 0) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { defaultCanvas, fitBoards, fitCamera, isCanvasState, MAX_ZOOM, MIN_ZOOM, unfocus, zoomAt } from "../../src/application/canvas-state";
+import { defaultCanvas, fitCamera, isCanvasState, MAX_ZOOM, MIN_ZOOM, unfocus, zoomAt } from "../../src/application/canvas-state";
 import { RouteLink, supportedRoute } from "../../src/application/route-link";
 import { isBridgeMessage, isShellMessage, BRIDGE_PROTOCOL } from "../../src/application/preview-contract";
 import { WorkspaceStore } from "../../src/infrastructure/project/workspace-store";
@@ -43,24 +43,10 @@ describe("canvas geometry", () => {
   it("restores focus camera and positions while keeping explicit viewport changes", () => {
     const initial = defaultCanvas(); const focused = structuredClone(initial);
     focused.focus = { previewId: "mobile", camera: initial.camera, positions: initial.boards };
-    focused.camera = { x: 42, y: 24, zoom: 1 }; focused.boards.mobile.x = 99; focused.boards.mobile.width = 600;
+    focused.camera = { x: 42, y: 24, zoom: 1 }; focused.boards.mobile.x = 99; focused.boards.mobile.width = 600; focused.boards.desktop.y = 3000;
     const restored = unfocus(focused);
     expect(restored.camera).toEqual(initial.camera); expect(restored.boards.mobile.x).toBe(initial.boards.mobile.x);
-    expect(restored.boards.mobile.width).toBe(600); expect(restored.focus).toBeNull();
-  });
-  it("fits restored board positions when leaving a focus in which a board was moved", () => {
-    const initial = defaultCanvas(); const focused = structuredClone(initial);
-    focused.focus = { previewId: "desktop", camera: initial.camera, positions: { desktop: { x: 0, y: 0 }, mobile: { x: 1518, y: 0 } } };
-    focused.boards.desktop.x = 4000; focused.boards.desktop.y = 3000;
-    const area = { width: 1280, height: 720 };
-    const fitted = fitBoards(focused, ["desktop", "mobile"], area);
-    expect(fitted.focus).toBeNull(); expect(fitted.boards.desktop).toMatchObject({ x: 0, y: 0 });
-    expect(fitted.camera).toEqual(fitCamera(Object.values(unfocus(focused).boards), area));
-
-    for (const b of Object.values(fitted.boards)) {
-      expect(fitted.camera.x + b.x * fitted.camera.zoom).toBeGreaterThanOrEqual(24 - .001);
-      expect(fitted.camera.x + (b.x + b.width) * fitted.camera.zoom).toBeLessThanOrEqual(area.width - 24 + .001);
-    }
+    expect(restored.boards.desktop).toEqual(initial.boards.desktop); expect(restored.boards.mobile.width).toBe(600); expect(restored.focus).toBeNull();
   });
   it("rejects corrupt/unbounded persisted state", () => {
     expect(isCanvasState(defaultCanvas())).toBe(true);
@@ -105,7 +91,7 @@ describe("route-only linking", () => {
 
 it("persists layout through the existing workspace record without losing the plan", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-layout-"));
-  const store = new WorkspaceStore(directory); const layout = defaultCanvas(); layout.linked = false;
+  const store = new WorkspaceStore(directory); const layout = defaultCanvas(); layout.linked = false; layout.ignoredFindings = ["target-size:1"];
   await store.remember("/project", "plan-a");
   await Promise.all([store.saveCanvas("/project", layout), store.remember("/project", "plan-b")]);
   expect(await store.rememberedPlan("/project")).toBe("plan-b");
@@ -114,11 +100,20 @@ it("persists layout through the existing workspace record without losing the pla
   const files = await readdir(directory); expect(files).toHaveLength(1);
   const saved = JSON.parse(await readFile(path.join(directory, files[0]), "utf8"));
   expect(saved).toMatchObject({ version: 1, planId: "plan-b", canvas: layout });
-  saved.canvas.chatHeight = 208;
-  await writeFile(path.join(directory, files[0]), JSON.stringify(saved));
-  const restored = (await store.canvas("/project"))!;
-  expect(restored).toEqual(layout); expect(restored).not.toHaveProperty("chatHeight");
-  await store.saveCanvas("/project", restored);
-  expect(JSON.parse(await readFile(path.join(directory, files[0]), "utf8")).canvas).not.toHaveProperty("chatHeight");
+  await rm(directory, { recursive: true, force: true });
+});
+
+it("keeps the saved canvas when the workspace record cannot be read", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "mauxi-layout-"));
+  const store = new WorkspaceStore(directory); const layout = defaultCanvas();
+  await store.remember("/project", "plan-a");
+  await store.saveCanvas("/project", layout);
+  const record = path.join(directory, (await readdir(directory))[0]); const aside = `${record}.aside`;
+  await rename(record, aside);
+  await symlink(record, record);
+  await expect(store.remember("/project", "plan-b")).rejects.toMatchObject({ code: "ELOOP" });
+  await rename(aside, record);
+  await store.remember("/project", "plan-b");
+  expect(await store.canvas("/project")).toEqual(layout);
   await rm(directory, { recursive: true, force: true });
 });
